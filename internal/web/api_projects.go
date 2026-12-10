@@ -417,30 +417,10 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	questions, err := s.st.ListOpenQuestions(p.ID)
-	if err != nil {
-		fail(w, err)
-		return
+	if c.fills == nil {
+		c.fills = []store.FillIn{}
 	}
-	if questions == nil {
-		questions = []store.Question{}
-	}
-	access, err := s.accessViews(p.ID, agents, tasks)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	mcpReqs, err := s.mcpRequestViews(p.ID, agents, tasks)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	modReqs, err := s.modRequestViews(p.ID, agents, tasks)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	agentReqs, err := s.agentRequestViews(p.ID, agents, tasks)
+	needs, err := s.needsOf(p, agents, tasks, stuck, c.fills)
 	if err != nil {
 		fail(w, err)
 		return
@@ -461,16 +441,6 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	links, err := s.linkViews(p.ID)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	workReqs, err := s.workRequestViews(p.ID)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	proposals, err := s.st.ListOpenProposals(p.ID)
 	if err != nil {
 		fail(w, err)
 		return
@@ -504,10 +474,7 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 		}
 		views[i].FromProject = name
 	}
-	if c.fills == nil {
-		c.fills = []store.FillIn{}
-	}
-	d := projectDetail{projectCard: c, Agents: []agentView{}, Tasks: views, Stages: stages, UserDecides: []int64{}, UserCanDecide: []int64{}, Questions: questions, Stuck: stuck, Access: access, AgentRequests: agentReqs, MCPRequests: mcpReqs, ModRequests: modReqs, Recurring: recurring, Links: links, WorkRequests: workReqs, FillIns: c.fills, LibraryProposals: proposals, Archived: archived}
+	d := projectDetail{projectCard: c, Agents: []agentView{}, Tasks: views, Stages: stages, UserDecides: []int64{}, UserCanDecide: []int64{}, Questions: needs.Questions, Stuck: needs.Stuck, Access: needs.Access, AgentRequests: needs.AgentRequests, MCPRequests: needs.MCPRequests, ModRequests: needs.ModRequests, Recurring: recurring, Links: links, WorkRequests: needs.WorkRequests, FillIns: needs.FillIns, LibraryProposals: needs.LibraryProposals, Archived: archived}
 	for _, t := range tasks {
 		if s.team.UserDecides(t, agents, p.Autonomy) {
 			d.UserDecides = append(d.UserDecides, t.ID)
