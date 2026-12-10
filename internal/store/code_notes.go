@@ -52,13 +52,31 @@ func ResolveNotePath(folders []Folder, home Folder, raw string) (NotePath, error
 	if clean == "." {
 		return NotePath{Folder: home.ID}, nil
 	}
-	first, rest, _ := strings.Cut(clean, "/")
-	for _, f := range folders {
-		if f.Name == first {
-			return NotePath{Folder: f.ID, Path: rest}, nil
+	// "<folder name>/<path>" only makes sense with several folders; with one, a first segment
+	// equal to its name is a real subdirectory (e.g. folder "app" with a Laravel app/ inside).
+	if len(folders) > 1 {
+		first, rest, _ := strings.Cut(clean, "/")
+		for _, f := range folders {
+			if f.Name != first {
+				continue
+			}
+			// Prefer the prefix reading, unless it points nowhere and the home-relative one exists.
+			if exists(folders, NotePath{f.ID, rest}) || !exists(folders, NotePath{home.ID, clean}) {
+				return NotePath{Folder: f.ID, Path: rest}, nil
+			}
+			break
 		}
 	}
 	return NotePath{Folder: home.ID, Path: clean}, nil
+}
+
+func exists(folders []Folder, p NotePath) bool {
+	abs, ok := NotePathAbs(folders, p)
+	if !ok {
+		return false
+	}
+	_, err := os.Stat(abs)
+	return err == nil
 }
 
 // NotePathAbs is the path on disk; false when the folder does not exist anymore.

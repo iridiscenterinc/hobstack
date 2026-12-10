@@ -136,3 +136,41 @@ func TestNotePathLabelAndAbs(t *testing.T) {
 		t.Error(missing)
 	}
 }
+
+func TestResolveNotePathNameCollision(t *testing.T) {
+	mk := func(dir string, files ...string) {
+		for _, f := range files {
+			full := filepath.Join(dir, filepath.FromSlash(f))
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(full, []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// (a) one folder named "app" with an app/ subdirectory: never strip the prefix.
+	d := t.TempDir()
+	mk(d, "app/Models/User.php")
+	one := []Folder{{ID: 1, Name: "app", Path: d}}
+	for raw, want := range map[string]NotePath{
+		"app/Models/User.php": {1, "app/Models/User.php"},
+		"app":                 {1, "app"},
+	} {
+		if got, err := ResolveNotePath(one, one[0], raw); err != nil || got != want {
+			t.Errorf("single %q: %+v %v", raw, got, err)
+		}
+	}
+	// (b) two folders: the app folder has no x.php, home web/app/x.php exists -> home.
+	web, app := t.TempDir(), t.TempDir()
+	mk(web, "app/x.php")
+	two := []Folder{{ID: 1, Name: "web", Path: web}, {ID: 2, Name: "app", Path: app}}
+	if got, err := ResolveNotePath(two, two[0], "app/x.php"); err != nil || got != (NotePath{1, "app/x.php"}) {
+		t.Errorf("b: %+v %v", got, err)
+	}
+	// (c) the app folder has x.php -> prefix reading.
+	mk(app, "x.php")
+	if got, err := ResolveNotePath(two, two[0], "app/x.php"); err != nil || got != (NotePath{2, "x.php"}) {
+		t.Errorf("c: %+v %v", got, err)
+	}
+}
