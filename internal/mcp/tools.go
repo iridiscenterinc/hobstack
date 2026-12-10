@@ -555,6 +555,9 @@ func toolsFor(c Caller) []Tool {
 	if c.MapRunID != "" {
 		return mapTools
 	}
+	if c.NotesRunID != "" {
+		return memoryTools // the init run only reads the code and writes code notes
+	}
 	if c.BrainstormCardID != 0 {
 		return []Tool{brainstormReplyTool}
 	}

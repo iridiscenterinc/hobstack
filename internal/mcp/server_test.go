@@ -992,3 +992,13 @@ func TestSummaryListsMustBeArrays(t *testing.T) {
 		t.Fatalf("%v %+v", resp, fb.lastReport)
 	}
 }
+
+func TestToolsForNotesRun(t *testing.T) {
+	var names []string
+	for _, tl := range toolsFor(Caller{ProjectID: 1, NotesRunID: "n1"}) {
+		names = append(names, tl.Name)
+	}
+	if strings.Join(names, ",") != "remember,recall,search_memory,forget" {
+		t.Fatalf("notes tools = %v", names)
+	}
+}

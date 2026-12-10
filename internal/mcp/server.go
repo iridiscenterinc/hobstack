@@ -27,6 +27,7 @@ type Caller struct {
 	SetupID          string // != "" = the wizard's analyst; sees only propose_setup
 	DraftID          string // != "" = the AI draft of a new agent; sees only propose_agent
 	MapRunID         string // != "" = the cartographer drawing the project map; sees only save_diagram / delete_diagram
+	NotesRunID       string // != "" = the code-notes init run; sees only remember / recall / search_memory / forget
 	BrainstormCardID int64  // != 0 = brainstorming run; sees only brainstorm_reply
 	StageKind        string // stage of the current task: "work", "check" or "" (no stages)
 	HasStages        bool   // the project has stages: in create_task assignee is optional
