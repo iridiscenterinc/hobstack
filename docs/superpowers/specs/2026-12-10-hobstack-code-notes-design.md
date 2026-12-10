@@ -48,7 +48,9 @@ and the spend). The memory must never add a fixed cost to every run.
 The user chose A. The user chose that agents write notes as they work, plus an optional init run started from a button
 in the Memory tab; the init run covers the whole project with no input and no limit set by the user.
 
-## Data (migration 054)
+## Data (migration 055)
+
+(Built as 055_code_notes.sql: 054_task_summary.sql already existed.)
 
 `project_memory`:
 - `kind TEXT NOT NULL DEFAULT 'rule'`: `rule` (every existing entry) or `code`.
@@ -71,6 +73,10 @@ Paths are stored as (folder id, path relative to that folder, `/` separators, no
 - a plain relative path: relative to the writer's folder for an agent; for writers with no folder (the init run, the
   user in the Memory tab) relative to the project's first folder. On a project with several folders the init run's
   turn tells it to always use the `<folder name>/` form, and the Memory tab form has a folder select per path.
+
+As built (internal/store/code_notes.go): with one folder a folder-name prefix is never stripped (the path is taken as
+written); with several folders the `<folder name>/` prefix wins, unless that target is missing on disk and the
+home-relative path exists. A duplicate key (including a kind conflict) through the API is a 409.
 
 A **new** path (one the note did not already have) that does not exist on disk at write time is refused (a cheap guard
 against invented paths); the error lists which. Paths the note already had are kept even if they no longer exist, so
@@ -173,7 +179,7 @@ matters).
   like the cartographer, does not go into the agents' Total cost. Stored like the map's state (a small
   `project_memory_runs` row or columns next to it, builder's call).
 - API: `POST /api/projects/{id}/memory/map` (409 when running), `POST .../memory/map/stop`, the state in
-  `GET /api/projects/{id}/memory`; progress through the existing SSE event `memory`.
+  `GET /api/projects/{id}/memory/map` (as built: `{status, last}`, not inside `GET .../memory`); progress through the existing SSE event `memory`.
 
 ## Memory tab (memory.js)
 
@@ -191,7 +197,8 @@ matters).
 ## API changes
 
 - `GET /api/projects/{id}/memory` entries gain `kind`, `paths` (with folder names), `confirmedAt`, `stale` (count) and
-  `staleTasks` (refs); plus the init run's state.
+  `staleTasks` (refs). The init run's state is not here: it is served by `GET /api/projects/{id}/memory/map`
+  (`{status, last}`).
 - `POST /api/projects/{id}/memory` and `PUT /api/memory/{id}` accept `kind` (create only) and `paths`.
 - `POST /api/memory/{id}/confirm`.
 
@@ -208,3 +215,7 @@ tool restrictions (no rules, no locked notes).
 - Package layout of the init run (new package vs a cartograph mode) and where its state is stored.
 - Exact stop-word list and scoring weights, as long as the behavior above holds.
 - UI details of the switch, badges and inspector beyond what is described.
+
+## Rollout note
+
+howCodeNotes is part of the system prompt, so each agent starts a new Claude session once after the update.
