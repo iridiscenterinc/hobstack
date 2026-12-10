@@ -1,0 +1,138 @@
+package store
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// notesFolders makes two real folders "web" and "api" with a file src/a.go each.
+func notesFolders(t *testing.T) []Folder {
+	t.Helper()
+	web, api := t.TempDir(), t.TempDir()
+	for _, d := range []string{web, api} {
+		if err := os.MkdirAll(filepath.Join(d, "src"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, "src", "a.go"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return []Folder{{ID: 1, Name: "web", Path: web}, {ID: 2, Name: "api", Path: api}}
+}
+
+func TestResolveNotePath(t *testing.T) {
+	fs := notesFolders(t)
+	web, api := fs[0], fs[1]
+	cases := []struct {
+		raw  string
+		want NotePath
+	}{
+		{"src/a.go", NotePath{web.ID, "src/a.go"}},
+		{`src\a.go`, NotePath{web.ID, "src/a.go"}},
+		{"api/src/a.go", NotePath{api.ID, "src/a.go"}},
+		{filepath.Join(api.Path, "src", "a.go"), NotePath{api.ID, "src/a.go"}},
+		{".", NotePath{web.ID, ""}},
+		{api.Path, NotePath{api.ID, ""}},
+		{"api", NotePath{api.ID, ""}},
+	}
+	for _, c := range cases {
+		got, err := ResolveNotePath(fs, web, c.raw)
+		if err != nil || got != c.want {
+			t.Errorf("%q: got %+v, %v; want %+v", c.raw, got, err, c.want)
+		}
+	}
+	for _, raw := range []string{"../x", "src/../../x", "/etc/passwd", "", "  "} {
+		if _, err := ResolveNotePath(fs, web, raw); err == nil {
+			t.Errorf("%q: want error", raw)
+		} else if _, ok := err.(MemoryInputError); !ok {
+			t.Errorf("%q: error type %T", raw, err)
+		}
+	}
+}
+
+func TestResolveNotePathsMissing(t *testing.T) {
+	s := newStore(t)
+	d1, d2 := t.TempDir(), t.TempDir()
+	p := Project{Name: "P", Goal: "g", Workdir: d1, Folders: []Folder{{Name: "web", Path: d1}, {Name: "api", Path: d2}}}
+	if _, err := s.CreateProject(&p); err != nil {
+		t.Fatal(err)
+	}
+	fs, _ := s.ListFolders(p.ID)
+	if err := os.WriteFile(filepath.Join(d1, "ok.go"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ResolveNotePaths(p.ID, fs[0], []string{"ok.go", "./ok.go"}, nil)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("dedupe: %+v %v", got, err)
+	}
+	_, err = s.ResolveNotePaths(p.ID, fs[0], []string{"nope.go", "api/gone.go"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "nope.go") || !strings.Contains(err.Error(), "api/gone.go") {
+		t.Fatalf("missing: %v", err)
+	}
+	keep := []NotePath{{fs[0].ID, "nope.go"}}
+	if got, err = s.ResolveNotePaths(p.ID, fs[0], []string{"nope.go"}, keep); err != nil || len(got) != 1 {
+		t.Fatalf("keep: %+v %v", got, err)
+	}
+	many := make([]string, MaxNotePaths+1)
+	for i := range many {
+		many[i] = "f" + string(rune('a'+i)) + ".go"
+	}
+	if _, err = s.ResolveNotePaths(p.ID, fs[0], many, many2keep(fs[0].ID, many)); err == nil {
+		t.Fatal("want too many paths error")
+	}
+}
+
+func many2keep(folder int64, raw []string) []NotePath {
+	var k []NotePath
+	for _, r := range raw {
+		k = append(k, NotePath{folder, r})
+	}
+	return k
+}
+
+func TestNoteCovers(t *testing.T) {
+	file := NotePath{1, "src/a/b.go"}
+	for _, c := range []struct {
+		note NotePath
+		want bool
+	}{
+		{NotePath{1, ""}, true},
+		{NotePath{1, "src"}, true},
+		{NotePath{1, "src/a"}, true},
+		{NotePath{1, "src/a/b.go"}, true},
+		{NotePath{1, "src/a/b"}, false},
+		{NotePath{2, ""}, false},
+	} {
+		if got := NoteCovers(c.note, file); got != c.want {
+			t.Errorf("%+v: %v", c.note, got)
+		}
+	}
+	if NoteCovers(NotePath{1, "src/a"}, NotePath{1, "src/ab.go"}) {
+		t.Error("src/a must not cover src/ab.go")
+	}
+}
+
+func TestNotePathLabelAndAbs(t *testing.T) {
+	fs := notesFolders(t)
+	if got := NotePathLabel(fs[:1], NotePath{1, "src/a.go"}); got != "src/a.go" {
+		t.Error(got)
+	}
+	if got := NotePathLabel(fs, NotePath{1, "src/a.go"}); got != "web/src/a.go" {
+		t.Error(got)
+	}
+	if got := NotePathLabel(fs, NotePath{2, ""}); got != "api" {
+		t.Error(got)
+	}
+	abs, ok := NotePathAbs(fs, NotePath{2, "src/a.go"})
+	if !ok || abs != filepath.Join(fs[1].Path, "src", "a.go") {
+		t.Error(abs, ok)
+	}
+	if _, ok := NotePathAbs(fs, NotePath{9, "x"}); ok {
+		t.Error("unknown folder")
+	}
+	if missing := MissingNotePaths(fs, []NotePath{{1, "src/a.go"}, {1, "no"}, {9, "x"}}); len(missing) != 2 {
+		t.Error(missing)
+	}
+}
