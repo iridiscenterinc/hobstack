@@ -47,3 +47,24 @@ func TestCreateUserTaskDoneWhen(t *testing.T) {
 		t.Fatalf("multipart doneWhen: %+v", stored.DoneWhen)
 	}
 }
+
+// GET /api/tasks/{id} carries the computed status line
+func TestGetTaskStatusLine(t *testing.T) {
+	e := setup(t)
+	p := e.createProject(t, t.TempDir())
+	w := e.addWorker(t, p.ID, "Beacon")
+	_, raw := e.do(t, "POST", "/api/projects/"+itoa(p.ID)+"/tasks", map[string]any{"title": "A", "assigneeId": w.ID})
+	var task store.Task
+	json.Unmarshal(raw, &task)
+	_, raw = e.do(t, "GET", "/api/tasks/"+itoa(task.ID), nil)
+	var got struct {
+		StatusLine struct {
+			Tone string `json:"tone"`
+			Text string `json:"text"`
+		} `json:"statusLine"`
+	}
+	json.Unmarshal(raw, &got)
+	if got.StatusLine.Text != "Queued for Beacon" || got.StatusLine.Tone != "neutral" {
+		t.Fatalf("%s", raw)
+	}
+}

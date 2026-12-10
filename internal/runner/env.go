@@ -39,6 +39,23 @@ func procEnv(extra []string) []string {
 var authMarkers = []string{"authentication_error", "failed to authenticate", "invalid api key", "oauth token",
 	"not logged in", "/login", "api error: 401"}
 
+// accountMarkers: what claude writes when the account cannot run at all (usage limits, billing, no network);
+// taken from real failed runs.
+var accountMarkers = []string{"hit your 5-hour limit", "hit your weekly limit", "can't use your claude subscription",
+	"can't reach the api server"}
+
+// IsAccountError says whether a run failed because of the account (limits, billing, network or authentication),
+// not because of the work.
+func IsAccountError(msg string) bool {
+	m := strings.ToLower(msg)
+	for _, s := range accountMarkers {
+		if strings.Contains(m, s) {
+			return true
+		}
+	}
+	return IsAuthError(msg)
+}
+
 // IsAuthError says whether a run's error comes from authentication.
 func IsAuthError(msg string) bool {
 	m := strings.ToLower(msg)

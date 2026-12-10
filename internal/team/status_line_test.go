@@ -1,0 +1,47 @@
+package team
+
+import "testing"
+
+// one case per rule of the status line, in the spec's order
+func TestStatusRules(t *testing.T) {
+	limit := "You've hit your 5-hour limit · resets 7pm (Europe/Bucharest)"
+	cases := []struct {
+		name string
+		f    StatusFacts
+		want StatusLine
+	}{
+		{"archived", StatusFacts{Status: "archived", Archived: true}, StatusLine{}},
+		{"run stopped", StatusFacts{Status: "review", ReviewStage: "lead", Lead: "Atlas", RunError: limit},
+			StatusLine{"warn", "Run stopped: " + limit}},
+		{"run stopped, blocked", StatusFacts{Status: "blocked", RunError: limit},
+			StatusLine{"warn", "Run stopped: " + limit + " · your call"}},
+		{"run stopped, first sentence", StatusFacts{Status: "queued", Assignee: "Rook", RunError: "API Error: Can't reach the API server. Check DNS.\nmore"},
+			StatusLine{"warn", "Run stopped: API Error: Can't reach the API server."}},
+		{"other run error is ignored", StatusFacts{Status: "queued", Assignee: "Rook", RunError: "signal: segmentation fault"},
+			StatusLine{"neutral", "Queued for Rook"}},
+		{"done ignores the run error", StatusFacts{Status: "done", RunError: limit, AcceptedBy: "you"},
+			StatusLine{"done", "Done · accepted by you"}},
+		{"question", StatusFacts{Status: "in_progress", Assignee: "Rook", QuestionOpen: true}, StatusLine{"you", "Waiting for your answer"}},
+		{"access", StatusFacts{Status: "in_progress", Assignee: "Rook", AccessOpen: true}, StatusLine{"you", "Waiting for your approval"}},
+		{"user decides", StatusFacts{Status: "review", ReviewStage: "lead", UserDecides: true}, StatusLine{"you", "Waiting for your decision"}},
+		{"blocked", StatusFacts{Status: "blocked", SendBacks: 3}, StatusLine{"you", "Blocked — your call · sent back 3×"}},
+		{"stopped", StatusFacts{Status: "queued", Stopped: true, Assignee: "Rook"}, StatusLine{"neutral", "Stopped by you"}},
+		{"subtasks", StatusFacts{Status: "in_progress", Assignee: "Atlas", OpenSubtasks: []string{"T-1", "T-2", "T-3", "T-4", "T-5"}},
+			StatusLine{"waiting", "Waiting for T-1, T-2, T-3 +2"}},
+		{"other project", StatusFacts{Status: "in_progress", Assignee: "Atlas", WaitingProjects: []string{"Site"}},
+			StatusLine{"waiting", "Waiting for Site"}},
+		{"working", StatusFacts{Status: "in_progress", Assignee: "Rook", Working: true}, StatusLine{"working", "Rook is working"}},
+		{"turn", StatusFacts{Status: "in_progress", Assignee: "Rook"}, StatusLine{"neutral", "Rook's turn"}},
+		{"queued busy", StatusFacts{Status: "queued", Assignee: "Rook", BusyOn: "T-7", SendBacks: 2},
+			StatusLine{"neutral", "Queued for Rook after T-7 · sent back 2×"}},
+		{"reviewer", StatusFacts{Status: "review", ReviewStage: "reviewer", Reviewer: "Vera"}, StatusLine{"waiting", "With Vera for review"}},
+		{"lead", StatusFacts{Status: "review", ReviewStage: "lead", Lead: "Atlas"}, StatusLine{"waiting", "Waiting for Atlas"}},
+		{"done", StatusFacts{Status: "done", AcceptedBy: "Atlas", SendBacks: 1}, StatusLine{"done", "Done · accepted by Atlas"}},
+		{"done, unknown", StatusFacts{Status: "done"}, StatusLine{"done", "Done"}},
+	}
+	for _, c := range cases {
+		if got := Status(c.f); got != c.want {
+			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
+		}
+	}
+}

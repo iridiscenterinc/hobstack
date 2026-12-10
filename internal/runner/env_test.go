@@ -47,3 +47,24 @@ func TestIsAuthError(t *testing.T) {
 		}
 	}
 }
+
+// account errors: what claude writes when the account cannot run (texts from real runs)
+func TestIsAccountError(t *testing.T) {
+	yes := []string{
+		"You've hit your 5-hour limit · resets 7pm (Europe/Bucharest)",
+		"You've hit your weekly limit · resets Nov 23 at 9am (Europe/Bucharest)",
+		"Claude Code can't use your Claude subscription, usually because a payment is past due · Pay or renew at https://claude.ai",
+		"API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)",
+		"Not logged in · Please run /login", // auth errors count too
+	}
+	for _, m := range yes {
+		if !IsAccountError(m) {
+			t.Errorf("should have been recognized: %q", m)
+		}
+	}
+	for _, m := range []string{"", "signal: segmentation fault", "stopped", "claude exited without a result"} {
+		if IsAccountError(m) {
+			t.Errorf("not an account error: %q", m)
+		}
+	}
+}
