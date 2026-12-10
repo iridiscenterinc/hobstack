@@ -148,3 +148,17 @@ func TestOpenWorkRequestsFromTask(t *testing.T) {
 		t.Fatalf("%q %v", names, err)
 	}
 }
+
+// every problem comes back in one error, so the agent fixes all of them in one retry
+func TestSummaryErrorsAllAtOnce(t *testing.T) {
+	_, _, err := CleanBrief("", nil, true)
+	if err == nil || !strings.Contains(err.Error(), "goal is required") || !strings.Contains(err.Error(), "done_when is required") {
+		t.Fatalf("brief: %v", err)
+	}
+	_, _, _, _, err = CleanReport("", []string{"a", "b", "c", "d", "e", "f"}, []string{"two\nlines"}, []int{9}, 2, true)
+	for _, want := range []string{"outcome is required", "verified has 6 items", "not_done item must be one line", "met: 9"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("report error %v: missing %q", err, want)
+		}
+	}
+}

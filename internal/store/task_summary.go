@@ -49,58 +49,74 @@ func cleanList(field string, items []string) ([]string, error) {
 	return out, nil
 }
 
-// CleanBrief checks a task's goal and done_when. required = both must be given (the MCP tools);
-// the user's board form passes false (no goal, done_when optional).
-func CleanBrief(goal string, doneWhen []string, required bool) (string, []string, error) {
-	g, err := cleanLine("goal", goal, MaxGoal)
+// problems gathers the field errors of one call, so the agent gets all of them at once.
+type problems []string
+
+func (p *problems) add(err error) {
 	if err != nil {
-		return "", nil, err
+		*p = append(*p, err.Error())
+	}
+}
+
+func (p problems) err() error {
+	if len(p) == 0 {
+		return nil
+	}
+	return errors.New(strings.Join(p, "; "))
+}
+
+// CleanBrief checks a task's goal and done_when. required = both must be given (the MCP tools);
+// the user's board form passes false (no goal, done_when optional). All problems come back in one error.
+func CleanBrief(goal string, doneWhen []string, required bool) (string, []string, error) {
+	var p problems
+	g, err := cleanLine("goal", goal, MaxGoal)
+	p.add(err)
+	if err == nil && required && g == "" {
+		p.add(fmt.Errorf("goal is required: one line, max %d characters", MaxGoal))
 	}
 	items, err := cleanList("done_when", doneWhen)
-	if err != nil {
+	p.add(err)
+	if err == nil && required && len(items) == 0 {
+		p.add(fmt.Errorf("done_when is required: 1 to %d short checkable statements, max %d characters each", MaxSummaryList, MaxSummaryItem))
+	}
+	if err := p.err(); err != nil {
 		return "", nil, err
-	}
-	if required && g == "" {
-		return "", nil, fmt.Errorf("goal is required: one line, max %d characters", MaxGoal)
-	}
-	if required && len(items) == 0 {
-		return "", nil, fmt.Errorf("done_when is required: 1 to %d short checkable statements, max %d characters each", MaxSummaryList, MaxSummaryItem)
 	}
 	return g, items, nil
 }
 
 // CleanReport checks report_done's summary fields; doneWhen = how many done_when items the task has
 // (met holds their 1-based numbers). met comes back sorted and without duplicates. required = outcome
-// must be given (the MCP tool); HobStack's own callers may report without one.
+// must be given (the MCP tool); HobStack's own callers may report without one. All problems come back in one error.
 func CleanReport(outcome string, verified, notDone []string, met []int, doneWhen int, required bool) (string, []string, []string, []int, error) {
+	var p problems
 	o, err := cleanLine("outcome", outcome, MaxOutcome)
-	if err != nil {
-		return "", nil, nil, nil, err
-	}
-	if required && o == "" {
-		return "", nil, nil, nil, fmt.Errorf("outcome is required: one line, max %d characters", MaxOutcome)
+	p.add(err)
+	if err == nil && required && o == "" {
+		p.add(fmt.Errorf("outcome is required: one line, max %d characters", MaxOutcome))
 	}
 	ver, err := cleanList("verified", verified)
-	if err != nil {
-		return "", nil, nil, nil, err
-	}
+	p.add(err)
 	nd, err := cleanList("not_done", notDone)
-	if err != nil {
-		return "", nil, nil, nil, err
-	}
+	p.add(err)
 	seen := map[int]bool{}
 	m := []int{}
 	for _, n := range met {
 		if doneWhen == 0 {
-			return "", nil, nil, nil, errors.New("met: this task has no done_when items; leave met out")
+			p.add(errors.New("met: this task has no done_when items; leave met out"))
+			break
 		}
 		if n < 1 || n > doneWhen {
-			return "", nil, nil, nil, fmt.Errorf("met: %d is not a done_when item number (1 to %d)", n, doneWhen)
+			p.add(fmt.Errorf("met: %d is not a done_when item number (1 to %d)", n, doneWhen))
+			continue
 		}
 		if !seen[n] {
 			seen[n] = true
 			m = append(m, n)
 		}
+	}
+	if err := p.err(); err != nil {
+		return "", nil, nil, nil, err
 	}
 	sort.Ints(m)
 	return o, ver, nd, m, nil

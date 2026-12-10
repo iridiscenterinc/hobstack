@@ -104,9 +104,13 @@ type Report struct {
 
 // argBrief reads and checks goal + done_when (both required in the agents' tools).
 func argBrief(args map[string]any) (TaskBrief, error) {
-	doneWhen, err := strictList(args, "done_when")
-	if err != nil {
-		return TaskBrief{}, err
+	doneWhen, shapeErr := strictList(args, "done_when")
+	if shapeErr != nil {
+		// still report a missing goal in the same answer (one retry fixes both)
+		if strings.TrimSpace(argString(args, "goal")) == "" {
+			return TaskBrief{}, fmt.Errorf("goal is required: one line, max %d characters; %v", store.MaxGoal, shapeErr)
+		}
+		return TaskBrief{}, shapeErr
 	}
 	g, items, err := store.CleanBrief(argString(args, "goal"), doneWhen, true)
 	return TaskBrief{Goal: g, DoneWhen: items}, err

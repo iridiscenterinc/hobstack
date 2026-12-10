@@ -979,11 +979,15 @@ func TestSummaryListsMustBeArrays(t *testing.T) {
 			t.Fatalf("case %d: %q %v", i, text, isErr)
 		}
 	}
+	_, resp := rpc(t, ts, "lead", `{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"create_task","arguments":{"title":"P","assignee":"Rook","done_when":"a"}}}`)
+	if text, _ := toolText(t, resp); !strings.Contains(text, "goal is required") || !strings.Contains(text, "done_when must be an array") {
+		t.Fatalf("both problems at once: %q", text)
+	}
 	if len(fb.calls) != 0 {
 		t.Fatalf("the backend should not have been called: %v", fb.calls)
 	}
 	// still accepted: met as numeric strings, missing optional lists, null
-	_, resp := rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"report_done","arguments":{"summary":"s","outcome":"o","met":["2"],"verified":null}}}`)
+	_, resp = rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"report_done","arguments":{"summary":"s","outcome":"o","met":["2"],"verified":null}}}`)
 	if _, isErr := toolText(t, resp); isErr || fmt.Sprint(fb.lastReport.Met) != "[2]" {
 		t.Fatalf("%v %+v", resp, fb.lastReport)
 	}
