@@ -1,6 +1,10 @@
 package team
 
-import "testing"
+import (
+	"testing"
+
+	"hobstack/internal/store"
+)
 
 // one case per rule of the status line, in the spec's order
 func TestStatusRules(t *testing.T) {
@@ -43,5 +47,22 @@ func TestStatusRules(t *testing.T) {
 		if got := Status(c.f); got != c.want {
 			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
 		}
+	}
+}
+
+// a task in review with no creator (a worker's own start_task) names the agent that actually decides: its boss
+func TestTaskStatusNamesDecider(t *testing.T) {
+	f := setup(t)
+	task := f.task(t, "Own task", f.rook, store.StatusReview)
+	task.CreatorID = nil
+	if err := f.st.SaveTask(&task); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.tm.TaskStatus(task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (StatusLine{"waiting", "Waiting for " + f.lead.Name}); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }

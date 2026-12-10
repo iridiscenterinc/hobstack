@@ -133,8 +133,9 @@ func (t *Team) TaskStatus(task store.Task) (StatusLine, error) {
 			}
 		}
 	}
-	if task.CreatorID != nil {
-		if l, ok := store.FindAgent(agents, *task.CreatorID); ok {
+	// the agent that decides now (the same rule as the board: creator, boss, stage lead...); 0 = nobody or the user
+	if id := decisionOwnerIn(task, agents, p.Autonomy); id != 0 {
+		if l, ok := store.FindAgent(agents, id); ok {
 			f.Lead = l.Name
 		}
 	}
