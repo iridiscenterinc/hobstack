@@ -126,8 +126,8 @@ func (f *fakeBackend) BrainstormReply(c Caller, in BrainstormReplyInput) (string
 	return "ok", f.err
 }
 
-func (f *fakeBackend) Remember(c Caller, key, summary, text, task string, expiresInDays *int) (string, error) {
-	f.calls = append(f.calls, "remember|"+key+"|"+summary+"|"+text+"|"+task)
+func (f *fakeBackend) Remember(c Caller, in RememberInput) (string, error) {
+	f.calls = append(f.calls, "remember|"+in.Key+"|"+in.Summary+"|"+in.Text+"|"+in.Task+"|"+in.Kind+"|"+strings.Join(in.Paths, ",")+fmt.Sprint(in.Paths == nil))
 	return "ok", f.err
 }
 func (f *fakeBackend) Recall(c Caller, key string) (string, error) {

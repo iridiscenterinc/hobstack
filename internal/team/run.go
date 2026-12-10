@@ -117,6 +117,11 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	if idx := t.memoryTurn(p.ID, card == nil, a.Name); idx != "" {
 		turn += "\n\n" + idx
 	}
+	if card == nil { // brainstorming has no memory tools
+		if notes := t.codeNoteTurn(p, taskID); notes != "" {
+			turn += "\n\n" + notes
+		}
+	}
 
 	// run without a task (chat, notifications, comments): read-only; changes are made on a task (start_task / create_task).
 	// Only the permissions change: the system prompt stays the same, so the session continues between chat and task.
