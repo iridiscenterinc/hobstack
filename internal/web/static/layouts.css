@@ -45,6 +45,8 @@
   html[data-nav="side"] .tb-row1 > .logo { grid-area: 1 / 1; margin-left: 6px; }
   html[data-nav="side"] .tb-plus, html[data-nav="rail"] .tb-plus { align-self: center; margin: 0; }
   html[data-nav="side"] .tb-plus { grid-area: 1 / 2; }
+  /* the Needs you bell: on the "Projects" label's line, at the right (side); under + (rail) */
+  html[data-nav="side"] .tb-row1 > .needs-bell { position: absolute; top: 67px; right: 10px; z-index: 1; }
 
   /* the project tabs: a vertical list that scrolls on its own; the active tab is marked on the column's edge */
   html[data-nav="side"] .ptabs, html[data-nav="rail"] .ptabs {
@@ -87,17 +89,18 @@
   html[data-nav="side"] .tb-row1 > .upd-badge, html[data-nav="rail"] .tb-row1 > .upd-badge { grid-column: 1 / -1; grid-row: 4; margin-top: 12px; }
 
   /* rail: one column, initials only (the name is the tab's tooltip), the team as stacked avatars */
-  html[data-nav="rail"] .tb-row1 { grid-template-columns: minmax(0, 1fr); grid-template-rows: 61px auto minmax(96px, 1fr) auto auto; justify-items: center; }
+  html[data-nav="rail"] .tb-row1 { grid-template-columns: minmax(0, 1fr); grid-template-rows: 61px auto auto minmax(96px, 1fr) auto auto; justify-items: center; }
+  html[data-nav="rail"] .tb-row1 > .needs-bell { grid-row: 3; margin-top: 6px; width: 40px; height: 34px; }
   html[data-nav="rail"] .tb-row1 > .logo { grid-row: 1; }
   html[data-nav="rail"] .tb-plus { grid-row: 2; margin-top: 12px; width: 40px; height: 34px; }
-  html[data-nav="rail"] .ptabs { grid-row: 3; justify-self: stretch; align-items: center; padding-top: 10px; }
+  html[data-nav="rail"] .ptabs { grid-row: 4; justify-self: stretch; align-items: center; padding-top: 10px; }
   html[data-nav="rail"] .ptab { width: 40px; height: 40px; flex: none; padding: 0; gap: 0; justify-content: center; }
   html[data-nav="rail"] .ptab-name, html[data-nav="rail"] .ptab-x { display: none; }
   html[data-nav="rail"] .ptab-ini { width: 26px; height: 26px; border-radius: 8px; font-size: 13px; }
   html[data-nav="rail"] .ptab .dot.working { position: absolute; right: 3px; bottom: 3px; box-shadow: 0 0 0 2px var(--deep); }
   html[data-nav="rail"] .ptab-needs { position: absolute; top: -3px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px;
     font-size: 10px; line-height: 16px; box-shadow: 0 0 0 2px var(--deep); }
-  html[data-nav="rail"] .tb-row1 > .tb-team { grid-row: 4; justify-self: stretch; align-items: center; }
+  html[data-nav="rail"] .tb-row1 > .tb-team { grid-row: 5; justify-self: stretch; align-items: center; }
   html[data-nav="rail"] .tb-row1 .board-team { flex-direction: column; }
   html[data-nav="rail"] .tb-row1 .board-team > * + * { margin-left: 0; margin-top: -4px; }
   html[data-nav="rail"] .tb-row1 .team-more .menu-panel { left: calc(100% + 22px); }
@@ -115,7 +118,7 @@
   html[data-nav="rail"] .team-actions .team-stop { color: var(--muted); }
   html[data-nav="rail"] .team-actions .team-stop:hover { color: var(--text); }
   html[data-nav="rail"] .team-actions .team-stop::before { content: ""; width: 11px; height: 11px; border-radius: 2px; background: currentColor; }
-  html[data-nav="rail"] .tb-row1 > .upd-badge { grid-row: 5; width: 48px; height: auto; padding: 5px 4px; border-radius: 9px;
+  html[data-nav="rail"] .tb-row1 > .upd-badge { grid-row: 6; width: 48px; height: auto; padding: 5px 4px; border-radius: 9px;
     white-space: normal; text-align: center; font-size: 10.5px; line-height: 1.25; }
 
   /* a short window: the column keeps room for the project tabs (96 px at least) and scrolls instead of overlapping the team */
@@ -147,7 +150,7 @@
 
   html[data-menu="side"][data-nav="side"] .tb-row2 .mainnav, html[data-menu="side"][data-nav="rail"] .tb-row2 .mainnav { display: none; }
   html[data-menu="side"][data-nav="side"] .tb-row1 { grid-template-rows: 61px minmax(96px, 1fr) auto auto auto; }
-  html[data-menu="side"][data-nav="rail"] .tb-row1 { grid-template-rows: 61px auto minmax(96px, 1fr) auto auto auto; }
+  html[data-menu="side"][data-nav="rail"] .tb-row1 { grid-template-rows: 61px auto auto minmax(96px, 1fr) auto auto auto; }
   html[data-menu="side"][data-nav="side"] .side-menu, html[data-menu="side"][data-nav="rail"] .side-menu {
     display: flex; flex-direction: column; gap: 3px; grid-column: 1 / -1; grid-row: -2; justify-self: stretch;
     margin: 12px -12px 0; padding: 12px 12px 0; border-top: 1px solid var(--line); }

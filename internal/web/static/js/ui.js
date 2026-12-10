@@ -108,6 +108,9 @@ export function avatar(name, kind, size = 32) {
 // topbarExtra: an element put in every top bar, before the buttons on the right (the update badge, update.js)
 let topbarExtra = null;
 export function setTopbarExtra(fn) { topbarExtra = fn; }
+// topbarBell: the Needs you bell (needs-bell.js), put in every top bar just before topbarExtra
+let topbarBell = null;
+export function setTopbarBell(fn) { topbarBell = fn; }
 
 // topbar: each page's top bar: logo, breadcrumbs (crumbs: [text, href?]),
 // then what it gets on the right (buttons, tabs).
@@ -126,6 +129,7 @@ function barRow1(team) {
       "aria-label": "Open a project or search", onclick: () => focusOmnibox() }, "+"),
     el("span", { class: "grow" }),
     team || el("div", { class: "tb-team" }, modSidebar()),
+    topbarBell && topbarBell(),
     topbarExtra && topbarExtra(),
     sideMenu());
 }

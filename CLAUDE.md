@@ -799,6 +799,15 @@ Themes import from GitHub too: POST /api/themes JSON {url} (owner/repo/folder or
 folder's last commit through skillsrc, shared fetchGitHubFolder with the mods) and Settings > Appearance > From GitHub.
 internal/web/examples_test.go imports each example like a user (themes with the built-ins' checks, mods through mods.Store.Stage); the
 folder name must be the slug.
+Done (Needs you bell, spec in docs/superpowers/specs/2026-12-10-hobstack-needs-bell-design.md): a bell on the top bar's row 1
+(needs-bell.js, ui.setTopbarBell, before the update badge; in the sidebar on the "Projects" line (side) / under + (rail)) with the amber
+total of everything waiting in every project, open or not. GET /api/needs (api_needs.go) lists the projects with something waiting (newest
+item first) with the same lists as the board's Needs you: getProject and the bell share needsOf / needsLists. The panel groups rows by
+project; one-click actions call the existing endpoints (work request Approve / Decline, agent request, command Allow on T-N / in project /
+Block / Dismiss, package installs, MCP Install / Decline without keys, Nudge, question options + an answer field); the rest has Open.
+Refresh every 15 s, on focus / visibility and after each action; a toast ("<Project>: <line>", "N projects need you") for new rows in a
+project other than the one on screen, none on the first read. needs-bell-logic.js (tested) builds rows, keys (as notify_source.go) and
+the toast. Stable theme hooks .needs-bell / .needs-bell-count / .needs-bell-panel (docs/themes.md).
 Next (separate sub-projects, each with spec + plan):
 2. Library of agents reused between projects (team templates are done through community packages)
 3. Live approvals (--permission-prompt-tool), global "Live activity" feed

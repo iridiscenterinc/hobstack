@@ -19,6 +19,7 @@ import { updateRail } from "./recent-rail.js";
 import { openTab, refreshTabs } from "./project-tabs.js";
 import { modKey } from "./code-explorer.js";
 import { initUpdates } from "./update.js";
+import { initNeedsBell } from "./needs-bell.js";
 import { initClaudeSetup, claudeChecked } from "./claude-setup.js";
 import { initViewing } from "./viewing.js";
 import { placeTip, maybeShowIntro } from "./onboarding.js";
@@ -308,6 +309,7 @@ api("/api/info").then(({ name }) => {
 
 // the update badge in the top bar (before the first draw, so topbar picks it up)
 initUpdates();
+initNeedsBell();
 // Claude Code missing or not logged in: the start page over the app
 initClaudeSetup();
 
