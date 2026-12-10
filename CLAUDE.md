@@ -826,6 +826,11 @@ field in another shape ("a", a JSON-encoded list, a non-string item, met 1.7) is
 met stays in report_done's schema on every task (the tool list is per run, not per task). The New task form checks Done when
 (5 items, 120 characters) before sending; server errors say "Done when".
 Later: editable / per-type templates.
+Done (question tasks not left hanging, short design in docs/superpowers/specs/2026-12-10-hobstack-question-tasks-design.md):
+a task made from the answer to a root's chat question is the root's own (taskFromQuestion: ByUser only for an agent with a lead), so
+ownRootTask closes it after the root's run; Reconcile's pendingNotes keeps a note tied to a task the agent still has (Queued / In
+progress) for that task's run also without a session per task, so a chat run started first (a decision, Run now) no longer takes the
+answer; on pause, without a session per task, the answer still wakes the agent at once.
 Next (separate sub-projects, each with spec + plan):
 2. Library of agents reused between projects (team templates are done through community packages)
 3. Live approvals (--permission-prompt-tool), global "Live activity" feed

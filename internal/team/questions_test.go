@@ -266,7 +266,7 @@ func TestChatQuestionAnswerBecomesTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	task := f.wantStatus(t, 1, store.StatusQueued)
-	if task.Title != "Sync or async sending?" || task.AssigneeID != f.lead.ID || !task.ByUser || !strings.Contains(task.Description, "- Async") {
+	if task.Title != "Sync or async sending?" || task.AssigneeID != f.lead.ID || task.ByUser || !strings.Contains(task.Description, "- Async") {
 		t.Fatalf("%+v", task)
 	}
 	q, _ := f.st.GetQuestion(qs[0].ID)

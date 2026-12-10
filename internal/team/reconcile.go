@@ -171,12 +171,13 @@ func (t *Team) Reconcile(projectID int64) error {
 		started(a)
 		return nil
 	}
-	// pendingNotes: the notes a run without a task can deliver; with a new session per task, those
-	// tied to a task the agent still has to work on wait for that task's run
+	// pendingNotes: the notes a run without a task can deliver. Those tied to a task the agent still has to work on
+	// (an answer, an approval) wait for that task's run, with or without a session per task: otherwise a chat run
+	// started first (a decision, Run now) takes them, and the task's own run starts with nothing to do.
 	pendingNotes := func(a store.Agent) ([]store.Message, error) {
 		notes, err := t.st.Undelivered(a.ID)
-		if err != nil || !p.TaskSessions {
-			return notes, err
+		if err != nil {
+			return nil, err
 		}
 		return chatNotes(notes, tasks, a.ID), nil
 	}
@@ -240,6 +241,11 @@ func (t *Team) Reconcile(projectID int64) error {
 				continue
 			}
 			notes, err := pendingNotes(a)
+			if err == nil && !p.TaskSessions {
+				// without a session per task, on pause the answer on a task still wakes the agent at once
+				// (tasks do not start on pause, so its run would wait for Start team)
+				notes, err = t.st.Undelivered(a.ID)
+			}
 			if err != nil {
 				return err
 			}

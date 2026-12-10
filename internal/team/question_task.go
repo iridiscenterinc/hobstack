@@ -41,7 +41,9 @@ func (t *Team) taskFromQuestion(q store.Question, a store.Agent) (store.Task, er
 			desc += "\n- " + o
 		}
 	}
-	task := store.Task{ProjectID: q.ProjectID, Title: questionTitle(q.Text), Description: desc, AssigneeID: a.ID, ByUser: true}
+	// a root's question task is its own work (the user's answer was the decision): not ByUser, so it closes by itself
+	// after the root's run (ownRootTask); an agent with a lead keeps ByUser, and the user decides at the end
+	task := store.Task{ProjectID: q.ProjectID, Title: questionTitle(q.Text), Description: desc, AssigneeID: a.ID, ByUser: a.ParentID != nil}
 	if err := t.st.CreateTask(&task); err != nil {
 		return store.Task{}, err
 	}
