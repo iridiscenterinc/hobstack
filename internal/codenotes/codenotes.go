@@ -47,9 +47,9 @@ type Input struct {
 type Status struct {
 	Running   bool      `json:"running"`
 	StartedAt time.Time `json:"startedAt,omitzero"`
-	Added     int
-	Updated   int
-	Forgotten int
+	Added     int       `json:"added"`
+	Updated   int       `json:"updated"`
+	Forgotten int       `json:"forgotten"`
 }
 
 type run struct {
