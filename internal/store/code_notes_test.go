@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // notesFolders makes two real folders "web" and "api" with a file src/a.go each.
@@ -172,5 +173,191 @@ func TestResolveNotePathNameCollision(t *testing.T) {
 	mk(app, "x.php")
 	if got, err := ResolveNotePath(two, two[0], "app/x.php"); err != nil || got != (NotePath{2, "x.php"}) {
 		t.Errorf("c: %+v %v", got, err)
+	}
+}
+
+// ---- staleness ----
+
+type stalenessEnv struct {
+	s       *Store
+	p       Project
+	lead    Agent
+	folders []Folder
+	dirWeb  string
+	dirAPI  string
+}
+
+func newStalenessEnv(t *testing.T) stalenessEnv {
+	t.Helper()
+	s := newStore(t)
+	web, api := t.TempDir(), t.TempDir()
+	for _, d := range []string{web, api} {
+		os.MkdirAll(filepath.Join(d, "src"), 0o755)
+		os.WriteFile(filepath.Join(d, "src", "a.go"), []byte("x"), 0o644)
+	}
+	p := Project{Name: "P", Goal: "g", Workdir: web, Folders: []Folder{{Name: "web", Path: web}, {Name: "api", Path: api}}}
+	lead, err := s.CreateProject(&p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, _ := s.ListFolders(p.ID)
+	return stalenessEnv{s, p, lead, fs, web, api}
+}
+
+// note writes a code note on web/src/a.go (or the given paths) and returns it.
+func (e stalenessEnv) note(t *testing.T, taskID int64, paths ...NotePath) Memory {
+	t.Helper()
+	if len(paths) == 0 {
+		paths = []NotePath{{e.folders[0].ID, "src/a.go"}}
+	}
+	w := codeWrite(e.lead, "web.a", "about a", paths...)
+	w.TaskID = taskID
+	m, _, _, err := e.s.SetMemory(e.p.ID, w, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _ = e.s.GetMemory(m.ID)
+	return m
+}
+
+// task creates a task in the status with one change, accepted at the given times.
+func (e stalenessEnv) task(t *testing.T, status string, agent *Agent, kind, path string, accepted ...time.Time) Task {
+	t.Helper()
+	tk := Task{ProjectID: e.p.ID, Title: "t", AssigneeID: e.lead.ID}
+	if err := e.s.CreateTask(&tk); err != nil {
+		t.Fatal(err)
+	}
+	tk.Status = status
+	if err := e.s.SaveTask(&tk); err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range accepted {
+		e.s.AddTaskEvent(&TaskEvent{TaskID: tk.ID, At: at, Kind: "accepted", Actor: "Lead"})
+	}
+	c := TaskChange{TaskID: tk.ID, RunID: "r", Kind: kind, Tool: "Edit", Path: path}
+	if agent != nil {
+		c.AgentID = &agent.ID
+	}
+	if err := e.s.AddTaskChanges([]TaskChange{c}); err != nil {
+		t.Fatal(err)
+	}
+	return tk
+}
+
+func TestStalenessDoneOnly(t *testing.T) {
+	e := newStalenessEnv(t)
+	n := e.note(t, 0)
+	after := n.ConfirmedAt.Add(time.Hour)
+	done := e.task(t, StatusDone, nil, "edit", "src/a.go", after)
+	e.task(t, StatusInProgress, nil, "edit", "src/a.go", after)
+	e.task(t, StatusArchived, nil, "edit", "src/a.go", after)
+	got, err := e.s.CodeNoteStaleness(e.p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := got[n.ID]
+	if len(st.Tasks) != 1 || st.Tasks[0] != done.Ref() || !st.Stale() {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestStalenessOwnTaskExcluded(t *testing.T) {
+	e := newStalenessEnv(t)
+	own := e.task(t, StatusDone, nil, "edit", "src/a.go")
+	n := e.note(t, own.ID)
+	e.s.AddTaskEvent(&TaskEvent{TaskID: own.ID, At: n.ConfirmedAt.Add(time.Hour), Kind: "accepted", Actor: "Lead"})
+	got, _ := e.s.CodeNoteStaleness(e.p.ID)
+	if len(got) != 0 {
+		t.Fatalf("own task counted: %+v", got)
+	}
+}
+
+func TestStalenessAcceptTime(t *testing.T) {
+	e := newStalenessEnv(t)
+	n := e.note(t, 0)
+	late := e.task(t, StatusDone, nil, "edit", "src/a.go", n.ConfirmedAt.Add(time.Hour))
+	e.task(t, StatusDone, nil, "edit", "src/a.go", n.ConfirmedAt.Add(-time.Hour))
+	got, _ := e.s.CodeNoteStaleness(e.p.ID)
+	if st := got[n.ID]; len(st.Tasks) != 1 || st.Tasks[0] != late.Ref() {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestStalenessDeleteAndMissing(t *testing.T) {
+	e := newStalenessEnv(t)
+	n := e.note(t, 0)
+	tk := e.task(t, StatusDone, nil, "delete", "src/a.go", n.ConfirmedAt.Add(time.Hour))
+	got, _ := e.s.CodeNoteStaleness(e.p.ID)
+	if st := got[n.ID]; len(st.Tasks) != 1 || st.Tasks[0] != tk.Ref() {
+		t.Fatalf("delete: %+v", got)
+	}
+	// A path removed from disk is reported with no task.
+	e2 := newStalenessEnv(t)
+	n2 := e2.note(t, 0)
+	os.Remove(filepath.Join(e2.dirWeb, "src", "a.go"))
+	got, _ = e2.s.CodeNoteStaleness(e2.p.ID)
+	st := got[n2.ID]
+	if len(st.Tasks) != 0 || len(st.Missing) != 1 || !st.Stale() {
+		t.Fatalf("missing: %+v", got)
+	}
+}
+
+func TestStalenessAgentFolder(t *testing.T) {
+	e := newStalenessEnv(t)
+	webAgent := newAgent(t, e.s, e.p.ID, "W", nil)
+	webAgent.FolderID = &e.folders[0].ID
+	apiAgent := newAgent(t, e.s, e.p.ID, "A", nil)
+	apiAgent.FolderID = &e.folders[1].ID
+	if _, err := e.s.db.Exec(`UPDATE agents SET folder_id = ? WHERE id = ?`, e.folders[1].ID, apiAgent.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.db.Exec(`UPDATE agents SET folder_id = ? WHERE id = ?`, e.folders[0].ID, webAgent.ID); err != nil {
+		t.Fatal(err)
+	}
+	nWeb := e.note(t, 0, NotePath{e.folders[0].ID, "src/a.go"})
+	w := codeWrite(e.lead, "api.a", "about api a", NotePath{e.folders[1].ID, "src/a.go"})
+	nAPI, _, _, err := e.s.SetMemory(e.p.ID, w, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nAPI, _ = e.s.GetMemory(nAPI.ID)
+	e.task(t, StatusDone, &webAgent, "edit", "src/a.go", nWeb.ConfirmedAt.Add(time.Hour))
+	got, _ := e.s.CodeNoteStaleness(e.p.ID)
+	if len(got[nWeb.ID].Tasks) != 1 || len(got[nAPI.ID].Tasks) != 0 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestTaskTouchedPaths(t *testing.T) {
+	e := newStalenessEnv(t)
+	root := e.task(t, StatusDone, nil, "edit", "src/a.go")
+	child := Task{ProjectID: e.p.ID, Title: "c", AssigneeID: e.lead.ID, ParentTaskID: &root.ID, ThreadID: &root.ID}
+	sib := Task{ProjectID: e.p.ID, Title: "s", AssigneeID: e.lead.ID, ThreadID: &root.ID}
+	other := Task{ProjectID: e.p.ID, Title: "o", AssigneeID: e.lead.ID}
+	for _, tk := range []*Task{&child, &sib, &other} {
+		if err := e.s.CreateTask(tk); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.s.AddTaskChanges([]TaskChange{
+		{TaskID: child.ID, RunID: "r", Kind: "create", Tool: "Write", Path: "src/b.go"},
+		{TaskID: child.ID, RunID: "r", Kind: "edit", Tool: "Edit", Path: "src/a.go"},
+		{TaskID: child.ID, RunID: "r", Kind: "command", Tool: "Bash", Command: "ls"},
+		{TaskID: sib.ID, RunID: "r", Kind: "delete", Tool: "Shell", Path: "src/c.go"},
+		{TaskID: other.ID, RunID: "r", Kind: "edit", Tool: "Edit", Path: "src/z.go"},
+	})
+	got, err := e.s.TaskTouchedPaths(child.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := e.folders[0].ID
+	want := map[NotePath]bool{{h, "src/a.go"}: true, {h, "src/b.go"}: true, {h, "src/c.go"}: true}
+	if len(got) != 3 {
+		t.Fatalf("got %+v", got)
+	}
+	for _, p := range got {
+		if !want[p] {
+			t.Fatalf("unexpected %+v in %+v", p, got)
+		}
 	}
 }
