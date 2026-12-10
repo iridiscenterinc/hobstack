@@ -1,0 +1,86 @@
+// Tests for the Needs you bell's rows, actions and toast. Run: node --test scripts/jstest/*.test.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import { needRows, needKeys, toastFor } from "../../internal/web/static/js/needs-bell-logic.js";
+
+const empty = { questions: [], stuck: [], access: [], agentRequests: [], mcpRequests: [], modRequests: [], workRequests: [], fillIns: [], libraryProposals: [], accountError: "" };
+const proj = (id, name, extra) => ({ id, name, agents: [{ id: 1, name: "Atlas" }], ...empty, ...extra });
+const paths = (row) => row.actions.map((a) => a.path);
+
+test("work request row has Approve/Decline", () => {
+  const [r] = needRows(proj(2, "Shop", { workRequests: [{ id: 7, fromProject: "Billing", title: "Add /export" }] }));
+  assert.equal(r.key, "w:7");
+  assert.equal(r.text, "Billing asks for work: Add /export");
+  assert.deepEqual(r.actions.map((a) => a.label), ["Approve", "Decline"]);
+  assert.deepEqual(paths(r), ["/api/project-requests/7/approve", "/api/project-requests/7/dismiss"]);
+  assert.equal(r.actions[0].primary, true);
+});
+
+test("ask command row has four actions", () => {
+  const [r] = needRows(proj(2, "Shop", { access: [{ id: 4, agentName: "Atlas", prefix: "git push", kind: "ask", hasShell: true, taskId: 9, ref: "T-9" }] }));
+  assert.equal(r.text, "Atlas wants to run git push");
+  assert.deepEqual(r.actions.map((a) => a.label), ['Allow "git push" on T-9', "Allow in project", "Block", "Dismiss"]);
+  assert.deepEqual(paths(r), ["/api/access/4/allow-task", "/api/access/4/allow-project", "/api/access/4/block-project", "/api/access/4/dismiss"]);
+});
+
+test("ask without shell has no Allow in project", () => {
+  const [r] = needRows(proj(2, "Shop", { access: [{ id: 4, agentName: "Atlas", prefix: "make", kind: "ask", hasShell: false }] }));
+  assert.deepEqual(r.actions.map((a) => a.label), ['Allow "make" in chat', "Block", "Dismiss"]);
+});
+
+test("package denial offers Allow package installs", () => {
+  const [r] = needRows(proj(2, "Shop", { access: [{ id: 5, agentName: "Atlas", tool: "Bash", canEnablePackages: true }] }));
+  assert.deepEqual(paths(r), ["/api/access/5/enable-packages", "/api/access/5/dismiss"]);
+});
+
+test("MCP with secrets has no Install", () => {
+  const [a] = needRows(proj(2, "Shop", { mcpRequests: [{ id: 3, agentName: "Atlas", name: "linear", secrets: [] }] }));
+  assert.deepEqual(paths(a), ["/api/mcp-requests/3/install", "/api/mcp-requests/3/decline"]);
+  assert.deepEqual(a.actions[0].body, {});
+  const [b] = needRows(proj(2, "Shop", { mcpRequests: [{ id: 3, agentName: "Atlas", name: "linear", secrets: ["API_KEY"] }] }));
+  assert.deepEqual(b.actions, []);
+});
+
+test("question row carries options", () => {
+  const [r] = needRows(proj(2, "Shop", { questions: [{ id: 11, agentId: 1, text: "Which DB?", options: ["Postgres", "SQLite"] }] }));
+  assert.equal(r.key, "q:11");
+  assert.equal(r.text, "Atlas asks: Which DB?");
+  assert.deepEqual(r.answer, { id: 11, options: ["Postgres", "SQLite"] });
+  assert.deepEqual(r.actions, []);
+});
+
+test("stuck row nudges, account row comes first", () => {
+  const rows = needRows(proj(2, "Shop", { stuck: [{ taskId: 8, ref: "T-8" }], accountError: "401", accountName: "Work" }));
+  assert.deepEqual(rows.map((r) => r.key), ["c:2", "s:8"]);
+  assert.equal(rows[0].text, "Claude account Work failed");
+  assert.deepEqual(paths(rows[1]), ["/api/tasks/8/nudge"]);
+});
+
+const resp = (...projects) => ({ total: 0, projects });
+
+test("first read toasts nothing", () => {
+  const r = resp(proj(2, "Shop", { stuck: [{ taskId: 8, ref: "T-8" }] }));
+  assert.equal(toastFor(null, r, 0), null);
+});
+
+test("current project does not toast", () => {
+  const prev = needKeys(resp());
+  const r = resp(proj(2, "Shop", { stuck: [{ taskId: 8, ref: "T-8" }] }));
+  assert.equal(toastFor(prev, r, 2), null);
+});
+
+test("one new item names it", () => {
+  const prev = needKeys(resp(proj(2, "Shop", { stuck: [{ taskId: 8, ref: "T-8" }] })));
+  const r = resp(proj(2, "Shop", { stuck: [{ taskId: 8, ref: "T-8" }], workRequests: [{ id: 7, fromProject: "Billing", title: "Add /export" }] }));
+  assert.equal(toastFor(prev, r, 5), "Shop: Billing asks for work: Add /export");
+});
+
+test("several in one project count", () => {
+  const r = resp(proj(2, "Shop", { stuck: [{ taskId: 8, ref: "T-8" }, { taskId: 9, ref: "T-9" }] }));
+  assert.equal(toastFor(needKeys(resp()), r, 0), "Shop: 2 new items");
+});
+
+test("two projects summarize", () => {
+  const r = resp(proj(2, "Shop", { stuck: [{ taskId: 8, ref: "T-8" }] }), proj(3, "Blog", { stuck: [{ taskId: 1, ref: "T-1" }] }));
+  assert.equal(toastFor(needKeys(resp()), r, 0), "2 projects need you");
+});

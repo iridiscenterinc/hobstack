@@ -1,0 +1,94 @@
+// needs-bell-logic.js: the pure part of the Needs you bell (needs-bell.js): the rows and their actions from GET /api/needs,
+// and the toast for what is new between two reads. No DOM; tested in scripts/jstest/needs-bell.test.mjs.
+// The row keys are the ones notify_source.go uses (q:, s:, a:, r:, w:, m:, mod:, l:, f:, c:), the texts the same short lines.
+
+// clip: one line, at most n characters, with "…"
+function clip(s, n) {
+  const t = String(s || "").split(/\s+/).filter(Boolean).join(" ");
+  return t.length <= n ? t : t.slice(0, n - 1).trimEnd() + "…";
+}
+
+// a POST action on a row; primary = the main button
+const post = (label, path, primary = false, body) => ({ label, path, ...(primary ? { primary } : {}), ...(body ? { body } : {}) });
+
+// accessActions: the buttons of an access request that one click settles (the rest only open the project)
+function accessActions(r) {
+  const base = `/api/access/${r.id}`;
+  if (r.kind === "mcp_auth" || r.skill) return []; // sign-in and skills need the project's own screens
+  if (r.prefix) {
+    const where = r.taskId ? `on ${r.ref || "this task"}` : "in chat";
+    const out = [post(`Allow "${r.prefix}" ${where}`, `${base}/allow-task`, true)];
+    if (r.kind === "ask" && r.hasShell) out.push(post("Allow in project", `${base}/allow-project`));
+    if (r.kind === "ask") out.push(post("Block", `${base}/block-project`));
+    out.push(post("Dismiss", `${base}/dismiss`));
+    return out;
+  }
+  if (r.canEnablePackages) return [post("Allow package installs", `${base}/enable-packages`, true), post("Dismiss", `${base}/dismiss`)];
+  return [];
+}
+
+// accessText: the same line as notify_source.go
+function accessText(r) {
+  const name = r.agentName || "An agent";
+  if (r.kind === "mcp_auth" && r.server) return `${r.server} needs you to sign in`;
+  if (r.skill) return `${name} wanted the skill "${r.skill}"`;
+  if (r.prefix) return `${name} wants to run ${clip(r.prefix, 60)}`;
+  return `${name} was denied ${r.tool || "a tool"}`;
+}
+
+// needRows: one project's rows, in the board's order: account, questions, fill-ins, stuck, access, agent requests,
+// MCP, mods, work, Library. Each row: { key, text, actions: [{label, path, primary?, body?}], answer?: {id, options} }.
+export function needRows(p) {
+  const names = new Map((p.agents || []).map((a) => [a.id, a.name]));
+  const who = (id) => names.get(id) || "An agent";
+  const rows = [];
+  const add = (key, text, actions = [], extra = {}) => rows.push({ key, text, actions, ...extra });
+  if (p.accountError) add(`c:${p.id}`, `Claude account ${p.accountName || "Default"} failed`);
+  for (const q of p.questions || []) {
+    add(`q:${q.id}`, `${who(q.agentId)} asks: ${clip(q.text, 140)}`, [], { answer: { id: q.id, options: q.options || [] } });
+  }
+  for (const f of p.fillIns || []) add(`f:${f.taskId}`, `T-${f.number} has steps for you`);
+  for (const s of p.stuck || []) add(`s:${s.taskId}`, `${s.ref} is stuck`, [post("Nudge", `/api/tasks/${s.taskId}/nudge`, true)]);
+  for (const r of p.access || []) add(`a:${r.id}`, accessText(r), accessActions(r));
+  for (const r of p.agentRequests || []) {
+    add(`r:${r.id}`, `${r.leadName || who(r.leadId)} wants to add ${r.spec?.name || "an agent"}`,
+      [post("Approve", `/api/agent-requests/${r.id}/approve`, true), post("Dismiss", `/api/agent-requests/${r.id}/dismiss`)]);
+  }
+  for (const r of p.mcpRequests || []) {
+    // with keys to fill in, Install needs the project's card (the key fields)
+    const oneClick = !(r.secrets || []).length;
+    add(`m:${r.id}`, `${r.agentName || "An agent"} wants the MCP server ${r.name}`, oneClick
+      ? [post("Install", `/api/mcp-requests/${r.id}/install`, true, {}), post("Decline", `/api/mcp-requests/${r.id}/decline`)] : []);
+  }
+  for (const r of p.modRequests || []) add(`mod:${r.id}`, `${r.agentName || "An agent"} proposed the mod ${r.name}`);
+  for (const r of p.workRequests || []) {
+    add(`w:${r.id}`, `${r.fromProject || "A linked project"} asks for work: ${clip(r.title, 100)}`,
+      [post("Approve", `/api/project-requests/${r.id}/approve`, true), post("Decline", `/api/project-requests/${r.id}/dismiss`)]);
+  }
+  for (const it of p.libraryProposals || []) add(`l:${it.id}`, `${it.madeBy || "An agent"} proposed ${it.name} for the Library`);
+  return rows;
+}
+
+// needKeys: the keys of every row, by project id
+export function needKeys(resp) {
+  const m = new Map();
+  for (const p of resp?.projects || []) m.set(p.id, new Set(needRows(p).map((r) => r.key)));
+  return m;
+}
+
+// toastFor: the toast for the rows that were not there at the previous read (prev = needKeys of it; null = the first read,
+// when everything counts as seen), only in projects other than the one on screen (currentPid). null = no toast.
+export function toastFor(prev, resp, currentPid) {
+  if (!prev) return null;
+  const fresh = []; // [{ project, rows }]
+  for (const p of resp?.projects || []) {
+    if (p.id === currentPid) continue;
+    const seen = prev.get(p.id) || new Set();
+    const rows = needRows(p).filter((r) => !seen.has(r.key));
+    if (rows.length) fresh.push({ project: p, rows });
+  }
+  if (!fresh.length) return null;
+  if (fresh.length > 1) return `${fresh.length} projects need you`;
+  const { project, rows } = fresh[0];
+  return rows.length === 1 ? `${project.name}: ${rows[0].text}` : `${project.name}: ${rows.length} new items`;
+}
