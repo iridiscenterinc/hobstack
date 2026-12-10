@@ -1546,6 +1546,14 @@ export async function workspaceView(root, projectId, route) {
     async function submit(e) {
       e.preventDefault();
       if (!title.value.trim()) return;
+      // Done when: the same limits as the server (5 items, 120 characters each), checked before sending
+      const items = doneLines();
+      const long = items.find((x) => [...x].length > 120);
+      if (items.length > 5 || long) {
+        toast(items.length > 5 ? `Done when has ${items.length} items; the limit is 5` : `A Done when item is ${[...long].length} characters; the limit is 120`);
+        doneWhen.focus();
+        return;
+      }
       addBtn.disabled = true;
       const path = `/api/projects/${projectId}/tasks`;
       try {

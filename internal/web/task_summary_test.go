@@ -33,7 +33,7 @@ func TestCreateUserTaskDoneWhen(t *testing.T) {
 	}
 
 	code, raw = e.do(t, "POST", path, map[string]any{"title": "B", "assigneeId": w.ID, "doneWhen": []string{"1", "2", "3", "4", "5", "6"}})
-	if code != http.StatusBadRequest || !strings.Contains(string(raw), "5") {
+	if code != http.StatusBadRequest || !strings.Contains(string(raw), "Done when has 6 items; the limit is 5") || strings.Contains(string(raw), "done_when") {
 		t.Fatalf("6 items: %d %s", code, raw)
 	}
 

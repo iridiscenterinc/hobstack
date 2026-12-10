@@ -143,10 +143,11 @@ func (s *Server) createUserTask(w http.ResponseWriter, r *http.Request) {
 	}
 	_, doneWhen, err := store.CleanBrief("", in.DoneWhen, false)
 	if err != nil {
-		fail(w, badRequest(err.Error()))
+		// the same checks as the agents' tools, with the form's label instead of the tool argument
+		fail(w, badRequest(strings.ReplaceAll(err.Error(), "done_when", "Done when")))
 		return
 	}
-	if len(uploads) > team.MaxUserFiles { // 	if len(uploads) > team.MaxUserFiles { // refused before writing to disk (team checks again)
+	if len(uploads) > team.MaxUserFiles { // refused before writing to disk (team checks again)
 		fail(w, badRequest(fmt.Sprintf("a task can have at most %d of your files; you chose %d", team.MaxUserFiles, len(uploads))))
 		return
 	}
