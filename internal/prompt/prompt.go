@@ -282,7 +282,7 @@ func System(p store.Project, a store.Agent, l Links) string {
 	if slices.Contains(a.Tools, "shell") {
 		how = append(how, howShellSimple)
 	}
-	how = append(how, howMemory, howVisuals, howDenied)
+	how = append(how, howMemory, howCodeNotes, howVisuals, howDenied)
 	if len(l.BlockedCommands) > 0 {
 		how = append(how, "These commands are blocked in this project; do not try them: "+strings.Join(l.BlockedCommands, ", ")+".")
 	}
