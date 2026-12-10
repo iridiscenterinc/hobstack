@@ -59,11 +59,25 @@ func TestTaskStatusNamesDecider(t *testing.T) {
 	if err := f.st.SaveTask(&task); err != nil {
 		t.Fatal(err)
 	}
-	got, err := f.tm.TaskStatus(task)
+	got, err := f.tm.TaskStatus(task, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := (StatusLine{"waiting", "Waiting for " + f.lead.Name}); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+// a Done task's acceptance comes from the events the caller already read (no second read of the history)
+func TestTaskStatusUsesGivenEvents(t *testing.T) {
+	f := setup(t)
+	task := f.task(t, "Done one", f.rook, store.StatusDone)
+	events := []store.TaskEvent{{TaskID: task.ID, Kind: "accepted", Actor: "Atlas"}}
+	got, err := f.tm.TaskStatus(task, events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (StatusLine{"done", "Done · accepted by Atlas"}); got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }

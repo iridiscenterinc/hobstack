@@ -115,8 +115,9 @@ func firstSentence(s string) string {
 	return s
 }
 
-// TaskStatus gathers the facts about a task and returns its status line.
-func (t *Team) TaskStatus(task store.Task) (StatusLine, error) {
+// TaskStatus gathers the facts about a task and returns its status line. events: the task's history as the
+// caller already read it (only a Done task needs it, for who accepted it).
+func (t *Team) TaskStatus(task store.Task, events []store.TaskEvent) (StatusLine, error) {
 	p, err := t.st.GetProject(task.ProjectID)
 	if err != nil {
 		return StatusLine{}, err
@@ -169,10 +170,6 @@ func (t *Team) TaskStatus(task store.Task) (StatusLine, error) {
 		f.BusyOn = t.busyOn(task)
 	}
 	if task.Status == store.StatusDone {
-		events, err := t.st.ListTaskEvents(task.ID)
-		if err != nil {
-			return StatusLine{}, err
-		}
 		for _, e := range events {
 			// the latest acceptance wins (a reopened task can be accepted again by someone else)
 			switch {

@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"log"
 	"net/http"
 	"sort"
 	"strconv"
@@ -141,10 +142,12 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	statusLine, err := s.team.TaskStatus(task)
-	if err != nil {
-		fail(w, err)
-		return
+	// the status line only explains the state: if it cannot be computed, the modal still opens without it
+	var statusLine any
+	if l, err := s.team.TaskStatus(task, events); err != nil {
+		log.Printf("status line of task %d: %v", task.ID, err)
+	} else {
+		statusLine = l
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"statusLine": statusLine, // where the task stands and why (team.Status)
