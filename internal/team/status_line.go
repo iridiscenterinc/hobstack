@@ -32,6 +32,7 @@ type StatusFacts struct {
 	WaitingProjects     []string // linked projects that still owe work asked for from this task
 	BusyOn              string   // queued: the task the assignee is working on now (T-N)
 	AcceptedBy          string   // done: "you", an agent's name or "" when unknown
+	AutoAccepted        bool     // done: HobStack accepted it by itself (a root's own task, auto-accept)
 }
 
 // Status applies the rules in order; the first that matches wins. It never guesses: without a known
@@ -84,6 +85,8 @@ func Status(f StatusFacts) StatusLine {
 		l = StatusLine{"waiting", "Waiting for " + f.Lead}
 	case f.Status == store.StatusReview:
 		l = StatusLine{"waiting", "In review"}
+	case done && f.AutoAccepted:
+		l = StatusLine{"done", "Done · accepted automatically"}
 	case done && f.AcceptedBy != "":
 		l = StatusLine{"done", "Done · accepted by " + f.AcceptedBy}
 	case done:
@@ -171,13 +174,14 @@ func (t *Team) TaskStatus(task store.Task) (StatusLine, error) {
 			return StatusLine{}, err
 		}
 		for _, e := range events {
+			// the latest acceptance wins (a reopened task can be accepted again by someone else)
 			switch {
 			case e.Kind == "user_accepted":
-				f.AcceptedBy = "you"
+				f.AcceptedBy, f.AutoAccepted = "you", false
 			case e.Kind == "accepted" && e.Actor == actorHobStack:
-				f.AcceptedBy = "HobStack"
+				f.AcceptedBy, f.AutoAccepted = "", true
 			case e.Kind == "accepted":
-				f.AcceptedBy = e.Actor
+				f.AcceptedBy, f.AutoAccepted = e.Actor, false
 			}
 		}
 	}

@@ -41,6 +41,7 @@ func TestStatusRules(t *testing.T) {
 		{"reviewer", StatusFacts{Status: "review", ReviewStage: "reviewer", Reviewer: "Vera"}, StatusLine{"waiting", "With Vera for review"}},
 		{"lead", StatusFacts{Status: "review", ReviewStage: "lead", Lead: "Atlas"}, StatusLine{"waiting", "Waiting for Atlas"}},
 		{"done", StatusFacts{Status: "done", AcceptedBy: "Atlas", SendBacks: 1}, StatusLine{"done", "Done · accepted by Atlas"}},
+		{"done, automatic", StatusFacts{Status: "done", AutoAccepted: true}, StatusLine{"done", "Done · accepted automatically"}},
 		{"done, unknown", StatusFacts{Status: "done"}, StatusLine{"done", "Done"}},
 	}
 	for _, c := range cases {
