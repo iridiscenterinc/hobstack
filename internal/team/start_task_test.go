@@ -13,7 +13,7 @@ func TestStartTaskFromChat(t *testing.T) {
 	f := setup(t)
 	run := chatRun(t, f, f.lead, "add the discount id to AWBDiscounts")
 	c := f.caller(t, run)
-	out, err := f.tm.StartTask(c, "Save DISCOUNTID", "on AWB generation", "")
+	out, err := f.tm.StartTask(c, "Save DISCOUNTID", "on AWB generation", "", mcp.TaskBrief{})
 	if err != nil || !strings.Contains(out, "Started T-1") {
 		t.Fatalf("%q %v", out, err)
 	}
@@ -38,12 +38,12 @@ func TestStartTaskRules(t *testing.T) {
 	f := setup(t)
 	// 	// in a run on a task: refused
 	task := f.task(t, "A", f.rook, store.StatusInProgress)
-	if _, err := f.tm.StartTask(mcp.Caller{ProjectID: f.p.ID, AgentID: f.rook.ID, TaskID: task.ID}, "x", "", ""); err == nil || !strings.Contains(err.Error(), "already working on T-1") {
+	if _, err := f.tm.StartTask(mcp.Caller{ProjectID: f.p.ID, AgentID: f.rook.ID, TaskID: task.ID}, "x", "", "", mcp.TaskBrief{}); err == nil || !strings.Contains(err.Error(), "already working on T-1") {
 		t.Fatalf("%v", err)
 	}
 	// 	// without a user message (notification): ByUser false, the boss decides
 	c := mcp.Caller{ProjectID: f.p.ID, AgentID: f.rook.ID}
-	if _, err := f.tm.StartTask(c, "Fix", "", ""); err != nil {
+	if _, err := f.tm.StartTask(c, "Fix", "", "", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	got := f.wantStatus(t, 2, store.StatusQueued)
@@ -51,13 +51,13 @@ func TestStartTaskRules(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	// 	// empty title
-	if _, err := f.tm.StartTask(c, "  ", "", ""); err == nil {
+	if _, err := f.tm.StartTask(c, "  ", "", "", mcp.TaskBrief{}); err == nil {
 		t.Fatal("empty title accepted")
 	}
 	// 	// limit: max 3 open ones started by the agent
-	f.tm.StartTask(c, "Two", "", "")
-	f.tm.StartTask(c, "Three", "", "")
-	if _, err := f.tm.StartTask(c, "Four", "", ""); err == nil || !strings.Contains(err.Error(), "3 open tasks") {
+	f.tm.StartTask(c, "Two", "", "", mcp.TaskBrief{})
+	f.tm.StartTask(c, "Three", "", "", mcp.TaskBrief{})
+	if _, err := f.tm.StartTask(c, "Four", "", "", mcp.TaskBrief{}); err == nil || !strings.Contains(err.Error(), "3 open tasks") {
 		t.Fatalf("%v", err)
 	}
 }
@@ -67,7 +67,7 @@ func TestStartTaskIgnoresStages(t *testing.T) {
 	if _, err := f.st.SaveStages(f.p.ID, []store.Stage{{Name: "Build", Kind: "work", AgentIDs: []int64{f.rook.ID}}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.tm.StartTask(mcp.Caller{ProjectID: f.p.ID, AgentID: f.lead.ID}, "Mine", "", ""); err != nil {
+	if _, err := f.tm.StartTask(mcp.Caller{ProjectID: f.p.ID, AgentID: f.lead.ID}, "Mine", "", "", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.wantStatus(t, 1, store.StatusQueued); got.StageID != nil || got.AssigneeID != f.lead.ID {
@@ -81,7 +81,7 @@ func TestStartTaskWhenTeamStopped(t *testing.T) {
 	if err := f.st.SetPaused(f.p.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	out, err := f.tm.StartTask(mcp.Caller{ProjectID: f.p.ID, AgentID: f.lead.ID}, "Change", "", "")
+	out, err := f.tm.StartTask(mcp.Caller{ProjectID: f.p.ID, AgentID: f.lead.ID}, "Change", "", "", mcp.TaskBrief{})
 	if err != nil || !strings.Contains(out, "The team is stopped: T-1 starts when the user clicks Start team") || strings.Contains(out, "continues in the task") {
 		t.Fatalf("%q %v", out, err)
 	}
@@ -92,14 +92,14 @@ func TestStartTaskCapIgnoresWaitingForDecision(t *testing.T) {
 	f := setup(t)
 	c := mcp.Caller{ProjectID: f.p.ID, AgentID: f.rook.ID}
 	for i := 1; i <= 3; i++ {
-		if _, err := f.tm.StartTask(c, "T", "", ""); err != nil {
+		if _, err := f.tm.StartTask(c, "T", "", "", mcp.TaskBrief{}); err != nil {
 			t.Fatal(err)
 		}
 		got := f.wantStatus(t, i, store.StatusQueued)
 		got.Status = store.StatusReview
 		f.st.SaveTask(&got)
 	}
-	if _, err := f.tm.StartTask(c, "Fourth", "", ""); err != nil {
+	if _, err := f.tm.StartTask(c, "Fourth", "", "", mcp.TaskBrief{}); err != nil {
 		t.Fatalf("tasks in Review should not have been counted: %v", err)
 	}
 }
@@ -121,7 +121,7 @@ func TestUserCommentPointsToFollowUpTask(t *testing.T) {
 func TestStartTaskByRootDoneAfterReview(t *testing.T) {
 	f := setup(t)
 	solo := f.agent(t, "Solo", nil, &f.vera)
-	if _, err := f.tm.StartTask(mcp.Caller{ProjectID: f.p.ID, AgentID: solo.ID}, "Commit", "", ""); err != nil {
+	if _, err := f.tm.StartTask(mcp.Caller{ProjectID: f.p.ID, AgentID: solo.ID}, "Commit", "", "", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	mustReconcile(t, f)

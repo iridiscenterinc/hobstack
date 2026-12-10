@@ -2,6 +2,7 @@ package team
 
 import (
 	"errors"
+	"hobstack/internal/mcp"
 	"testing"
 
 	"hobstack/internal/runner"
@@ -21,7 +22,7 @@ func TestUserTaskWithoutStages(t *testing.T) {
 	}
 	mustReconcile(t, f)
 	rook1 := f.fs.last(t, f.rook)
-	if _, err := f.tm.ReportDone(f.caller(t, rook1), "", "A is done"); err != nil {
+	if _, err := f.tm.ReportDone(f.caller(t, rook1), "", mcp.Report{Summary: "A is done"}); err != nil {
 		t.Fatal(err)
 	}
 	got := f.wantStatus(t, 1, store.StatusReview)
@@ -44,7 +45,7 @@ func TestUserTaskThroughReviewer(t *testing.T) {
 	task, _ := f.tm.UserCreateTask(f.p.ID, "A", "", wes.ID, 0)
 	task.Status = store.StatusInProgress
 	f.st.SaveTask(&task)
-	if _, err := f.tm.ReportDone(f.workerCaller(wes, task.ID), "", "done"); err != nil {
+	if _, err := f.tm.ReportDone(f.workerCaller(wes, task.ID), "", mcp.Report{Summary: "done"}); err != nil {
 		t.Fatal(err)
 	}
 	vc := f.workerCaller(f.vera, 0)

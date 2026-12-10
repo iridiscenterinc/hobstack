@@ -70,13 +70,14 @@ func CleanBrief(goal string, doneWhen []string, required bool) (string, []string
 }
 
 // CleanReport checks report_done's summary fields; doneWhen = how many done_when items the task has
-// (met holds their 1-based numbers). met comes back sorted and without duplicates.
-func CleanReport(outcome string, verified, notDone []string, met []int, doneWhen int) (string, []string, []string, []int, error) {
+// (met holds their 1-based numbers). met comes back sorted and without duplicates. required = outcome
+// must be given (the MCP tool); HobStack's own callers may report without one.
+func CleanReport(outcome string, verified, notDone []string, met []int, doneWhen int, required bool) (string, []string, []string, []int, error) {
 	o, err := cleanLine("outcome", outcome, MaxOutcome)
 	if err != nil {
 		return "", nil, nil, nil, err
 	}
-	if o == "" {
+	if required && o == "" {
 		return "", nil, nil, nil, fmt.Errorf("outcome is required: one line, max %d characters", MaxOutcome)
 	}
 	ver, err := cleanList("verified", verified)

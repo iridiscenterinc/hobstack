@@ -29,7 +29,7 @@ func (t *Team) recordRequest(c mcp.Caller, task store.Task, leadName string) {
 	}
 }
 
-func (t *Team) CreateTask(c mcp.Caller, title, description, assignee, continues, stage string) (string, error) {
+func (t *Team) CreateTask(c mcp.Caller, title, description, assignee, continues, stage string, b mcp.TaskBrief) (string, error) {
 	t.work.Lock()
 	defer t.work.Unlock()
 
@@ -51,7 +51,7 @@ func (t *Team) CreateTask(c mcp.Caller, title, description, assignee, continues,
 			}
 			return "", fmt.Errorf("%q is not a stage of this board. Stages: %s", name, stageNames(stages))
 		}
-		return t.createStageTask(c, agents, st, title, description, assignee, continues)
+		return t.createStageTask(c, agents, st, title, description, assignee, continues, b)
 	}
 	children := store.Children(c.AgentID, agents)
 	if len(children) == 0 {
@@ -86,7 +86,7 @@ func (t *Team) CreateTask(c mcp.Caller, title, description, assignee, continues,
 		return "", err
 	}
 	task := store.Task{ProjectID: c.ProjectID, Title: title, Description: strings.TrimSpace(description),
-		AssigneeID: w.ID, CreatorID: &lead.ID, ParentTaskID: parentID, ThreadID: threadID}
+		AssigneeID: w.ID, CreatorID: &lead.ID, ParentTaskID: parentID, ThreadID: threadID, Goal: b.Goal, DoneWhen: b.DoneWhen}
 	if err := t.st.CreateTask(&task); err != nil {
 		return "", err
 	}
@@ -107,7 +107,7 @@ func (t *Team) CreateTask(c mcp.Caller, title, description, assignee, continues,
 // createStageTask: the task enters stage first (chosen by the lead with stage);
 // assignee is optional and must be from that stage. Any lead
 // or root can create it (the stages decide who works). Called with t.work held.
-func (t *Team) createStageTask(c mcp.Caller, agents []store.Agent, first store.Stage, title, description, assignee, continues string) (string, error) {
+func (t *Team) createStageTask(c mcp.Caller, agents []store.Agent, first store.Stage, title, description, assignee, continues string, b mcp.TaskBrief) (string, error) {
 	lead, ok := store.FindAgent(agents, c.AgentID)
 	if !ok {
 		return "", errors.New("your agent no longer exists")
@@ -146,7 +146,8 @@ func (t *Team) createStageTask(c mcp.Caller, agents []store.Agent, first store.S
 		}
 	}
 	task := store.Task{ProjectID: c.ProjectID, Title: title, Description: strings.TrimSpace(description),
-		AssigneeID: who, CreatorID: &lead.ID, ParentTaskID: parentID, StageID: &first.ID, ThreadID: threadID}
+		AssigneeID: who, CreatorID: &lead.ID, ParentTaskID: parentID, StageID: &first.ID, ThreadID: threadID,
+		Goal: b.Goal, DoneWhen: b.DoneWhen}
 	if err := t.st.CreateTask(&task); err != nil {
 		return "", err
 	}
@@ -909,7 +910,8 @@ func (t *Team) SendBack(c mcp.Caller, ref, feedback string) (string, error) {
 	return fmt.Sprintf("%s sent back to %s (%d/%d).", task.Ref(), worker.Name, task.SendBacks, MaxSendBacks), nil
 }
 
-func (t *Team) ReportDone(c mcp.Caller, ref, summary string) (string, error) {
+func (t *Team) ReportDone(c mcp.Caller, ref string, r mcp.Report) (string, error) {
+	summary := r.Summary
 	t.work.Lock()
 	defer t.work.Unlock()
 
@@ -948,6 +950,12 @@ func (t *Team) ReportDone(c mcp.Caller, ref, summary string) (string, error) {
 	if task.Status != store.StatusInProgress {
 		return "", fmt.Errorf("%s is no longer in progress (status %s)", task.Ref(), task.Status)
 	}
+	// the summary for the user: replaces the previous report's (met is checked against this task's Done when)
+	outcome, verified, notDone, met, err := store.CleanReport(r.Outcome, r.Verified, r.NotDone, r.Met, len(task.DoneWhen), false)
+	if err != nil {
+		return "", err
+	}
+	task.Outcome, task.Verified, task.NotDone, task.DoneMet = outcome, verified, notDone, met
 	// a new report replaces the agent's old unanswered questions (the new ones come after, via AskDecisions)
 	clearOld := func() {
 		if err := t.st.SetDecisions(task.ID, worker.Name, nil); err != nil {
@@ -963,7 +971,7 @@ func (t *Team) ReportDone(c mcp.Caller, ref, summary string) (string, error) {
 		}
 		task.Result = summary
 		t.note(c.ProjectID, worker.ID, "Finished "+task.Ref()+" in its stage", true)
-		return t.advance(&task, stages, agents, worker.Name, reportedNote(worker, summary), t.autonomyOf(c.ProjectID))
+		return t.advance(&task, stages, agents, worker.Name, reportedNote(worker, summary, task), t.autonomyOf(c.ProjectID))
 	}
 	// the root delivers work requested by a linked project: it has no boss, goes through the reviewer or straight to Done
 	if worker.ParentID == nil && task.RequestID != nil {
@@ -995,7 +1003,7 @@ func (t *Team) ReportDone(c mcp.Caller, ref, summary string) (string, error) {
 	if skip {
 		assignee.ReviewerID = nil
 	}
-	who, err := t.toReview(&task, assignee, agents, worker.Name+" finished "+task.Ref(), reportedNote(worker, summary), true)
+	who, err := t.toReview(&task, assignee, agents, worker.Name+" finished "+task.Ref(), reportedNote(worker, summary, task), true)
 	if err != nil {
 		return "", err
 	}
@@ -1018,8 +1026,32 @@ func (t *Team) ReportDone(c mcp.Caller, ref, summary string) (string, error) {
 
 // reportedNote is the "reported" event of a report_done; body is the report.
 // The helper that moves the task (toReview / advance) chooses the recipient.
-func reportedNote(worker store.Agent, summary string) taskNote {
-	return taskNote{kind: "reported", actor: worker.Name, text: worker.Name + " reported it done", body: summary}
+// reportedNote: the report as the reviewer / lead reads it: the summary, then the task's Done when with the
+// marks of this report and its Not done items, so they check against them.
+func reportedNote(worker store.Agent, summary string, task store.Task) taskNote {
+	return taskNote{kind: "reported", actor: worker.Name, text: worker.Name + " reported it done", body: summary + summaryChecklist(task)}
+}
+
+// summaryChecklist: "\n\nDone when:\n✓ 1. ..." and "\n\nNot done:\n- ..." for a reported task; "" when it has neither.
+func summaryChecklist(task store.Task) string {
+	var b strings.Builder
+	if len(task.DoneWhen) > 0 {
+		b.WriteString("\n\nDone when:")
+		for i, it := range task.DoneWhen {
+			mark := "○"
+			if slices.Contains(task.DoneMet, i+1) {
+				mark = "✓"
+			}
+			fmt.Fprintf(&b, "\n%s %d. %s", mark, i+1, it)
+		}
+	}
+	if len(task.NotDone) > 0 {
+		b.WriteString("\n\nNot done:")
+		for _, it := range task.NotDone {
+			b.WriteString("\n- " + it)
+		}
+	}
+	return b.String()
 }
 
 // reviewTarget validates a reviewer's call and returns the task, the assignee and the list of agents.

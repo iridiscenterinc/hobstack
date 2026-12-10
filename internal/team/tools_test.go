@@ -11,7 +11,7 @@ import (
 
 func TestCreateTaskAssignsWorker(t *testing.T) {
 	f := setup(t)
-	text, err := f.tm.CreateTask(f.leadCaller(), "Parser $ref", "Local only", "Rook", "", "")
+	text, err := f.tm.CreateTask(f.leadCaller(), "Parser $ref", "Local only", "Rook", "", "", mcp.TaskBrief{})
 	if err != nil || text != "Created T-1 for Rook. They will receive it automatically." {
 		t.Fatalf("%q %v", text, err)
 	}
@@ -29,7 +29,7 @@ func TestCreateTaskAssignsWorker(t *testing.T) {
 
 func TestCreateTaskAssigneeLoose(t *testing.T) {
 	f := setup(t)
-	if _, err := f.tm.CreateTask(f.leadCaller(), "A", "", "  rook ", "", ""); err != nil {
+	if _, err := f.tm.CreateTask(f.leadCaller(), "A", "", "  rook ", "", "", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	if task := f.wantStatus(t, 1, store.StatusQueued); task.AssigneeID != f.rook.ID {
@@ -39,16 +39,16 @@ func TestCreateTaskAssigneeLoose(t *testing.T) {
 
 func TestCreateTaskErrors(t *testing.T) {
 	f := setup(t)
-	if _, err := f.tm.CreateTask(f.leadCaller(), "A", "", "Nobody", "", ""); err == nil || !strings.Contains(err.Error(), "Rook, Vera") {
+	if _, err := f.tm.CreateTask(f.leadCaller(), "A", "", "Nobody", "", "", mcp.TaskBrief{}); err == nil || !strings.Contains(err.Error(), "Rook, Vera") {
 		t.Errorf("unknown worker: %v", err)
 	}
-	if _, err := f.tm.CreateTask(f.leadCaller(), "A", "", "Lead", "", ""); err == nil {
+	if _, err := f.tm.CreateTask(f.leadCaller(), "A", "", "Lead", "", "", mcp.TaskBrief{}); err == nil {
 		t.Error("a task assigned to the lead should have been refused")
 	}
-	if _, err := f.tm.CreateTask(f.leadCaller(), "  ", "", "Rook", "", ""); err == nil {
+	if _, err := f.tm.CreateTask(f.leadCaller(), "  ", "", "Rook", "", "", mcp.TaskBrief{}); err == nil {
 		t.Error("empty title should have been refused")
 	}
-	if _, err := f.tm.CreateTask(f.workerCaller(f.rook, 0), "A", "", "Vera", "", ""); err == nil {
+	if _, err := f.tm.CreateTask(f.workerCaller(f.rook, 0), "A", "", "Vera", "", "", mcp.TaskBrief{}); err == nil {
 		t.Error("a worker cannot create tasks")
 	}
 	if tasks, _ := f.st.ListTasks(f.p.ID); len(tasks) != 0 {
@@ -82,7 +82,7 @@ func TestListTasks(t *testing.T) {
 func TestReportDone(t *testing.T) {
 	f := setup(t)
 	task := f.task(t, "A", f.rook, store.StatusInProgress)
-	text, err := f.tm.ReportDone(f.workerCaller(f.rook, task.ID), "", "A is done")
+	text, err := f.tm.ReportDone(f.workerCaller(f.rook, task.ID), "", mcp.Report{Summary: "A is done"})
 	if err != nil || text != "T-1 is in Review. Lead will check it." {
 		t.Fatalf("%q %v", text, err)
 	}
@@ -100,10 +100,10 @@ func TestReportDoneErrors(t *testing.T) {
 	queued := f.task(t, "A", f.rook, store.StatusQueued)
 	running := f.task(t, "B", f.rook, store.StatusInProgress)
 	cases := map[string]error{}
-	_, cases["no task"] = f.tm.ReportDone(f.workerCaller(f.rook, 0), "", "x")
-	_, cases["lead"] = f.tm.ReportDone(f.leadCaller(), "", "x") // you report directly to the user
-	_, cases["task not in progress"] = f.tm.ReportDone(f.workerCaller(f.rook, queued.ID), "", "x")
-	_, cases["empty summary"] = f.tm.ReportDone(f.workerCaller(f.rook, running.ID), "", "  ")
+	_, cases["no task"] = f.tm.ReportDone(f.workerCaller(f.rook, 0), "", mcp.Report{Summary: "x"})
+	_, cases["lead"] = f.tm.ReportDone(f.leadCaller(), "", mcp.Report{Summary: "x"}) // you report directly to the user
+	_, cases["task not in progress"] = f.tm.ReportDone(f.workerCaller(f.rook, queued.ID), "", mcp.Report{Summary: "x"})
+	_, cases["empty summary"] = f.tm.ReportDone(f.workerCaller(f.rook, running.ID), "", mcp.Report{Summary: "  "})
 	for name, err := range cases {
 		if err == nil {
 			t.Errorf("%s: an error was expected", name)
@@ -118,7 +118,7 @@ func TestLongSummaryIsClipped(t *testing.T) {
 	f := setup(t)
 	task := f.task(t, "A", f.rook, store.StatusInProgress)
 	long := strings.Repeat("x", 10000)
-	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, task.ID), "", long); err != nil {
+	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, task.ID), "", mcp.Report{Summary: long}); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.wantStatus(t, 1, store.StatusReview); got.Result != long {
@@ -197,18 +197,18 @@ func TestCreateTaskDirectReportsOnly(t *testing.T) {
 	f := setup(t)
 	sub := f.agent(t, "Sub", &f.lead, nil)
 	wes := f.agent(t, "Wes", &sub, nil)
-	_, err := f.tm.CreateTask(f.leadCaller(), "A", "", "Wes", "", "")
+	_, err := f.tm.CreateTask(f.leadCaller(), "A", "", "Wes", "", "", mcp.TaskBrief{})
 	if err == nil || !strings.Contains(err.Error(), `"Wes" is not on your direct team. Your direct team: Rook, Vera, Sub`) {
 		t.Fatalf("indirect worker: %v", err)
 	}
 	// old flag: Rook was a leader when the run started, but now has no children
 	stale := mcp.Caller{ProjectID: f.p.ID, AgentID: f.rook.ID, IsLead: true, HasParent: true}
-	if _, err := f.tm.CreateTask(stale, "A", "", "Vera", "", ""); err == nil || !strings.Contains(err.Error(), "only a lead") {
+	if _, err := f.tm.CreateTask(stale, "A", "", "Vera", "", "", mcp.TaskBrief{}); err == nil || !strings.Contains(err.Error(), "only a lead") {
 		t.Fatalf("lead without children: %v", err)
 	}
 	parent := f.task(t, "Import", sub, store.StatusInProgress)
 	sc := mcp.Caller{ProjectID: f.p.ID, AgentID: sub.ID, IsLead: true, HasParent: true, TaskID: parent.ID}
-	if _, err := f.tm.CreateTask(sc, "Parser", "", "wes", "", ""); err != nil {
+	if _, err := f.tm.CreateTask(sc, "Parser", "", "wes", "", "", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	got := f.wantStatus(t, 2, store.StatusQueued)
@@ -217,7 +217,7 @@ func TestCreateTaskDirectReportsOnly(t *testing.T) {
 	}
 	// notification run (no task), but with a single task in progress: still its sub-task
 	sc.TaskID = 0
-	f.tm.CreateTask(sc, "Lexer", "", "Wes", "", "")
+	f.tm.CreateTask(sc, "Lexer", "", "Wes", "", "", mcp.TaskBrief{})
 	if got := f.wantStatus(t, 3, store.StatusQueued); got.ParentTaskID == nil || *got.ParentTaskID != parent.ID {
 		t.Fatalf("T-3 parent: %+v", got.ParentTaskID)
 	}
@@ -233,13 +233,13 @@ func TestReportDoneTaskParam(t *testing.T) {
 	sc := mcp.Caller{ProjectID: f.p.ID, AgentID: sub.ID, IsLead: true, HasParent: true} // notification run
 	errs := map[string]string{"": "say which task you are reporting on", "T-1": "still has open subtasks: T-2", "T-2": "is not assigned to you"}
 	for ref, want := range errs {
-		if _, err := f.tm.ReportDone(sc, ref, "x"); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := f.tm.ReportDone(sc, ref, mcp.Report{Summary: "x"}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("ref %q: %v, want %q", ref, err, want)
 		}
 	}
 	child.Status = store.StatusDone
 	f.st.SaveTask(&child)
-	text, err := f.tm.ReportDone(sc, "t-1", "Import done")
+	text, err := f.tm.ReportDone(sc, "t-1", mcp.Report{Summary: "Import done"})
 	if err != nil || text != "T-1 is in Review. Lead will check it." {
 		t.Fatalf("%q %v", text, err)
 	}
@@ -255,7 +255,7 @@ func TestReviewApproveAndReject(t *testing.T) {
 		t.Fatal(err)
 	}
 	task := f.task(t, "A", f.rook, store.StatusInProgress)
-	text, err := f.tm.ReportDone(f.workerCaller(f.rook, task.ID), "", "A is done")
+	text, err := f.tm.ReportDone(f.workerCaller(f.rook, task.ID), "", mcp.Report{Summary: "A is done"})
 	if err != nil || text != "T-1 is in Review. Vera will check it." {
 		t.Fatalf("%q %v", text, err)
 	}
@@ -437,7 +437,7 @@ func TestCreateTaskAmbiguousParent(t *testing.T) {
 	f.task(t, "One", sub, store.StatusInProgress)
 	f.task(t, "Two", sub, store.StatusInProgress)
 	sc := mcp.Caller{ProjectID: f.p.ID, AgentID: sub.ID, IsLead: true, HasParent: true} // notification run
-	text, err := f.tm.CreateTask(sc, "Parser", "", "Wes", "", "")
+	text, err := f.tm.CreateTask(sc, "Parser", "", "Wes", "", "", mcp.TaskBrief{})
 	if err != nil || text != "Created T-3 for Wes. They will receive it automatically. Created without a parent task: you have several tasks in progress." {
 		t.Fatalf("%q %v", text, err)
 	}

@@ -2,6 +2,7 @@ package team
 
 import (
 	"errors"
+	"hobstack/internal/mcp"
 	"strings"
 	"testing"
 	"time"
@@ -227,7 +228,7 @@ func lastEventText(t *testing.T, f *fixture, taskID int64) string {
 func TestAutoAcceptWithoutReviewer(t *testing.T) {
 	f := setup(t)
 	task := f.recurringTask(t, f.rook, true)
-	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, task.ID), "", "all green"); err != nil {
+	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, task.ID), "", mcp.Report{Summary: "all green"}); err != nil {
 		t.Fatal(err)
 	}
 	f.wantStatus(t, task.Number, store.StatusDone)
@@ -240,7 +241,7 @@ func TestAutoAcceptAfterReviewer(t *testing.T) {
 	f := setup(t)
 	wes := f.agent(t, "Wes", &f.lead, &f.vera)
 	task := f.recurringTask(t, wes, true)
-	f.tm.ReportDone(f.workerCaller(wes, task.ID), "", "done")
+	f.tm.ReportDone(f.workerCaller(wes, task.ID), "", mcp.Report{Summary: "done"})
 	f.wantStatus(t, task.Number, store.StatusReview) // the reviewer first
 	vc := f.workerCaller(f.vera, 0)
 	vc.IsReviewer = true
@@ -256,7 +257,7 @@ func TestAutoAcceptAfterLastStage(t *testing.T) {
 		t.Fatal(err)
 	}
 	task := f.recurringTask(t, f.rook, true)
-	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, task.ID), "", "done"); err != nil {
+	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, task.ID), "", mcp.Report{Summary: "done"}); err != nil {
 		t.Fatal(err)
 	}
 	f.wantStatus(t, task.Number, store.StatusDone)
@@ -265,7 +266,7 @@ func TestAutoAcceptAfterLastStage(t *testing.T) {
 func TestNoAutoAcceptWaitsForUser(t *testing.T) {
 	f := setup(t)
 	task := f.recurringTask(t, f.rook, false)
-	f.tm.ReportDone(f.workerCaller(f.rook, task.ID), "", "done")
+	f.tm.ReportDone(f.workerCaller(f.rook, task.ID), "", mcp.Report{Summary: "done"})
 	got := f.wantStatus(t, task.Number, store.StatusReview)
 	if !f.tm.UserDecides(got, mustAgents(t, f), false) {
 		t.Fatalf("without auto-accept the user decides: %+v", got)

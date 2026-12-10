@@ -21,7 +21,7 @@ func TestAskDecisionsSavesWithAgentName(t *testing.T) {
 	f := setup(t)
 	task := f.task(t, "Build page", f.rook, store.StatusInProgress)
 	c := f.workerCaller(f.rook, task.ID)
-	if _, err := f.tm.ReportDone(c, "", "done"); err != nil {
+	if _, err := f.tm.ReportDone(c, "", mcp.Report{Summary: "done"}); err != nil {
 		t.Fatal(err)
 	}
 	out, err := f.tm.AskDecisions(c, "", twoQuestions())
@@ -54,7 +54,7 @@ func TestLeaveStepsSavesAsSteps(t *testing.T) {
 	f := setup(t)
 	task := f.task(t, "Build page", f.rook, store.StatusInProgress)
 	c := f.workerCaller(f.rook, task.ID)
-	f.tm.ReportDone(c, "", "done")
+	f.tm.ReportDone(c, "", mcp.Report{Summary: "done"})
 	out, err := f.tm.LeaveSteps(c, "", []string{"Set .env", "Restart"})
 	if err != nil || !strings.Contains(out, "2 steps") {
 		t.Fatalf("%q %v", out, err)
@@ -70,7 +70,7 @@ func TestAskDecisionsReachesLeader(t *testing.T) {
 	f := setup(t)
 	task := f.task(t, "Build page", f.rook, store.StatusInProgress)
 	c := f.workerCaller(f.rook, task.ID)
-	f.tm.ReportDone(c, "", "done")
+	f.tm.ReportDone(c, "", mcp.Report{Summary: "done"})
 	if _, err := f.tm.AskDecisions(c, "", twoQuestions()); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestAskDecisionsUserDecidesNoNote(t *testing.T) {
 	task.Status = store.StatusInProgress
 	f.st.SaveTask(&task)
 	c := f.workerCaller(f.rook, task.ID)
-	f.tm.ReportDone(c, "", "done")
+	f.tm.ReportDone(c, "", mcp.Report{Summary: "done"})
 	if _, err := f.tm.AskDecisions(c, "", twoQuestions()); err != nil {
 		t.Fatal(err)
 	}
@@ -427,7 +427,7 @@ func TestUserDecideNoteOnlyNoDecisionsGoesToTodosBy(t *testing.T) {
 	task.Status = store.StatusInProgress
 	f.st.SaveTask(&task)
 	c := f.workerCaller(f.rook, task.ID)
-	if _, err := f.tm.ReportDone(c, "", "done"); err != nil {
+	if _, err := f.tm.ReportDone(c, "", mcp.Report{Summary: "done"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.tm.LeaveForUser(c, "", []string{"VAT number"}); err != nil {
@@ -483,7 +483,7 @@ func TestDecisionsReachLeadAfterReviewApprove(t *testing.T) {
 	}
 	task := f.task(t, "A", f.rook, store.StatusInProgress)
 	c := f.workerCaller(f.rook, task.ID)
-	if _, err := f.tm.ReportDone(c, "", "done"); err != nil {
+	if _, err := f.tm.ReportDone(c, "", mcp.Report{Summary: "done"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.tm.AskDecisions(c, "", twoQuestions()); err != nil {
@@ -516,7 +516,7 @@ func TestDecisionsReachLeadAfterLastStage(t *testing.T) {
 	task.Status = store.StatusInProgress
 	f.st.SaveTask(&task)
 	c := f.workerCaller(f.rook, task.ID)
-	if _, err := f.tm.ReportDone(c, "", "done"); err != nil {
+	if _, err := f.tm.ReportDone(c, "", mcp.Report{Summary: "done"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.tm.AskDecisions(c, "", twoQuestions()); err != nil {
@@ -554,7 +554,7 @@ func TestDecisionsNotSentWhenUserDecidesAfterReview(t *testing.T) {
 	task.Status = store.StatusInProgress
 	f.st.SaveTask(&task)
 	c := f.workerCaller(f.rook, task.ID)
-	f.tm.ReportDone(c, "", "done")
+	f.tm.ReportDone(c, "", mcp.Report{Summary: "done"})
 	f.tm.AskDecisions(c, "", twoQuestions())
 	vc := mcp.Caller{ProjectID: f.p.ID, AgentID: f.vera.ID, HasParent: true, IsReviewer: true}
 	if _, err := f.tm.ReviewApprove(vc, task.Ref(), ""); err != nil {
@@ -570,7 +570,7 @@ func TestReportDoneClearsOldOpenDecisions(t *testing.T) {
 	f := setup(t)
 	task := f.task(t, "A", f.rook, store.StatusInProgress)
 	c := f.workerCaller(f.rook, task.ID)
-	f.tm.ReportDone(c, "", "done")
+	f.tm.ReportDone(c, "", mcp.Report{Summary: "done"})
 	if _, err := f.tm.AskDecisions(c, "", twoQuestions()); err != nil {
 		t.Fatal(err)
 	}
@@ -581,7 +581,7 @@ func TestReportDoneClearsOldOpenDecisions(t *testing.T) {
 	got, _ := f.st.GetTask(task.ID)
 	got.Status, got.ReviewStage = store.StatusInProgress, store.StageNone
 	f.st.SaveTask(&got)
-	if _, err := f.tm.ReportDone(c, "", "done again"); err != nil {
+	if _, err := f.tm.ReportDone(c, "", mcp.Report{Summary: "done again"}); err != nil {
 		t.Fatal(err)
 	}
 	list, _ := f.st.ListDecisions(task.ID)
@@ -595,7 +595,7 @@ func TestLeaveStepsNoTickInstruction(t *testing.T) {
 	f := setup(t)
 	task := f.task(t, "Build page", f.rook, store.StatusInProgress)
 	c := f.workerCaller(f.rook, task.ID)
-	f.tm.ReportDone(c, "", "done")
+	f.tm.ReportDone(c, "", mcp.Report{Summary: "done"})
 	out, err := f.tm.LeaveSteps(c, "", []string{"Set .env"})
 	if err != nil || strings.Contains(out, "tick_left_for_user") || !strings.Contains(out, "the user does them") {
 		t.Fatalf("%q %v", out, err)

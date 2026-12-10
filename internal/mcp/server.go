@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"hobstack/internal/store"
 )
 
 // Caller identifies the calling agent, based on the token in the URL.
@@ -84,16 +86,38 @@ type RecurringChange struct {
 	AutoAccept, Enabled          *bool
 }
 
+// TaskBrief: the summary fields of create_task / start_task, already checked (store.CleanBrief).
+type TaskBrief struct {
+	Goal     string
+	DoneWhen []string
+}
+
+// Report: report_done's text and summary fields. Outcome / Verified / NotDone are already checked;
+// Met (numbers of the task's done_when items) is checked by the backend against the task.
+type Report struct {
+	Summary  string
+	Outcome  string
+	Verified []string
+	NotDone  []string
+	Met      []int
+}
+
+// argBrief reads and checks goal + done_when (both required in the agents' tools).
+func argBrief(args map[string]any) (TaskBrief, error) {
+	g, items, err := store.CleanBrief(argString(args, "goal"), argList(args, "done_when"), true)
+	return TaskBrief{Goal: g, DoneWhen: items}, err
+}
+
 // Backend does the actual work. Returned errors reach the agent as
 // a result with isError, so they must be clear messages for it.
 type Backend interface {
 	Resolve(token string) (Caller, bool)
-	CreateTask(c Caller, title, description, assignee, continues, stage string) (string, error)
-	StartTask(c Caller, title, description, continues string) (string, error)
+	CreateTask(c Caller, title, description, assignee, continues, stage string, b TaskBrief) (string, error)
+	StartTask(c Caller, title, description, continues string, b TaskBrief) (string, error)
 	ListTasks(c Caller, status string) (string, error)
 	AcceptTask(c Caller, task, note string) (string, error)
 	SendBack(c Caller, task, feedback string) (string, error)
-	ReportDone(c Caller, task, summary string) (string, error)
+	ReportDone(c Caller, task string, r Report) (string, error)
 	LeaveForUser(c Caller, task string, items []string) (string, error)
 	LeaveSteps(c Caller, task string, steps []string) (string, error)
 	AskDecisions(c Caller, task string, qs []DecisionInput) (string, error)
@@ -229,9 +253,17 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 	var err error
 	switch p.Name {
 	case "create_task":
-		text, err = s.backend.CreateTask(c, arg("title"), arg("description"), arg("assignee"), arg("continues"), arg("stage"))
+		b, berr := argBrief(p.Arguments)
+		if berr != nil {
+			return toolResult(berr.Error(), true)
+		}
+		text, err = s.backend.CreateTask(c, arg("title"), arg("description"), arg("assignee"), arg("continues"), arg("stage"), b)
 	case "start_task":
-		text, err = s.backend.StartTask(c, arg("title"), arg("description"), arg("continues"))
+		b, berr := argBrief(p.Arguments)
+		if berr != nil {
+			return toolResult(berr.Error(), true)
+		}
+		text, err = s.backend.StartTask(c, arg("title"), arg("description"), arg("continues"), b)
 	case "list_tasks":
 		text, err = s.backend.ListTasks(c, arg("status"))
 	case "accept_task":
@@ -255,7 +287,13 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 		if err := validFiles(files); err != nil {
 			return toolResult(err.Error(), true)
 		}
-		text, err = s.backend.ReportDone(c, arg("task"), arg("summary"))
+		// the summary fields: checked here (met is checked against the task by the backend)
+		outcome, verified, notDone, _, rerr := store.CleanReport(arg("outcome"), argList(p.Arguments, "verified"), argList(p.Arguments, "not_done"), nil, 0, true)
+		if rerr != nil {
+			return toolResult(rerr.Error(), true)
+		}
+		text, err = s.backend.ReportDone(c, arg("task"), Report{Summary: arg("summary"), Outcome: outcome,
+			Verified: verified, NotDone: notDone, Met: argInts(p.Arguments, "met")})
 		if err == nil && len(left) > 0 {
 			// the report went through: the points stay on the same task (empty task = the current task)
 			extra, lerr := s.backend.LeaveForUser(c, arg("task"), left)

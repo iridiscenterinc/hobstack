@@ -64,7 +64,7 @@ func eventKinds(t *testing.T, f *fixture, taskID int64) []string {
 // the full path without stages: created, started, reported, sent back, accepted
 func TestEventsLeadFlow(t *testing.T) {
 	f := setup(t)
-	if _, err := f.tm.CreateTask(f.leadCaller(), "Login", "", "Rook", "", ""); err != nil {
+	if _, err := f.tm.CreateTask(f.leadCaller(), "Login", "", "Rook", "", "", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	task := f.wantStatus(t, 1, store.StatusQueued)
@@ -74,7 +74,7 @@ func TestEventsLeadFlow(t *testing.T) {
 	mustReconcile(t, f)
 	wantEvent(t, f, task.ID, "started", "Rook", "Rook started working")
 	rook1 := f.fs.last(t, f.rook)
-	if _, err := f.tm.ReportDone(f.caller(t, rook1), "", "done"); err != nil {
+	if _, err := f.tm.ReportDone(f.caller(t, rook1), "", mcp.Report{Summary: "done"}); err != nil {
 		t.Fatal(err)
 	}
 	wantEvent(t, f, task.ID, "reported", "Rook", "Rook reported it done")
@@ -132,7 +132,7 @@ func TestEventsReviewer(t *testing.T) {
 	rev := f.agent(t, "Rev", &f.lead, nil)
 	wes := f.agent(t, "Wes", &f.lead, &rev)
 	for _, title := range []string{"A", "B"} {
-		if _, err := f.tm.CreateTask(f.leadCaller(), title, "", "Wes", "", ""); err != nil {
+		if _, err := f.tm.CreateTask(f.leadCaller(), title, "", "Wes", "", "", mcp.TaskBrief{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -140,7 +140,7 @@ func TestEventsReviewer(t *testing.T) {
 		task := f.wantStatus(t, n, store.StatusQueued)
 		task.Status = store.StatusInProgress
 		f.st.SaveTask(&task)
-		if _, err := f.tm.ReportDone(f.workerCaller(wes, task.ID), "", "done"); err != nil {
+		if _, err := f.tm.ReportDone(f.workerCaller(wes, task.ID), "", mcp.Report{Summary: "done"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -206,7 +206,7 @@ func TestEventsUserTaskAndAssign(t *testing.T) {
 
 func TestEventsStages(t *testing.T) {
 	f, _, _ := stagesFixture(t)
-	if _, err := f.tm.CreateTask(f.leadCaller(), "A", "", "", "", "Dev"); err != nil {
+	if _, err := f.tm.CreateTask(f.leadCaller(), "A", "", "", "", "Dev", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	task := f.wantStatus(t, 1, store.StatusQueued)
@@ -218,7 +218,7 @@ func TestEventsStages(t *testing.T) {
 
 	mustReconcile(t, f)
 	rook1 := f.fs.last(t, f.rook)
-	if _, err := f.tm.ReportDone(f.caller(t, rook1), "", "done"); err != nil {
+	if _, err := f.tm.ReportDone(f.caller(t, rook1), "", mcp.Report{Summary: "done"}); err != nil {
 		t.Fatal(err)
 	}
 	wantEvent(t, f, task.ID, "reported", "Rook", "Rook reported it done")
@@ -240,7 +240,7 @@ func TestEventsStages(t *testing.T) {
 
 func TestEventsStageApprove(t *testing.T) {
 	f, _, stages := stagesFixture(t)
-	f.tm.CreateTask(f.leadCaller(), "A", "", "", "", "Dev")
+	f.tm.CreateTask(f.leadCaller(), "A", "", "", "", "Dev", mcp.TaskBrief{})
 	task, _ := f.st.GetTaskByNumber(f.p.ID, 1)
 	task.StageID, task.AssigneeID, task.Status = &stages[1].ID, f.vera.ID, store.StatusInProgress
 	f.st.SaveTask(&task)
@@ -291,7 +291,7 @@ func TestEventsWaitingSubtasks(t *testing.T) {
 	parent := f.task(t, "Import", sub, store.StatusQueued)
 	mustReconcile(t, f)
 	sub1 := f.fs.last(t, sub)
-	if _, err := f.tm.CreateTask(f.caller(t, sub1), "Parser", "", "Wes", "", ""); err != nil {
+	if _, err := f.tm.CreateTask(f.caller(t, sub1), "Parser", "", "Wes", "", "", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	f.fs.finish(sub1.ID, runner.Outcome{Status: "done"})

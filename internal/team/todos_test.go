@@ -1,6 +1,7 @@
 package team
 
 import (
+	"hobstack/internal/mcp"
 	"strings"
 	"testing"
 
@@ -11,7 +12,7 @@ func TestLeaveTickAndComment(t *testing.T) {
 	f := setup(t)
 	task := f.task(t, "Terms page", f.rook, store.StatusInProgress)
 	c := f.workerCaller(f.rook, task.ID)
-	if _, err := f.tm.ReportDone(c, "", "page added"); err != nil {
+	if _, err := f.tm.ReportDone(c, "", mcp.Report{Summary: "page added"}); err != nil {
 		t.Fatal(err)
 	}
 	text, err := f.tm.LeaveForUser(c, "", []string{"Company name", "Registration number", "Contact e-mail"})

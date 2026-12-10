@@ -1,6 +1,7 @@
 package team
 
 import (
+	"hobstack/internal/mcp"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -101,7 +102,7 @@ func TestTaskFromChatKeepsSkill(t *testing.T) {
 	}
 	mustReconcile(t, f)
 	chat := f.fs.last(t, f.rook)
-	if _, err := f.tm.StartTask(f.caller(t, chat), "Settings copy", "Rewrite it.", ""); err != nil {
+	if _, err := f.tm.StartTask(f.caller(t, chat), "Settings copy", "Rewrite it.", "", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	f.fs.finish(chat.ID, runner.Outcome{Status: store.RunDone, SessionID: "s-agent", Result: "started"})

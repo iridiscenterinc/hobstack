@@ -40,7 +40,7 @@ func TestCleanBrief(t *testing.T) {
 }
 
 func TestCleanReport(t *testing.T) {
-	out, ver, nd, met, err := CleanReport(" Done ", []string{"go test", ""}, nil, []int{3, 1, 1}, 3)
+	out, ver, nd, met, err := CleanReport(" Done ", []string{"go test", ""}, nil, []int{3, 1, 1}, 3, true)
 	if err != nil || out != "Done" || !reflect.DeepEqual(ver, []string{"go test"}) || len(nd) != 0 || !reflect.DeepEqual(met, []int{1, 3}) {
 		t.Fatalf("got %q %q %q %v %v", out, ver, nd, met, err)
 	}
@@ -58,12 +58,15 @@ func TestCleanReport(t *testing.T) {
 		{"ok", []int{1}, 0, "met"},
 	}
 	for _, c := range cases {
-		if _, _, _, _, err := CleanReport(c.outcome, nil, nil, c.met, c.doneWhen); err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, _, _, _, err := CleanReport(c.outcome, nil, nil, c.met, c.doneWhen, true); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("CleanReport(%q, %v, %d): %v, want an error with %q", c.outcome, c.met, c.doneWhen, err, c.want)
 		}
 	}
-	if _, _, _, _, err := CleanReport("ok", nil, []string{"1", "2", "3", "4", "5", "6"}, nil, 0); err == nil || !strings.Contains(err.Error(), "not_done") {
+	if _, _, _, _, err := CleanReport("ok", nil, []string{"1", "2", "3", "4", "5", "6"}, nil, 0, true); err == nil || !strings.Contains(err.Error(), "not_done") {
 		t.Fatalf("6 not_done: %v", err)
+	}
+	if o, _, _, _, err := CleanReport("", nil, nil, nil, 0, false); err != nil || o != "" {
+		t.Fatalf("optional outcome: %q %v", o, err)
 	}
 }
 

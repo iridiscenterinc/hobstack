@@ -1,6 +1,7 @@
 package team
 
 import (
+	"hobstack/internal/mcp"
 	"strings"
 	"testing"
 	"time"
@@ -44,7 +45,7 @@ func userTaskInReview(t *testing.T, f *fixture, who store.Agent) store.Task {
 	if err := f.st.SaveTask(&task); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.tm.ReportDone(f.workerCaller(who, task.ID), "", "A is done"); err != nil {
+	if _, err := f.tm.ReportDone(f.workerCaller(who, task.ID), "", mcp.Report{Summary: "A is done"}); err != nil {
 		t.Fatal(err)
 	}
 	return f.wantStatus(t, task.Number, store.StatusReview)

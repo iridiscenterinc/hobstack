@@ -103,6 +103,15 @@ const howSubLead = `When you receive a task from your boss, break it into subtas
 	`When the task comes back to you with all subtasks done, check the result and call mcp__team__report_done ` +
 	`with the summary.`
 
+// howSummary: the short fields the user reads at the top of a task (create_task / start_task goal + done_when,
+// report_done outcome / verified / not_done / met). Every agent gets it.
+const howSummary = `The user reads each task through a short summary, not your full texts. When you create or start a task, ` +
+	`goal is one plain line saying what the task achieves, and done_when is 1-5 checkable facts that are true when it is done ` +
+	`(not steps). When you report a task, outcome is one plain line with the result or what blocks you; verified lists only what you ` +
+	`really ran or looked at; not_done is honest about what you skipped, could not run, or did not check by eye or ear; met ` +
+	`gives the numbers of the task's Done when items that are true now. No file paths in goal or outcome unless they are ` +
+	`the point. The details stay in description and summary.`
+
 const howLeftForUser = `If the work needs values only the user can give (a company name, a registration number, a contact ` +
 	`e-mail), do not stop: use a clear placeholder, list each value in left_for_user when you call report_done, and finish. ` +
 	`The user answers in the task's comments; then fill them in through a follow-up task (mcp__team__start_task with ` +
@@ -253,6 +262,7 @@ func System(p store.Project, a store.Agent, l Links) string {
 	if isRoot && !l.IsLead && !l.IsReviewer {
 		how = append(how, howSolo)
 	}
+	how = append(how, howSummary)
 	switch {
 	case p.Autonomy:
 		// agents do not ask questions: they decide on their own and state their assumptions
@@ -365,6 +375,13 @@ func TaskTurn(c TurnContext, t store.Task, subtasks, notes []string, userFiles [
 		task += "\n" + d
 	}
 	parts = append(parts, task)
+	if len(t.DoneWhen) > 0 {
+		lines := []string{"Done when (report which are met with report_done met: [numbers]):"}
+		for i, it := range t.DoneWhen {
+			lines = append(lines, fmt.Sprintf("%d. %s", i+1, it))
+		}
+		parts = append(parts, strings.Join(lines, "\n"))
+	}
 	if len(userFiles) > 0 {
 		var b strings.Builder
 		b.WriteString("Files from the user (read them with Read):")

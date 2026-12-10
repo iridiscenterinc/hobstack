@@ -2,6 +2,7 @@ package team
 
 import (
 	"fmt"
+	"hobstack/internal/mcp"
 	"strings"
 	"testing"
 
@@ -45,7 +46,7 @@ func TestGraphFullFlow(t *testing.T) {
 	f.tm.UserMessage(f.lead.ID, "Do the import", nil)
 	mustReconcile(t, f)
 	lead1 := f.fs.last(t, f.lead)
-	if _, err := f.tm.CreateTask(f.caller(t, lead1), "Import", "", "Sub", "", ""); err != nil {
+	if _, err := f.tm.CreateTask(f.caller(t, lead1), "Import", "", "Sub", "", "", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	f.fs.finish(lead1.ID, ok("s-lead"))
@@ -57,7 +58,7 @@ func TestGraphFullFlow(t *testing.T) {
 	if !sc.IsLead || !sc.HasParent || sc.IsReviewer || !strings.Contains(turn(sub1), "Task T-1: Import") {
 		t.Fatalf("sub1: %+v\n%s", sc, turn(sub1))
 	}
-	if _, err := f.tm.CreateTask(sc, "Parser", "", "Wes", "", ""); err != nil {
+	if _, err := f.tm.CreateTask(sc, "Parser", "", "Wes", "", "", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	f.fs.finish(sub1.ID, runner.Outcome{Status: "done", SessionID: "s-sub", Result: "I delegated."})
@@ -69,7 +70,7 @@ func TestGraphFullFlow(t *testing.T) {
 	// 3. Wes reports: T-2 goes to Rev
 	mustReconcile(t, f)
 	wes1 := f.fs.last(t, wes)
-	if _, err := f.tm.ReportDone(f.caller(t, wes1), "", "Parser done"); err != nil {
+	if _, err := f.tm.ReportDone(f.caller(t, wes1), "", mcp.Report{Summary: "Parser done"}); err != nil {
 		t.Fatal(err)
 	}
 	f.fs.finish(wes1.ID, ok("s-wes"))
@@ -104,7 +105,7 @@ func TestGraphFullFlow(t *testing.T) {
 	if !strings.Contains(got, "Task T-1: Import") || !strings.Contains(got, "- T-2 [done] Parser -> Wes") {
 		t.Fatalf("sub3:\n%s", got)
 	}
-	if _, err := f.tm.ReportDone(f.caller(t, sub3), "", "Import done"); err != nil {
+	if _, err := f.tm.ReportDone(f.caller(t, sub3), "", mcp.Report{Summary: "Import done"}); err != nil {
 		t.Fatal(err)
 	}
 	f.fs.finish(sub3.ID, ok("s-sub"))
@@ -128,7 +129,7 @@ func TestCreateTaskRefusedOutsideDirectTeamInRun(t *testing.T) {
 	f.agent(t, "Wes", &sub, nil)
 	f.tm.UserMessage(f.lead.ID, "Do the import", nil)
 	mustReconcile(t, f)
-	if _, err := f.tm.CreateTask(f.caller(t, f.fs.last(t, f.lead)), "A", "", "Wes", "", ""); err == nil {
+	if _, err := f.tm.CreateTask(f.caller(t, f.fs.last(t, f.lead)), "A", "", "Wes", "", "", mcp.TaskBrief{}); err == nil {
 		t.Fatal("the coordinator cannot give a task directly to Wes")
 	}
 }
@@ -301,7 +302,7 @@ func atReviewer(t *testing.T, f *fixture) store.Task {
 	f.rook.ReviewerID = &f.vera.ID
 	f.st.UpdateAgent(f.rook)
 	task := f.task(t, "A", f.rook, store.StatusInProgress)
-	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, task.ID), "", "A is done"); err != nil {
+	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, task.ID), "", mcp.Report{Summary: "A is done"}); err != nil {
 		t.Fatal(err)
 	}
 	pending, _ := f.st.Undelivered(f.vera.ID)

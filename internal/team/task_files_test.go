@@ -1,6 +1,7 @@
 package team
 
 import (
+	"hobstack/internal/mcp"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,7 +28,7 @@ func TestAttachProjectFiles(t *testing.T) {
 	}
 	task := f.task(t, "Find leads", f.rook, store.StatusInProgress)
 	c := f.workerCaller(f.rook, task.ID)
-	if _, err := f.tm.ReportDone(c, "", "leads found"); err != nil {
+	if _, err := f.tm.ReportDone(c, "", mcp.Report{Summary: "leads found"}); err != nil {
 		t.Fatal(err)
 	}
 	text, err := f.tm.AttachFiles(c, "", []string{csv})
@@ -54,7 +55,7 @@ func TestAttachFiles(t *testing.T) {
 	}
 	task := f.task(t, "Write report", f.rook, store.StatusInProgress)
 	c := f.workerCaller(f.rook, task.ID)
-	if _, err := f.tm.ReportDone(c, "", "report written"); err != nil {
+	if _, err := f.tm.ReportDone(c, "", mcp.Report{Summary: "report written"}); err != nil {
 		t.Fatal(err)
 	}
 	text, err := f.tm.AttachFiles(c, "", []string{"report.md", "report.md", "/etc/hosts", "nope.md"})

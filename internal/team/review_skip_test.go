@@ -14,12 +14,12 @@ func reviewSkipSetup(t *testing.T, approve bool) (*fixture, store.Agent, store.T
 	f := setup(t)
 	rev := f.agent(t, "Rev", &f.lead, nil)
 	wes := f.agent(t, "Wes", &f.lead, &rev)
-	f.tm.CreateTask(f.leadCaller(), "A", "", "Wes", "", "")
+	f.tm.CreateTask(f.leadCaller(), "A", "", "Wes", "", "", mcp.TaskBrief{})
 	task := inProgress(t, f, f.wantStatus(t, 1, store.StatusQueued))
 	f.fs.setActivity("r1", 3)
 	c := f.workerCaller(wes, task.ID)
 	c.RunID = "r1"
-	if _, err := f.tm.ReportDone(c, "", "done"); err != nil {
+	if _, err := f.tm.ReportDone(c, "", mcp.Report{Summary: "done"}); err != nil {
 		t.Fatal(err)
 	}
 	rc := mcp.Caller{ProjectID: f.p.ID, AgentID: rev.ID, HasParent: true, IsReviewer: true}
@@ -40,7 +40,7 @@ func reportIn(t *testing.T, f *fixture, wes store.Agent, task store.Task, runID 
 	t.Helper()
 	c := f.workerCaller(wes, task.ID)
 	c.RunID = runID
-	if _, err := f.tm.ReportDone(c, "", "nothing to change"); err != nil {
+	if _, err := f.tm.ReportDone(c, "", mcp.Report{Summary: "nothing to change"}); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := f.st.GetTask(task.ID)
@@ -91,7 +91,7 @@ func TestReviewNotSkippedOnFirstReport(t *testing.T) {
 	f := setup(t)
 	rev := f.agent(t, "Rev", &f.lead, nil)
 	wes := f.agent(t, "Wes", &f.lead, &rev)
-	f.tm.CreateTask(f.leadCaller(), "A", "", "Wes", "", "")
+	f.tm.CreateTask(f.leadCaller(), "A", "", "Wes", "", "", mcp.TaskBrief{})
 	task := inProgress(t, f, f.wantStatus(t, 1, store.StatusQueued))
 	f.fs.setActivity("r1", 0)
 	if got := reportIn(t, f, wes, task, "r1"); got.ReviewStage != store.StageReviewer {

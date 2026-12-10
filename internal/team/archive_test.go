@@ -2,6 +2,7 @@ package team
 
 import (
 	"errors"
+	"hobstack/internal/mcp"
 	"strings"
 	"testing"
 	"time"
@@ -33,7 +34,7 @@ func TestArchiveStopsRunAndRestores(t *testing.T) {
 		t.Fatal("the assignee was not notified")
 	}
 	// the MCP tools see the task as deleted
-	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, 0), task.Ref(), "done"); err == nil || !strings.Contains(err.Error(), "deleted") {
+	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, 0), task.Ref(), mcp.Report{Summary: "done"}); err == nil || !strings.Contains(err.Error(), "deleted") {
 		t.Fatalf("report_done on a deleted task: %v", err)
 	}
 

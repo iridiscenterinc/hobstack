@@ -80,7 +80,7 @@ func toLeadReview(t *testing.T, f *fixture, task store.Task) {
 
 func TestConvCreateFromMCP(t *testing.T) {
 	f := setup(t)
-	if _, err := f.tm.CreateTask(f.leadCaller(), "Login", "Use JWT", "Rook", "", ""); err != nil {
+	if _, err := f.tm.CreateTask(f.leadCaller(), "Login", "Use JWT", "Rook", "", "", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	task := f.wantStatus(t, 1, store.StatusQueued)
@@ -90,7 +90,7 @@ func TestConvCreateFromMCP(t *testing.T) {
 	wantEvent(t, f, task.ID, "created", "Lead", "Created by Lead")
 
 	// without description: only the title
-	f.tm.CreateTask(f.leadCaller(), "Logout", "", "Rook", "", "")
+	f.tm.CreateTask(f.leadCaller(), "Logout", "", "Rook", "", "", mcp.TaskBrief{})
 	t2 := f.wantStatus(t, 2, store.StatusQueued)
 	wantMsg(t, f, t2.ID, "created", "Lead", "Rook", "Logout")
 }
@@ -107,10 +107,10 @@ func TestConvCreateFromBoard(t *testing.T) {
 
 func TestConvCreateInStageQueue(t *testing.T) {
 	f, _, _ := stagesFixture(t)
-	f.tm.CreateTask(f.leadCaller(), "A", "d", "", "", "Dev")
+	f.tm.CreateTask(f.leadCaller(), "A", "d", "", "", "Dev", mcp.TaskBrief{})
 	t1 := f.wantStatus(t, 1, store.StatusQueued)
 	wantMsg(t, f, t1.ID, "created", "Lead", "", "A\n\nd")
-	f.tm.CreateTask(f.leadCaller(), "B", "", "Wes", "", "Dev")
+	f.tm.CreateTask(f.leadCaller(), "B", "", "Wes", "", "Dev", mcp.TaskBrief{})
 	t2 := f.wantStatus(t, 2, store.StatusQueued)
 	wantMsg(t, f, t2.ID, "created", "Lead", "Wes", "B")
 	u, err := f.tm.UserCreateTask(f.p.ID, "C", "", 0, 0)
@@ -125,11 +125,11 @@ func TestConvReportToReviewerThenApproveReject(t *testing.T) {
 	rev := f.agent(t, "Rev", &f.lead, nil)
 	wes := f.agent(t, "Wes", &f.lead, &rev)
 	for _, title := range []string{"A", "B", "C"} {
-		f.tm.CreateTask(f.leadCaller(), title, "", "Wes", "", "")
+		f.tm.CreateTask(f.leadCaller(), title, "", "Wes", "", "", mcp.TaskBrief{})
 	}
 	for n := 1; n <= 3; n++ {
 		task := inProgress(t, f, f.wantStatus(t, n, store.StatusQueued))
-		if _, err := f.tm.ReportDone(f.workerCaller(wes, task.ID), "", "done "+task.Title); err != nil {
+		if _, err := f.tm.ReportDone(f.workerCaller(wes, task.ID), "", mcp.Report{Summary: "done " + task.Title}); err != nil {
 			t.Fatal(err)
 		}
 		wantMsg(t, f, task.ID, "reported", "Wes", "Rev", "done "+task.Title)
@@ -157,9 +157,9 @@ func TestConvReportToReviewerThenApproveReject(t *testing.T) {
 
 func TestConvReportToLead(t *testing.T) {
 	f := setup(t)
-	f.tm.CreateTask(f.leadCaller(), "A", "", "Rook", "", "")
+	f.tm.CreateTask(f.leadCaller(), "A", "", "Rook", "", "", mcp.TaskBrief{})
 	task := inProgress(t, f, f.wantStatus(t, 1, store.StatusQueued))
-	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, task.ID), "", "the report"); err != nil {
+	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, task.ID), "", mcp.Report{Summary: "the report"}); err != nil {
 		t.Fatal(err)
 	}
 	wantMsg(t, f, task.ID, "reported", "Rook", "Lead", "the report")
@@ -178,7 +178,7 @@ func TestConvApproveUserTaskToYou(t *testing.T) {
 	wes := f.agent(t, "Wes", &f.lead, &rev)
 	task, _ := f.tm.UserCreateTask(f.p.ID, "A", "", wes.ID, 0)
 	task = inProgress(t, f, task)
-	f.tm.ReportDone(f.workerCaller(wes, task.ID), "", "done")
+	f.tm.ReportDone(f.workerCaller(wes, task.ID), "", mcp.Report{Summary: "done"})
 	rc := mcp.Caller{ProjectID: f.p.ID, AgentID: rev.ID, HasParent: true, IsReviewer: true}
 	if _, err := f.tm.ReviewApprove(rc, "T-1", ""); err != nil {
 		t.Fatal(err)
@@ -324,11 +324,11 @@ func TestConvNudge(t *testing.T) {
 
 func TestConvStages(t *testing.T) {
 	f, _, _ := stagesFixture(t)
-	f.tm.CreateTask(f.leadCaller(), "A", "", "", "", "Dev")
+	f.tm.CreateTask(f.leadCaller(), "A", "", "", "", "Dev", mcp.TaskBrief{})
 	task := f.wantStatus(t, 1, store.StatusQueued)
 	mustReconcile(t, f)
 	rook1 := f.fs.last(t, f.rook)
-	if _, err := f.tm.ReportDone(f.caller(t, rook1), "", "dev done"); err != nil {
+	if _, err := f.tm.ReportDone(f.caller(t, rook1), "", mcp.Report{Summary: "dev done"}); err != nil {
 		t.Fatal(err)
 	}
 	// the report goes to the next stage's queue: no specific recipient
@@ -346,7 +346,7 @@ func TestConvStages(t *testing.T) {
 
 func TestConvStageApproveLastToLead(t *testing.T) {
 	f, _, stages := stagesFixture(t)
-	f.tm.CreateTask(f.leadCaller(), "A", "", "", "", "Dev")
+	f.tm.CreateTask(f.leadCaller(), "A", "", "", "", "Dev", mcp.TaskBrief{})
 	task, _ := f.st.GetTaskByNumber(f.p.ID, 1)
 	task.StageID, task.AssigneeID, task.Status = &stages[1].ID, f.vera.ID, store.StatusInProgress
 	f.st.SaveTask(&task)
@@ -366,7 +366,7 @@ func TestConvStageApproveLastToLead(t *testing.T) {
 // a run on a stage finished without a report: to the lead
 func TestConvStageFinishedWithoutReport(t *testing.T) {
 	f, _, _ := stagesFixture(t)
-	f.tm.CreateTask(f.leadCaller(), "A", "", "", "", "Dev")
+	f.tm.CreateTask(f.leadCaller(), "A", "", "", "", "Dev", mcp.TaskBrief{})
 	task := f.wantStatus(t, 1, store.StatusQueued)
 	mustReconcile(t, f)
 	f.fs.finish(f.fs.last(t, f.rook).ID, runner.Outcome{Status: "done", Result: "partial"})

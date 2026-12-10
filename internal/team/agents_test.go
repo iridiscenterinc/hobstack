@@ -288,7 +288,7 @@ func TestSoloRootAddsAndDelegates(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the same Caller (the flags from the run start): create_task reads the team from the DB
-	if _, err := f.tm.CreateTask(c, "Write tests", "", "Quinn", "", ""); err != nil {
+	if _, err := f.tm.CreateTask(c, "Write tests", "", "Quinn", "", "", mcp.TaskBrief{}); err != nil {
 		t.Fatalf("create_task for the new agent: %v", err)
 	}
 }

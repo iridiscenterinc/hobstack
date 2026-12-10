@@ -486,3 +486,25 @@ func TestSystemSimpleShellCommands(t *testing.T) {
 		t.Fatal("the agent without shell does not get the rule")
 	}
 }
+
+// the worker sees the task's Done when numbered, so report_done's met can refer to them
+func TestTaskTurnDoneWhen(t *testing.T) {
+	task := store.Task{Number: 4, Title: "Sell form", Description: "Details.", DoneWhen: []string{"x", "y"}}
+	got := TaskTurn(TurnContext{}, task, nil, nil, nil)
+	want := "Task T-4: Sell form\nDetails.\n\nDone when (report which are met with report_done met: [numbers]):\n1. x\n2. y"
+	if got != want {
+		t.Fatalf("TaskTurn =\n%s\nwant\n%s", got, want)
+	}
+	if got := TaskTurn(TurnContext{}, store.Task{Number: 5, Title: "Old", DoneWhen: []string{}}, nil, nil, nil); strings.Contains(got, "Done when") {
+		t.Fatalf("no Done when block without items: %q", got)
+	}
+}
+
+// every agent learns how to write the short summary fields
+func TestSystemHasSummaryRule(t *testing.T) {
+	for _, a := range []store.Agent{{Name: "Root"}, {Name: "W", ParentID: ptrID(1)}} {
+		if got := System(store.Project{Name: "X"}, a, Links{}); !strings.Contains(got, howSummary) {
+			t.Fatalf("%s: no summary rule", a.Name)
+		}
+	}
+}

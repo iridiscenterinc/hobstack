@@ -12,17 +12,21 @@ import (
 )
 
 type fakeBackend struct {
-	callers map[string]Caller
-	calls   []string
-	err     error
+	callers    map[string]Caller
+	calls      []string
+	err        error
+	lastBrief  TaskBrief // the brief of the last create_task / start_task
+	lastReport Report    // the last report_done
 }
 
 func (f *fakeBackend) Resolve(tok string) (Caller, bool) { c, ok := f.callers[tok]; return c, ok }
-func (f *fakeBackend) CreateTask(c Caller, title, desc, assignee, continues, stage string) (string, error) {
+func (f *fakeBackend) CreateTask(c Caller, title, desc, assignee, continues, stage string, b TaskBrief) (string, error) {
+	f.lastBrief = b
 	f.calls = append(f.calls, "create_task|"+title+"|"+desc+"|"+assignee+"|"+continues)
 	return "Created T-1 for " + assignee, f.err
 }
-func (f *fakeBackend) StartTask(c Caller, title, desc, continues string) (string, error) {
+func (f *fakeBackend) StartTask(c Caller, title, desc, continues string, b TaskBrief) (string, error) {
+	f.lastBrief = b
 	f.calls = append(f.calls, "start_task|"+title+"|"+desc+"|"+continues)
 	return "Started T-1", f.err
 }
@@ -38,8 +42,9 @@ func (f *fakeBackend) SendBack(c Caller, task, feedback string) (string, error) 
 	f.calls = append(f.calls, "send_back|"+task+"|"+feedback)
 	return "ok", f.err
 }
-func (f *fakeBackend) ReportDone(c Caller, task, summary string) (string, error) {
-	f.calls = append(f.calls, "report_done|"+task+"|"+summary)
+func (f *fakeBackend) ReportDone(c Caller, task string, r Report) (string, error) {
+	f.lastReport = r
+	f.calls = append(f.calls, "report_done|"+task+"|"+r.Summary)
 	return "ok", f.err
 }
 func (f *fakeBackend) LeaveForUser(c Caller, task string, items []string) (string, error) {
@@ -358,7 +363,7 @@ func TestToolsListByRole(t *testing.T) {
 
 func TestCallReportDoneWithTask(t *testing.T) {
 	fb, ts := setup(t)
-	rpc(t, ts, "sublead", `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"report_done","arguments":{"task":"T-4","summary":"gata"}}}`)
+	rpc(t, ts, "sublead", `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"report_done","arguments":{"task":"T-4","outcome":"o","summary":"gata"}}}`)
 	if len(fb.calls) != 1 || fb.calls[0] != "report_done|T-4|gata" {
 		t.Fatalf("calls: %v", fb.calls)
 	}
@@ -386,7 +391,7 @@ func TestWorkerCannotReview(t *testing.T) {
 
 func TestCallCreateTask(t *testing.T) {
 	fb, ts := setup(t)
-	_, resp := rpc(t, ts, "lead", `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"create_task","arguments":{"title":"Parser","description":"d","assignee":"Rook"}}}`)
+	_, resp := rpc(t, ts, "lead", `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"create_task","arguments":{"goal":"g","done_when":["d"],"title":"Parser","description":"d","assignee":"Rook"}}}`)
 	text, isErr := toolText(t, resp)
 	if isErr || text != "Created T-1 for Rook" {
 		t.Fatalf("%q %v", text, isErr)
@@ -395,7 +400,7 @@ func TestCallCreateTask(t *testing.T) {
 		t.Fatalf("calls: %v", fb.calls)
 	}
 	// continues reaches the backend as the agent wrote it
-	rpc(t, ts, "lead", `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"create_task","arguments":{"title":"Fix","assignee":"Rook","continues":"T-85"}}}`)
+	rpc(t, ts, "lead", `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"create_task","arguments":{"goal":"g","done_when":["d"],"title":"Fix","assignee":"Rook","continues":"T-85"}}}`)
 	if len(fb.calls) != 2 || fb.calls[1] != "create_task|Fix||Rook|T-85" {
 		t.Fatalf("calls with continues: %v", fb.calls)
 	}
@@ -403,7 +408,7 @@ func TestCallCreateTask(t *testing.T) {
 
 func TestWorkerCannotCallLeadTool(t *testing.T) {
 	fb, ts := setup(t)
-	_, resp := rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"create_task","arguments":{"title":"x","assignee":"Rook"}}}`)
+	_, resp := rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"create_task","arguments":{"goal":"g","done_when":["d"],"title":"x","assignee":"Rook"}}}`)
 	if text, isErr := toolText(t, resp); !isErr || !strings.Contains(text, "is not available") {
 		t.Fatalf("%q %v", text, isErr)
 	}
@@ -415,7 +420,7 @@ func TestWorkerCannotCallLeadTool(t *testing.T) {
 func TestBackendErrorBecomesToolError(t *testing.T) {
 	fb, ts := setup(t)
 	fb.err = errors.New("task T-9 does not exist")
-	_, resp := rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"report_done","arguments":{"summary":"gata"}}}`)
+	_, resp := rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"report_done","arguments":{"outcome":"o","summary":"gata"}}}`)
 	if text, isErr := toolText(t, resp); !isErr || text != "task T-9 does not exist" {
 		t.Fatalf("%q %v", text, isErr)
 	}
@@ -535,10 +540,10 @@ func TestCreateTaskSchemaWithStages(t *testing.T) {
 		}
 		return ""
 	}
-	if got := required("lead"); got != `["title","assignee"]` {
+	if got := required("lead"); got != `["title","assignee","goal","done_when"]` {
 		t.Fatalf("without stages: %s", got)
 	}
-	if got := required("stagelead"); got != `["title"]` {
+	if got := required("stagelead"); got != `["title","goal","done_when"]` {
 		t.Fatalf("with stages: %s", got)
 	}
 	// both variants have the optional continues argument
@@ -684,7 +689,7 @@ func TestCallLinkedProjectTools(t *testing.T) {
 }
 
 func reportBody(left string) string {
-	return `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"report_done","arguments":{"summary":"done","left_for_user":` + left + `}}}`
+	return `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"report_done","arguments":{"outcome":"o","summary":"done","left_for_user":` + left + `}}}`
 }
 
 func TestReportDoneLeftForUser(t *testing.T) {
@@ -717,7 +722,7 @@ func TestReportDoneLeftForUser(t *testing.T) {
 
 func TestReportDoneFiles(t *testing.T) {
 	fb, ts := setup(t)
-	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"report_done","arguments":{"summary":"done","files":["docs/a.md","b.png"]}}}`
+	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"report_done","arguments":{"outcome":"o","summary":"done","files":["docs/a.md","b.png"]}}}`
 	_, resp := rpc(t, ts, "worker", body)
 	text, isErr := toolText(t, resp)
 	if isErr || !strings.Contains(text, "Attached 2 files.") {
@@ -731,14 +736,14 @@ func TestReportDoneFiles(t *testing.T) {
 		many[i] = fmt.Sprintf("%q", fmt.Sprint("f", i, ".md"))
 	}
 	before := len(fb.calls)
-	_, resp = rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"report_done","arguments":{"summary":"done","files":[`+strings.Join(many, ",")+`]}}}`)
+	_, resp = rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"report_done","arguments":{"outcome":"o","summary":"done","files":[`+strings.Join(many, ",")+`]}}}`)
 	if text, isErr := toolText(t, resp); !isErr || !strings.Contains(text, "at most 20") {
 		t.Fatalf("%q %v", text, isErr)
 	}
 	if len(fb.calls) != before {
 		t.Fatal("report_done ran although files was invalid")
 	}
-	_, resp = rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"report_done","arguments":{"summary":"done","files":[" "]}}}`)
+	_, resp = rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"report_done","arguments":{"outcome":"o","summary":"done","files":[" "]}}}`)
 	if _, isErr := toolText(t, resp); !isErr {
 		t.Fatal("empty path accepted")
 	}
@@ -792,18 +797,18 @@ func TestProposeLibraryTool(t *testing.T) {
 
 func TestCallStartTask(t *testing.T) {
 	fb, ts := setup(t)
-	rpc(t, ts, "solo", `{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"start_task","arguments":{"title":"Fix","description":"d","continues":"T-2"}}}`)
+	rpc(t, ts, "solo", `{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"start_task","arguments":{"goal":"g","done_when":["d"],"title":"Fix","description":"d","continues":"T-2"}}}`)
 	if len(fb.calls) != 1 || fb.calls[0] != "start_task|Fix|d|T-2" {
 		t.Fatalf("%v", fb.calls)
 	}
-	_, resp := rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"start_task","arguments":{"title":"x"}}}`)
+	_, resp := rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"start_task","arguments":{"goal":"g","done_when":["d"],"title":"x"}}}`)
 	if raw, _ := json.Marshal(resp); !strings.Contains(string(raw), "not available") {
 		t.Fatalf("worker on a task: %s", raw)
 	}
 }
 
 func reportArgs(extra string) string {
-	return `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"report_done","arguments":{"summary":"done",` + extra + `}}}`
+	return `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"report_done","arguments":{"outcome":"o","summary":"done",` + extra + `}}}`
 }
 
 func TestReportDoneDecisionsAndSteps(t *testing.T) {
@@ -899,5 +904,59 @@ func TestBrainstormToolsOnly(t *testing.T) {
 	// an ordinary agent does not have the tool
 	if allowed(Caller{AgentID: 1, IsLead: true}, "brainstorm_reply") {
 		t.Fatal("a regular agent does not have brainstorm_reply")
+	}
+}
+
+// create_task / start_task need goal and done_when (the user's summary); the error names the missing field
+func TestCreateTaskRequiresBrief(t *testing.T) {
+	fb, ts := setup(t)
+	for _, body := range []string{
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_task","arguments":{"title":"P","assignee":"Rook","done_when":["x"]}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"start_task","arguments":{"title":"P","done_when":["x"]}}}`,
+	} {
+		token := "lead"
+		if strings.Contains(body, "start_task") {
+			token = "solo"
+		}
+		_, resp := rpc(t, ts, token, body)
+		if text, isErr := toolText(t, resp); !isErr || !strings.Contains(text, "goal") {
+			t.Fatalf("%q %v", text, isErr)
+		}
+	}
+	_, resp := rpc(t, ts, "lead", `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"create_task","arguments":{"title":"P","assignee":"Rook","goal":"g"}}}`)
+	if text, isErr := toolText(t, resp); !isErr || !strings.Contains(text, "done_when") {
+		t.Fatalf("no done_when: %q %v", text, isErr)
+	}
+	if len(fb.calls) != 0 {
+		t.Fatalf("the backend should not have been called: %v", fb.calls)
+	}
+	rpc(t, ts, "lead", `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"create_task","arguments":{"title":"P","assignee":"Rook","goal":" Save the lead ","done_when":["a"," ","b"]}}}`)
+	if fb.lastBrief.Goal != "Save the lead" || strings.Join(fb.lastBrief.DoneWhen, ";") != "a;b" {
+		t.Fatalf("brief: %+v", fb.lastBrief)
+	}
+	rpc(t, ts, "solo", `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"start_task","arguments":{"title":"P","goal":"G2","done_when":["c"]}}}`)
+	if fb.lastBrief.Goal != "G2" || strings.Join(fb.lastBrief.DoneWhen, ";") != "c" {
+		t.Fatalf("start brief: %+v", fb.lastBrief)
+	}
+}
+
+// report_done needs outcome; verified / not_done / met reach the backend
+func TestReportDoneSummaryFields(t *testing.T) {
+	fb, ts := setup(t)
+	_, resp := rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"report_done","arguments":{"summary":"long"}}}`)
+	if text, isErr := toolText(t, resp); !isErr || !strings.Contains(text, "outcome") {
+		t.Fatalf("%q %v", text, isErr)
+	}
+	_, resp = rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"report_done","arguments":{"summary":"long","outcome":"Saved","verified":["tinker"],"not_done":["HTTP POST"],"met":[2,1]}}}`)
+	if _, isErr := toolText(t, resp); isErr {
+		t.Fatalf("%v", resp)
+	}
+	r := fb.lastReport
+	if r.Summary != "long" || r.Outcome != "Saved" || strings.Join(r.Verified, ";") != "tinker" || strings.Join(r.NotDone, ";") != "HTTP POST" || fmt.Sprint(r.Met) != "[2 1]" {
+		t.Fatalf("report: %+v", r)
+	}
+	_, resp = rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"report_done","arguments":{"summary":"s","outcome":"two\nlines"}}}`)
+	if text, isErr := toolText(t, resp); !isErr || !strings.Contains(text, "outcome") {
+		t.Fatalf("newline: %q %v", text, isErr)
 	}
 }

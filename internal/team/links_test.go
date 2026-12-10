@@ -341,7 +341,7 @@ func TestRootReportDoneDelivers(t *testing.T) {
 	c.TaskID = lt.ID
 	bp, broot, task, r := approvedTask(t, f, c)
 	rc := mcp.Caller{ProjectID: bp.ID, AgentID: broot.ID, TaskID: task.ID, IsRoot: true, FromRequest: true}
-	text, err := f.tm.ReportDone(rc, "", "Endpoint /export added")
+	text, err := f.tm.ReportDone(rc, "", mcp.Report{Summary: "Endpoint /export added"})
 	if err != nil || !strings.Contains(text, task.Ref()+" is Done; the report went back to ApiUnit.") {
 		t.Fatalf("%q %v", text, err)
 	}
@@ -367,7 +367,7 @@ func TestRootReportDoneWaitsForSubtasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	rc := mcp.Caller{ProjectID: bp.ID, AgentID: broot.ID, TaskID: task.ID, IsRoot: true, FromRequest: true}
-	if _, err := f.tm.ReportDone(rc, "", "x"); err == nil || !strings.Contains(err.Error(), "still has open subtasks") {
+	if _, err := f.tm.ReportDone(rc, "", mcp.Report{Summary: "x"}); err == nil || !strings.Contains(err.Error(), "still has open subtasks") {
 		t.Fatalf("%v", err)
 	}
 }
@@ -488,7 +488,7 @@ func TestUnlinkKeepsApprovedRequests(t *testing.T) {
 		t.Fatalf("the approved request should have stayed: %+v", r)
 	}
 	rc := mcp.Caller{ProjectID: bp.ID, AgentID: broot.ID, TaskID: task.ID, IsRoot: true, FromRequest: true}
-	if _, err := f.tm.ReportDone(rc, "", "Endpoint /export added"); err != nil {
+	if _, err := f.tm.ReportDone(rc, "", mcp.Report{Summary: "Endpoint /export added"}); err != nil {
 		t.Fatal(err)
 	}
 	r, _ = f.st.GetProjectRequest(r.ID)
@@ -588,7 +588,7 @@ func TestRootReportDoneGoesThroughReviewer(t *testing.T) {
 		t.Fatal(err)
 	}
 	rc := mcp.Caller{ProjectID: bp.ID, AgentID: broot.ID, TaskID: task.ID, IsRoot: true, FromRequest: true}
-	text, err := f.tm.ReportDone(rc, "", "Endpoint /export added")
+	text, err := f.tm.ReportDone(rc, "", mcp.Report{Summary: "Endpoint /export added"})
 	want := task.Ref() + " is in Review. Rhea will check it; the report goes back to ApiUnit when it is accepted."
 	if err != nil || text != want {
 		t.Fatalf("%q %v", text, err)

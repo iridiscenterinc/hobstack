@@ -2,6 +2,7 @@ package team
 
 import (
 	"errors"
+	"hobstack/internal/mcp"
 	"os"
 	"strings"
 	"testing"
@@ -86,7 +87,7 @@ func TestFullFlow(t *testing.T) {
 	lead1 := f.fs.last(t, f.lead)
 	lc := f.caller(t, lead1)
 	for _, x := range [][2]string{{"A", "Rook"}, {"B", "Vera"}, {"C", "rook"}} {
-		if _, err := f.tm.CreateTask(lc, x[0], "", x[1], "", ""); err != nil {
+		if _, err := f.tm.CreateTask(lc, x[0], "", x[1], "", "", mcp.TaskBrief{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -105,7 +106,7 @@ func TestFullFlow(t *testing.T) {
 	f.wantStatus(t, 3, store.StatusQueued)
 
 	// Rook reports T-1: the lead is woken with --resume and the notification
-	if _, err := f.tm.ReportDone(f.caller(t, rook1), "", "A is done"); err != nil {
+	if _, err := f.tm.ReportDone(f.caller(t, rook1), "", mcp.Report{Summary: "A is done"}); err != nil {
 		t.Fatal(err)
 	}
 	mustReconcile(t, f)
@@ -404,7 +405,7 @@ func TestDecisionsBeforeQueue(t *testing.T) {
 	f.rook.ReviewerID = &f.vera.ID
 	f.st.UpdateAgent(f.rook)
 	done := f.task(t, "A", f.rook, store.StatusInProgress)
-	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, done.ID), "", "A is done"); err != nil {
+	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, done.ID), "", mcp.Report{Summary: "A is done"}); err != nil {
 		t.Fatal(err)
 	}
 	f.task(t, "B", f.rook, store.StatusQueued)

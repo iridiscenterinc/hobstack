@@ -1,6 +1,7 @@
 package team
 
 import (
+	"hobstack/internal/mcp"
 	"slices"
 	"testing"
 
@@ -72,7 +73,7 @@ func TestPausedChatCreatesQueuedTask(t *testing.T) {
 	}
 	mustReconcile(t, f)
 	run := f.fs.last(t, f.lead)
-	if _, err := f.tm.CreateTask(f.caller(t, run), "Import", "", "Rook", "", ""); err != nil {
+	if _, err := f.tm.CreateTask(f.caller(t, run), "Import", "", "Rook", "", "", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	mustReconcile(t, f)

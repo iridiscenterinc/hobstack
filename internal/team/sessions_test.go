@@ -1,6 +1,7 @@
 package team
 
 import (
+	"hobstack/internal/mcp"
 	"strings"
 	"testing"
 
@@ -91,7 +92,7 @@ func TestFreshSessionPerTask(t *testing.T) {
 	if hasFlag(run.Args, "--resume") {
 		t.Fatalf("new task: no --resume, got %v", argAfter(run.Args, "--resume"))
 	}
-	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, t1.ID), "", "done"); err != nil {
+	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, t1.ID), "", mcp.Report{Summary: "done"}); err != nil {
 		t.Fatal(err)
 	}
 	f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone, SessionID: "s-t1"})
@@ -329,7 +330,7 @@ func TestFollowUpGetsThreadReports(t *testing.T) {
 	if err := f.st.AddTaskChanges([]store.TaskChange{{TaskID: t1.ID, Kind: "create", Tool: "Write", Path: "src/login.go"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.tm.CreateTask(f.leadCaller(), "Fix login", "Handle empty passwords.", "Rook", "T-1", ""); err != nil {
+	if _, err := f.tm.CreateTask(f.leadCaller(), "Fix login", "Handle empty passwords.", "Rook", "T-1", "", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	mustReconcile(t, f)
@@ -350,7 +351,7 @@ func TestFollowUpWithoutSettingNoPriorBlock(t *testing.T) {
 	f := setup(t)
 	t1 := f.task(t, "Login", f.rook, store.StatusQueued)
 	f.doneWithResult(t, t1, "added login")
-	if _, err := f.tm.CreateTask(f.leadCaller(), "Fix login", "", "Rook", "T-1", ""); err != nil {
+	if _, err := f.tm.CreateTask(f.leadCaller(), "Fix login", "", "Rook", "T-1", "", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	mustReconcile(t, f)
@@ -364,7 +365,7 @@ func TestResumedTaskNoPriorBlock(t *testing.T) {
 	f.taskSessions(t, true)
 	t1 := f.task(t, "Login", f.rook, store.StatusQueued)
 	f.doneWithResult(t, t1, "added login")
-	if _, err := f.tm.CreateTask(f.leadCaller(), "Fix login", "", "Rook", "T-1", ""); err != nil {
+	if _, err := f.tm.CreateTask(f.leadCaller(), "Fix login", "", "Rook", "T-1", "", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	t2, err := f.st.GetTaskByNumber(f.p.ID, 2)
@@ -391,7 +392,7 @@ func TestFreshSessionOnStartedTaskGetsOwnAttempt(t *testing.T) {
 	t1 := f.task(t, "Login", f.rook, store.StatusQueued)
 	mustReconcile(t, f)
 	run := f.fs.last(t, f.rook)
-	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, t1.ID), "", "added login form"); err != nil {
+	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, t1.ID), "", mcp.Report{Summary: "added login form"}); err != nil {
 		t.Fatal(err)
 	}
 	f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone, SessionID: "s-t1"})
@@ -440,7 +441,7 @@ func TestLeadDecisionGetsParent(t *testing.T) {
 	}
 	mustReconcile(t, f)
 	run := f.fs.last(t, f.rook)
-	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, sub.ID), "", "form ready"); err != nil {
+	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, sub.ID), "", mcp.Report{Summary: "form ready"}); err != nil {
 		t.Fatal(err)
 	}
 	f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone, SessionID: "s-sub"})
@@ -643,7 +644,7 @@ func TestAnswerWaitsForItsTask(t *testing.T) {
 	if strings.Contains(run.Prompt, "use blue") {
 		t.Fatalf("the answer for T-2 does not go into the turn of T-1:\n%s", run.Prompt)
 	}
-	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, t1.ID), "", "done"); err != nil {
+	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, t1.ID), "", mcp.Report{Summary: "done"}); err != nil {
 		t.Fatal(err)
 	}
 	f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone, SessionID: "s-t1"})
@@ -724,7 +725,7 @@ func TestStartedFromChatGetsRequest(t *testing.T) {
 	}
 	mustReconcile(t, f)
 	chat := f.fs.last(t, f.rook)
-	if _, err := f.tm.StartTask(f.caller(t, chat), "Dark mode toggle", "Add the toggle.", ""); err != nil {
+	if _, err := f.tm.StartTask(f.caller(t, chat), "Dark mode toggle", "Add the toggle.", "", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	f.fs.finish(chat.ID, runner.Outcome{Status: store.RunDone, SessionID: "s-agent", Result: "started"})
@@ -745,7 +746,7 @@ func TestEarlierAttemptWithoutTaskSessions(t *testing.T) {
 	t1 := f.task(t, "Login", f.rook, store.StatusQueued)
 	mustReconcile(t, f)
 	run := f.fs.last(t, f.rook)
-	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, t1.ID), "", "added login form"); err != nil {
+	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, t1.ID), "", mcp.Report{Summary: "added login form"}); err != nil {
 		t.Fatal(err)
 	}
 	f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone, SessionID: "s-agent"})

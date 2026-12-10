@@ -2,6 +2,7 @@ package team
 
 import (
 	"errors"
+	"hobstack/internal/mcp"
 	"strconv"
 	"strings"
 	"testing"
@@ -28,11 +29,11 @@ func TestStageCreateAndFirstFree(t *testing.T) {
 	f, wes, stages := stagesFixture(t)
 	lc := f.leadCaller()
 	for _, title := range []string{"A", "B"} {
-		if _, err := f.tm.CreateTask(lc, title, "", "", "", "Dev"); err != nil {
+		if _, err := f.tm.CreateTask(lc, title, "", "", "", "Dev", mcp.TaskBrief{}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := f.tm.CreateTask(lc, "C", "", "Vera", "", "Dev"); err == nil || !strings.Contains(err.Error(), "is not in stage Dev") {
+	if _, err := f.tm.CreateTask(lc, "C", "", "Vera", "", "Dev", mcp.TaskBrief{}); err == nil || !strings.Contains(err.Error(), "is not in stage Dev") {
 		t.Fatalf("assignee from another stage: %v", err)
 	}
 	mustReconcile(t, f)
@@ -83,7 +84,7 @@ func TestStageWithoutAgentsWaits(t *testing.T) {
 	if _, err := f.st.SaveStages(f.p.ID, []store.Stage{{Name: "Empty", Kind: store.KindWork}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.tm.CreateTask(f.leadCaller(), "A", "", "", "", "Empty"); err != nil {
+	if _, err := f.tm.CreateTask(f.leadCaller(), "A", "", "", "", "Empty", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	n := f.fs.count()
@@ -107,19 +108,19 @@ func TestRootWithoutChildrenCreatesInStages(t *testing.T) {
 	if !c.IsLead {
 		t.Fatal("a root in a project with stages should have received create_task")
 	}
-	if _, err := f.tm.CreateTask(c, "A", "", "", "", "Dev"); err != nil {
+	if _, err := f.tm.CreateTask(c, "A", "", "", "", "Dev", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestStageFullFlow(t *testing.T) {
 	f, _, stages := stagesFixture(t)
-	if _, err := f.tm.CreateTask(f.leadCaller(), "Login", "", "Rook", "", "Dev"); err != nil {
+	if _, err := f.tm.CreateTask(f.leadCaller(), "Login", "", "Rook", "", "Dev", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	mustReconcile(t, f)
 	rook1 := f.fs.last(t, f.rook)
-	if _, err := f.tm.ReportDone(f.caller(t, rook1), "", "login done"); err != nil {
+	if _, err := f.tm.ReportDone(f.caller(t, rook1), "", mcp.Report{Summary: "login done"}); err != nil {
 		t.Fatal(err)
 	}
 	task := f.wantStatus(t, 1, store.StatusQueued)
@@ -147,7 +148,7 @@ func TestStageFullFlow(t *testing.T) {
 	if !strings.Contains(turn(rook2), "validation is missing") {
 		t.Fatalf("feedback in the turn: %q", turn(rook2))
 	}
-	f.tm.ReportDone(f.caller(t, rook2), "", "validation added")
+	f.tm.ReportDone(f.caller(t, rook2), "", mcp.Report{Summary: "validation added"})
 	f.fs.finish(rook2.ID, runner.Outcome{Status: "done"})
 	mustReconcile(t, f)
 	vera2 := f.fs.last(t, f.vera)
@@ -169,7 +170,7 @@ func TestStageFullFlow(t *testing.T) {
 
 func TestStageRejectLimitBlocks(t *testing.T) {
 	f, _, stages := stagesFixture(t)
-	f.tm.CreateTask(f.leadCaller(), "A", "", "", "", "Dev")
+	f.tm.CreateTask(f.leadCaller(), "A", "", "", "", "Dev", mcp.TaskBrief{})
 	for i := 0; i < MaxSendBacks; i++ {
 		// we bring it straight to QA, in progress at Vera
 		task, _ := f.st.GetTaskByNumber(f.p.ID, 1)
@@ -216,7 +217,7 @@ func TestUserTaskDecidedByUser(t *testing.T) {
 
 func TestStageRunWithoutReportGoesToLead(t *testing.T) {
 	f, _, stages := stagesFixture(t)
-	f.tm.CreateTask(f.leadCaller(), "A", "", "Rook", "", "Dev")
+	f.tm.CreateTask(f.leadCaller(), "A", "", "Rook", "", "Dev", mcp.TaskBrief{})
 	mustReconcile(t, f)
 	rook1 := f.fs.last(t, f.rook)
 	f.fs.finish(rook1.ID, runner.Outcome{Status: "done", Result: "I forgot the report"})
@@ -247,10 +248,10 @@ func mustAgents(t *testing.T, f *fixture) []store.Agent {
 // take the task from Vera.
 func TestStageOldRunEndDoesNotStealTask(t *testing.T) {
 	f, _, stages := stagesFixture(t)
-	f.tm.CreateTask(f.leadCaller(), "A", "", "Rook", "", "Dev")
+	f.tm.CreateTask(f.leadCaller(), "A", "", "Rook", "", "Dev", mcp.TaskBrief{})
 	mustReconcile(t, f)
 	rook1 := f.fs.last(t, f.rook)
-	if _, err := f.tm.ReportDone(f.caller(t, rook1), "", "done"); err != nil {
+	if _, err := f.tm.ReportDone(f.caller(t, rook1), "", mcp.Report{Summary: "done"}); err != nil {
 		t.Fatal(err)
 	}
 	mustReconcile(t, f) // Vera picks up T-1 in QA
@@ -283,7 +284,7 @@ func TestLeadTurnListsStages(t *testing.T) {
 // (otherwise it disappears from the board and cannot be unblocked anymore)
 func TestBlockedAfterFinalSendBackKeepsStage(t *testing.T) {
 	f, _, stages := stagesFixture(t)
-	f.tm.CreateTask(f.leadCaller(), "A", "", "", "", "Dev")
+	f.tm.CreateTask(f.leadCaller(), "A", "", "", "", "Dev", mcp.TaskBrief{})
 	task, _ := f.st.GetTaskByNumber(f.p.ID, 1)
 	task.StageID, task.Status, task.ReviewStage, task.SendBacks = nil, store.StatusReview, store.StageLead, MaxSendBacks-1
 	f.st.SaveTask(&task)
@@ -318,7 +319,7 @@ func TestDetachedStageAgentDoesNotWork(t *testing.T) {
 	if _, err := f.st.SaveStages(f.p.ID, []store.Stage{{Name: "Dev", Kind: store.KindWork, AgentIDs: []int64{solo.ID}}}); err != nil {
 		t.Fatal(err)
 	}
-	f.tm.CreateTask(f.leadCaller(), "A", "", "", "", "Dev")
+	f.tm.CreateTask(f.leadCaller(), "A", "", "", "", "Dev", mcp.TaskBrief{})
 	n := f.fs.count()
 	mustReconcile(t, f)
 	f.wantStatus(t, 1, store.StatusQueued)
@@ -342,7 +343,7 @@ func TestUserDecidesWhenNoDecider(t *testing.T) {
 // Stages are optional: without stage, create_task goes the standard way, even in a project with stages.
 func TestCreateTaskWithoutStageInStagedProject(t *testing.T) {
 	f, _, stages := stagesFixture(t)
-	if _, err := f.tm.CreateTask(f.leadCaller(), "Std", "", "Vera", "", ""); err != nil {
+	if _, err := f.tm.CreateTask(f.leadCaller(), "Std", "", "Vera", "", "", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	std := f.wantStatus(t, 1, store.StatusQueued)
@@ -350,14 +351,14 @@ func TestCreateTaskWithoutStageInStagedProject(t *testing.T) {
 		t.Fatalf("standard path: %+v", std)
 	}
 	// without an assignee and without a stage: the direct team rule
-	if _, err := f.tm.CreateTask(f.leadCaller(), "X", "", "", "", ""); err == nil {
+	if _, err := f.tm.CreateTask(f.leadCaller(), "X", "", "", "", "", mcp.TaskBrief{}); err == nil {
 		t.Fatal("without an assignee and without a stage should have been refused")
 	}
-	if _, err := f.tm.CreateTask(f.leadCaller(), "X", "", "", "", "Nope"); err == nil || !strings.Contains(err.Error(), "Dev, QA") {
+	if _, err := f.tm.CreateTask(f.leadCaller(), "X", "", "", "", "Nope", mcp.TaskBrief{}); err == nil || !strings.Contains(err.Error(), "Dev, QA") {
 		t.Fatalf("unknown stage: %v", err)
 	}
 	// second stage, the name without letter-case differences
-	if _, err := f.tm.CreateTask(f.leadCaller(), "Check", "", "", "", "qa"); err != nil {
+	if _, err := f.tm.CreateTask(f.leadCaller(), "Check", "", "", "", "qa", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	qa := f.wantStatus(t, 2, store.StatusQueued)
@@ -429,7 +430,7 @@ func TestStageTaskWithoutAgentsIsStandalone(t *testing.T) {
 	parent := f.task(t, "Import", f.lead, store.StatusInProgress)
 	lc := f.leadCaller()
 	lc.TaskID = parent.ID
-	reply, err := f.tm.CreateTask(lc, "AE-1", "", "", "", "Jira")
+	reply, err := f.tm.CreateTask(lc, "AE-1", "", "", "", "Jira", mcp.TaskBrief{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -441,7 +442,7 @@ func TestStageTaskWithoutAgentsIsStandalone(t *testing.T) {
 		t.Fatalf("standalone in Jira: %+v", got)
 	}
 	// a stage with agents: still a subtask of the lead's task
-	if _, err := f.tm.CreateTask(lc, "Build", "", "", "", "Dev"); err != nil {
+	if _, err := f.tm.CreateTask(lc, "Build", "", "", "", "Dev", mcp.TaskBrief{}); err != nil {
 		t.Fatal(err)
 	}
 	if sub := f.wantStatus(t, 3, store.StatusQueued); sub.ParentTaskID == nil || *sub.ParentTaskID != parent.ID {

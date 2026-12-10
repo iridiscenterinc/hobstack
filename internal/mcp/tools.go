@@ -21,6 +21,15 @@ func schema(required []string, props map[string]any) map[string]any {
 // continuesArg: create_task's optional continues argument (work thread, display only)
 const continuesArg = "Optional: the task this continues (e.g. T-85), so it is grouped with it on the board"
 
+// goalArg / doneWhenArg: the short summary the user reads at the top of the task (limits in store.CleanBrief)
+var goalArg = str("One line: what this task achieves, for the user reading the board (max 120 characters, no file paths unless they are the point)")
+
+var doneWhenArg = map[string]any{
+	"type":        "array",
+	"items":       map[string]any{"type": "string"},
+	"description": "1-5 short checkable statements that are true when the task is done (max 120 characters each), e.g. \"POST /signup writes a contact lead\". Facts to check, not steps.",
+}
+
 func str(desc string) map[string]any {
 	return map[string]any{"type": "string", "description": desc}
 }
@@ -29,8 +38,10 @@ var leadTools = []Tool{
 	{
 		Name:        "create_task",
 		Description: "Creates a new task in Queued and assigns it to a worker on your team. The worker receives it automatically.",
-		InputSchema: schema([]string{"title", "assignee"}, map[string]any{
+		InputSchema: schema([]string{"title", "assignee", "goal", "done_when"}, map[string]any{
 			"title":       str("Short, clear title"),
+			"goal":        goalArg,
+			"done_when":   doneWhenArg,
 			"description": str("What needs to be done, acceptance criteria, relevant files"),
 			"assignee":    str("The worker's name, exactly as in the team list"),
 			"continues":   str(continuesArg),
@@ -72,8 +83,10 @@ var createTaskInStages = Tool{
 	Description: "Creates a new task. Without stage it goes to a worker on your direct team (assignee required) and moves through Queued, In progress and Review as usual. " +
 		"With stage it enters that board stage: the first free agent in the stage takes it, it moves through the next stages, and after the last stage you decide (accept_task / send_back). " +
 		"A stage with no agents only holds the task until the user assigns it: the task is standalone, not your subtask, and your task does not wait for it.",
-	InputSchema: schema([]string{"title"}, map[string]any{
+	InputSchema: schema([]string{"title", "goal", "done_when"}, map[string]any{
 		"title":       str("Short, clear title"),
+		"goal":        goalArg,
+		"done_when":   doneWhenArg,
 		"description": str("What needs to be done, acceptance criteria, relevant files"),
 		"assignee":    str("The worker's name. Required without stage; with stage optional (an agent from that stage to take it first; empty = the first free agent)"),
 		"stage":       str("Optional: the board stage the task enters, by name, exactly as in the stages list"),
@@ -86,8 +99,10 @@ var startTaskTool = Tool{
 	Name: "start_task",
 	Description: "Starts a task assigned to you for a change the user asked for in this conversation. Changes are made only in tasks: call it, then stop; the task starts right after this run. " +
 		"The task may start in a new session that does not have this conversation, so write a description that stands on its own.",
-	InputSchema: schema([]string{"title"}, map[string]any{
+	InputSchema: schema([]string{"title", "goal", "done_when"}, map[string]any{
 		"title":       str("Short, clear title"),
+		"goal":        goalArg,
+		"done_when":   doneWhenArg,
 		"description": str("Everything the task needs, self-contained: what the user asked, the decisions taken, acceptance criteria, relevant file paths and constraints"),
 		"continues":   str(continuesArg),
 	}),
@@ -96,9 +111,25 @@ var startTaskTool = Tool{
 var reportTool = Tool{
 	Name:        "report_done",
 	Description: "Reports to your boss that you finished a task (or that you are blocked). The task moves to Review, to your reviewer if you have one.",
-	InputSchema: schema([]string{"summary"}, map[string]any{
+	InputSchema: schema([]string{"summary", "outcome"}, map[string]any{
 		"task":    str("The task being reported, e.g. T-3. In a task run it defaults to the current task; otherwise it is required."),
 		"summary": str("The summary required by the definition of done, or the problem blocking you"),
+		"outcome": str("One line for the user: the result, or what blocks you (max 160 characters)"),
+		"verified": map[string]any{
+			"type":        "array",
+			"items":       map[string]any{"type": "string"},
+			"description": "Optional: up to 5 short items (max 120 characters each), only what you really ran or looked at (e.g. \"go test ./... passes\").",
+		},
+		"not_done": map[string]any{
+			"type":        "array",
+			"items":       map[string]any{"type": "string"},
+			"description": "Optional: up to 5 short items (max 120 characters each): what you skipped, could not run, or did not check by eye or ear. Be honest.",
+		},
+		"met": map[string]any{
+			"type":        "array",
+			"items":       map[string]any{"type": "integer"},
+			"description": "The numbers of the task's Done when items that are true now (from the task's Done when list). Leave out when the task has none.",
+		},
 		"left_for_user": map[string]any{
 			"type":        "array",
 			"items":       map[string]any{"type": "string"},

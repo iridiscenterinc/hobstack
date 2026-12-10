@@ -15,7 +15,7 @@ const MaxSelfStarted = 3
 // StartTask is the start_task tool: in a run without a task, the agent starts a task for
 // the requested change. CreatorID stays empty (otherwise it would decide its own task): the boss decides,
 // and for a request from chat (the run has a request) the user decides. No stages.
-func (t *Team) StartTask(c mcp.Caller, title, description, continues string) (string, error) {
+func (t *Team) StartTask(c mcp.Caller, title, description, continues string, b mcp.TaskBrief) (string, error) {
 	t.work.Lock()
 	defer t.work.Unlock()
 	if c.TaskID != 0 {
@@ -46,7 +46,7 @@ func (t *Team) StartTask(c mcp.Caller, title, description, continues string) (st
 	}
 	_, fromChat := t.requestOf(c.AgentID, c.RunID)
 	task := store.Task{ProjectID: c.ProjectID, Title: title, Description: strings.TrimSpace(description),
-		AssigneeID: a.ID, ThreadID: threadID, ByUser: fromChat}
+		AssigneeID: a.ID, ThreadID: threadID, ByUser: fromChat, Goal: b.Goal, DoneWhen: b.DoneWhen}
 	if err := t.st.CreateTask(&task); err != nil {
 		return "", err
 	}
