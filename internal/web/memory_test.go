@@ -2,6 +2,10 @@ package web
 
 import (
 	"encoding/json"
+	"hobstack/internal/codenotes"
+	"hobstack/internal/runner"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -140,3 +144,117 @@ func TestMemoryTTLAPI(t *testing.T) {
 		t.Fatalf("permanent: %d %s", code, raw)
 	}
 }
+
+func TestCodeNotesAPI(t *testing.T) {
+	e := setup(t)
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "app"), 0o755)
+	os.WriteFile(filepath.Join(dir, "app", "a.go"), []byte("x"), 0o644)
+	p := e.createProject(t, dir)
+	folders, _ := e.st.ListFolders(p.ID)
+	fid := folders[0].ID
+	base := "/api/projects/" + itoa(p.ID) + "/memory"
+	code, raw := e.do(t, "POST", base, map[string]any{"key": "app.core", "summary": "core", "kind": "code",
+		"paths": []map[string]any{{"folder": fid, "path": "app/a.go"}}})
+	if code != 201 {
+		t.Fatalf("create: %d %s", code, raw)
+	}
+	var m struct {
+		ID    int64 `json:"id"`
+		Kind  string
+		Paths []struct {
+			Folder int64
+			Path   string
+		}
+	}
+	json.Unmarshal(raw, &m)
+	if m.Kind != "code" || len(m.Paths) != 1 || m.Paths[0].Path != "app/a.go" {
+		t.Fatalf("%s", raw)
+	}
+	// a missing file, an unknown folder
+	if code, _ := e.do(t, "POST", base, map[string]any{"key": "app.x", "summary": "x", "kind": "code",
+		"paths": []map[string]any{{"folder": fid, "path": "nope.go"}}}); code != 400 {
+		t.Fatalf("missing file: %d", code)
+	}
+	if code, _ := e.do(t, "POST", base, map[string]any{"key": "app.y", "summary": "x", "kind": "code",
+		"paths": []map[string]any{{"folder": 9999, "path": "a.go"}}}); code != 400 {
+		t.Fatalf("unknown folder: %d", code)
+	}
+	// list: pathLabels, stale null, not in the index
+	_, raw = e.do(t, "GET", base, nil)
+	var list []struct {
+		Key        string
+		PathLabels []string        `json:"pathLabels"`
+		Stale      json.RawMessage `json:"stale"`
+		InIndex    bool            `json:"inIndex"`
+	}
+	json.Unmarshal(raw, &list)
+	if len(list) != 1 || list[0].PathLabels[0] != "app/a.go" || string(list[0].Stale) != "null" || list[0].InIndex {
+		t.Fatalf("list: %s", raw)
+	}
+	// a file that disappears makes the note stale with a label
+	os.Remove(filepath.Join(dir, "app", "a.go"))
+	_, raw = e.do(t, "GET", base, nil)
+	if !strings.Contains(string(raw), `"missingLabels":["app/a.go"]`) {
+		t.Fatalf("stale: %s", raw)
+	}
+	os.WriteFile(filepath.Join(dir, "app", "a.go"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(dir, "b.go"), []byte("x"), 0o644)
+	one := "/api/memory/" + itoa(m.ID)
+	// PUT without paths keeps them; with paths replaces
+	if code, raw := e.do(t, "PUT", one, map[string]any{"summary": "core 2", "body": ""}); code != 200 || !strings.Contains(string(raw), "app/a.go") {
+		t.Fatalf("keep: %d %s", code, raw)
+	}
+	if code, raw := e.do(t, "PUT", one, map[string]any{"summary": "core 2", "body": "", "paths": []map[string]any{{"folder": fid, "path": "b.go"}}}); code != 200 || !strings.Contains(string(raw), "b.go") || strings.Contains(string(raw), "app/a.go") {
+		t.Fatalf("replace: %d %s", code, raw)
+	}
+	if code, raw := e.do(t, "POST", one+"/confirm", nil); code != 200 || !strings.Contains(string(raw), `"key":"app.core"`) {
+		t.Fatalf("confirm: %d %s", code, raw)
+	}
+	// an existing key stays a conflict whatever the kind; confirm on a rule is a 400
+	if code, _ := e.do(t, "POST", base, map[string]any{"key": "app.core", "summary": "x", "kind": "rule"}); code != 409 {
+		t.Fatalf("kind conflict: %d", code)
+	}
+	_, raw = e.do(t, "POST", base, map[string]any{"key": "a.rule", "summary": "x"})
+	var r struct{ ID int64 }
+	json.Unmarshal(raw, &r)
+	if code, _ := e.do(t, "POST", "/api/memory/"+itoa(r.ID)+"/confirm", nil); code != 400 {
+		t.Fatalf("confirm rule: %d", code)
+	}
+}
+
+func TestMemoryMapAPI(t *testing.T) {
+	e := setup(t)
+	p := e.createProject(t, t.TempDir())
+	base := "/api/projects/" + itoa(p.ID) + "/memory/map"
+	if code, _ := e.do(t, "POST", base, nil); code != 503 {
+		t.Fatalf("no manager: %d", code)
+	}
+	e.srv.SetCodeNotes(codenotes.New(&stopStarter{}, e.st, func(int64) {}, "http://127.0.0.1:0", t.TempDir()))
+	if code, raw := e.do(t, "POST", base, nil); code != 202 {
+		t.Fatalf("start: %d %s", code, raw)
+	}
+	if code, _ := e.do(t, "POST", base, nil); code != 409 {
+		t.Fatalf("busy: %d", code)
+	}
+	code, raw := e.do(t, "GET", base, nil)
+	if code != 200 || !strings.Contains(string(raw), `"running":true`) || !strings.Contains(string(raw), `"last"`) {
+		t.Fatalf("status: %d %s", code, raw)
+	}
+	if code, _ := e.do(t, "POST", base+"/stop", nil); code != 204 {
+		t.Fatalf("stop: %d", code)
+	}
+	_, raw = e.do(t, "GET", base, nil)
+	if !strings.Contains(string(raw), `"running":false`) {
+		t.Fatalf("after stop: %s", raw)
+	}
+}
+
+// stopStarter: a run that ends when it is stopped.
+type stopStarter struct{ done func(runner.Outcome) }
+
+func (f *stopStarter) Start(_ runner.Spec, d func(runner.Outcome)) (*runner.Run, error) {
+	f.done = d
+	return nil, nil
+}
+func (f *stopStarter) Stop(string) error { f.done(runner.Outcome{}); return nil }
