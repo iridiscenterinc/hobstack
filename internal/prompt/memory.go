@@ -28,7 +28,7 @@ const howMemory = `Project memory holds decisions and facts that every agent of 
 // howCodeNotes: the rule for code notes (how the code works), next to howMemory in the system prompt.
 const howCodeNotes = `Code notes in the memory (kind "code") explain how parts of the code work. Before exploring an area to understand ` +
 	`how it works, search the memory first (mcp__team__search_memory, by words or a file path); if a note answers it and is not ` +
-	`marked possibly stale, rely on it instead of re-reading the code. After you had to explore to understand something one Read ` +
+	`marked possibly stale, rely on it (read its full text with mcp__team__recall) instead of re-reading the code. After you had to explore to understand something one Read ` +
 	`would not tell (a flow across modules, where a value really comes from, a trap, why it is done this way), save a code note ` +
 	`with mcp__team__remember: kind "code", the files or folders it covers in paths, the answer in the summary, the flow and the ` +
 	`key files in the text; one note per flow or area, updating the existing one. Do not save descriptions of single functions, ` +
@@ -207,7 +207,7 @@ func init() {
 	for _, w := range strings.Fields(`this that with from should when make into have been will would could their there about which ` +
 		`while where what then than them they your more most some such also only just like each other need needs does done ` +
 		`using used uses after before over under again because being both same very ` +
-		`add fix new work task tasks code file files`) {
+		`task tasks code file files`) {
 		stopWords[w] = true
 	}
 }

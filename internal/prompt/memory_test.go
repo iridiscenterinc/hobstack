@@ -189,11 +189,18 @@ func TestCodeNoteAreas(t *testing.T) {
 		notes = append(notes, codeNote(fmt.Sprintf("area%02d.x", i)))
 	}
 	got := CodeNoteAreas(notes)
-	if !strings.HasSuffix(got, ", +"+fmt.Sprint(60-strings.Count(got, "(")+1)+" more areas") && !strings.Contains(got, " more areas") {
-		t.Fatalf("no cut: %q", got)
+	shown := strings.Count(got, " (")
+	wantEnd := fmt.Sprintf(", +%d more areas", 60-shown)
+	if n := len([]rune(got)); n > 300 || !strings.HasSuffix(got, wantEnd) || shown < 5 {
+		t.Fatalf("bad cut (%d runes, %d shown, want suffix %q): %s", n, shown, wantEnd, got)
 	}
-	if len([]rune(got)) > 400 || strings.Count(got, "(") < 5 {
-		t.Fatalf("bad cut (%d): %q", len([]rune(got)), got)
+}
+
+func TestHowCodeNotesNamesTools(t *testing.T) {
+	for _, w := range []string{"mcp__team__search_memory", "mcp__team__remember", "mcp__team__recall", `kind "code"`, "paths"} {
+		if !strings.Contains(howCodeNotes, w) {
+			t.Errorf("howCodeNotes lacks %q", w)
+		}
 	}
 }
 
