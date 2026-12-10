@@ -189,7 +189,7 @@ func TestCodeNoteAreas(t *testing.T) {
 		notes = append(notes, codeNote(fmt.Sprintf("area%02d.x", i)))
 	}
 	got := CodeNoteAreas(notes)
-	shown := strings.Count(got, " (")
+	shown := strings.Count(got, " (1)")
 	wantEnd := fmt.Sprintf(", +%d more areas", 60-shown)
 	if n := len([]rune(got)); n > 300 || !strings.HasSuffix(got, wantEnd) || shown < 5 {
 		t.Fatalf("bad cut (%d runes, %d shown, want suffix %q): %s", n, shown, wantEnd, got)
