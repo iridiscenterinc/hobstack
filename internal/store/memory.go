@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -12,6 +13,39 @@ import (
 // Project memory: short facts and decisions with a key, written by agents (the MCP tools in team) or by the user
 // (API). Their index goes into every turn; the full text only on request. Spec:
 // docs/superpowers/specs/2026-11-27-hobstack-project-memory-design.md
+
+// The two kinds of entry: a rule (a fact or decision, no files) and a code note (tied to files).
+const (
+	MemoryKindRule = "rule"
+	MemoryKindCode = "code"
+)
+
+// NotePath is a file a code note is about: Path is relative to the project folder, with "/" separators.
+type NotePath struct {
+	Folder int64  `json:"folder"`
+	Path   string `json:"path"`
+}
+
+// encodePaths: the paths as JSON for the database ("" = none).
+func encodePaths(p []NotePath) string {
+	if len(p) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(p)
+	return string(b)
+}
+
+// decodePaths is the reverse ("" or a broken value = nil).
+func decodePaths(s string) []NotePath {
+	if s == "" {
+		return nil
+	}
+	var p []NotePath
+	if json.Unmarshal([]byte(s), &p) != nil || len(p) == 0 {
+		return nil
+	}
+	return p
+}
 
 // Memory is an entry in the project's memory.
 type Memory struct {
@@ -27,9 +61,12 @@ type Memory struct {
 	TaskRef       string     `json:"taskRef"` // "T-212", empty without a task
 	CreatedAt     time.Time  `json:"createdAt"`
 	UpdatedAt     time.Time  `json:"updatedAt"`
-	DeletedAt     *time.Time `json:"deletedAt"` // nil = active
-	TTLDays       int        `json:"ttlDays"`   // 0 = permanent
-	ExpiresAt     *time.Time `json:"expiresAt"` // nil = does not expire; a locked entry never expires
+	DeletedAt     *time.Time `json:"deletedAt"`   // nil = active
+	TTLDays       int        `json:"ttlDays"`     // 0 = permanent
+	ExpiresAt     *time.Time `json:"expiresAt"`   // nil = does not expire; a locked entry never expires
+	Kind          string     `json:"kind"`        // MemoryKindRule or MemoryKindCode
+	Paths         []NotePath `json:"paths"`       // code notes only
+	ConfirmedAt   *time.Time `json:"confirmedAt"` // code notes: the last write or confirmation; nil on a rule
 }
 
 // Expired: the (unlocked) entry has expires_at in the past, even if ExpireMemory has not deleted it yet.
@@ -53,16 +90,17 @@ const memoryAlive = `m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.locked 
 
 // MemoryVersion is a step in an entry's history.
 type MemoryVersion struct {
-	ID            int64     `json:"id"`
-	MemoryID      int64     `json:"memoryId"`
-	Action        string    `json:"action"` // set, forget, restore, lock, unlock
-	Summary       string    `json:"summary"`
-	Body          string    `json:"body"`
-	AuthorAgentID int64     `json:"authorAgentId"`
-	AuthorName    string    `json:"authorName"`
-	TaskID        int64     `json:"taskId"`
-	Reason        string    `json:"reason"`
-	At            time.Time `json:"at"`
+	ID            int64      `json:"id"`
+	MemoryID      int64      `json:"memoryId"`
+	Action        string     `json:"action"` // set, forget, restore, lock, unlock, confirm
+	Summary       string     `json:"summary"`
+	Body          string     `json:"body"`
+	AuthorAgentID int64      `json:"authorAgentId"`
+	AuthorName    string     `json:"authorName"`
+	TaskID        int64      `json:"taskId"`
+	Reason        string     `json:"reason"`
+	Paths         []NotePath `json:"paths"`
+	At            time.Time  `json:"at"`
 }
 
 // MemoryWrite is a write: the content and who makes it (AuthorAgentID 0 = the user).
@@ -71,7 +109,9 @@ type MemoryWrite struct {
 	AuthorAgentID      int64
 	AuthorName         string
 	TaskID             int64
-	TTLDays            *int // nil = keep the existing ttl (0 for a new entry); value = set it (0 = permanent)
+	Kind               string     // "" = a rule on a new entry, the existing kind on an active one
+	Paths              []NotePath // nil = keep the existing paths (code notes)
+	TTLDays            *int       // nil = keep the existing ttl (0 for a new entry); value = set it (0 = permanent)
 }
 
 // The limits from the spec.
@@ -80,6 +120,8 @@ const (
 	MaxMemorySummary = 140
 	MaxMemoryBody    = 4000
 	MaxMemoryTTLDays = 90
+	MaxCodeNotes     = 300 // code notes have their own limit, apart from MaxMemoryEntries (rules)
+	MaxNotePaths     = 20
 )
 
 // Who deletes an expired entry and why (in the history).
@@ -92,7 +134,16 @@ var (
 	ErrMemoryLocked = errors.New("memory entry is locked by the user")
 	ErrMemoryFull   = fmt.Errorf("the project memory is full (%d entries)", MaxMemoryEntries)
 	ErrMemoryExists = errors.New("a memory entry with this key already exists")
+
+	ErrCodeNotesFull = fmt.Errorf("the project has the maximum of %d code notes: update or forget old ones", MaxCodeNotes)
 )
+
+// MemoryKindError: the key belongs to an entry of the other kind (400 in the API).
+type MemoryKindError struct{ Key, Existing string }
+
+func (e MemoryKindError) Error() string {
+	return fmt.Sprintf("%s is a %s entry; use another key", e.Key, e.Existing)
+}
 
 // MemoryInputError: invalid key, summary or text (400 in the API).
 type MemoryInputError struct{ Msg string }
@@ -124,7 +175,7 @@ func checkMemoryText(w *MemoryWrite) error {
 }
 
 const memoryCols = `m.id, m.project_id, m.key, m.summary, m.body, m.locked, COALESCE(m.author_agent_id, 0), m.author_name,
-	COALESCE(m.task_id, 0), COALESCE(t.number, 0), m.created_at, m.updated_at, m.deleted_at, m.ttl_days, m.expires_at`
+	COALESCE(m.task_id, 0), COALESCE(t.number, 0), m.created_at, m.updated_at, m.deleted_at, m.ttl_days, m.expires_at, m.kind, m.paths, m.confirmed_at`
 
 const memoryFrom = ` FROM project_memory m LEFT JOIN tasks t ON t.id = m.task_id`
 
@@ -132,10 +183,16 @@ func scanMemory(sc scanner) (Memory, error) {
 	var m Memory
 	var num int64
 	var created, updated string
-	var deleted, expires sql.NullString
+	var deleted, expires, confirmed sql.NullString
+	var paths string
 	if err := sc.Scan(&m.ID, &m.ProjectID, &m.Key, &m.Summary, &m.Body, &m.Locked, &m.AuthorAgentID, &m.AuthorName,
-		&m.TaskID, &num, &created, &updated, &deleted, &m.TTLDays, &expires); err != nil {
+		&m.TaskID, &num, &created, &updated, &deleted, &m.TTLDays, &expires, &m.Kind, &paths, &confirmed); err != nil {
 		return m, err
+	}
+	m.Paths = decodePaths(paths)
+	if confirmed.Valid {
+		c := parseTime(confirmed.String)
+		m.ConfirmedAt = &c
 	}
 	if num > 0 {
 		m.TaskRef = fmt.Sprintf("T-%d", num)
@@ -173,9 +230,9 @@ func (s *Store) GetMemoryByKey(projectID int64, key string) (Memory, error) {
 }
 
 func addMemoryVersion(tx *sql.Tx, memoryID int64, action string, w MemoryWrite, reason, at string) error {
-	_, err := tx.Exec(`INSERT INTO project_memory_versions (memory_id, action, summary, body, author_agent_id, author_name, task_id, reason, at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, memoryID, action, w.Summary, w.Body, nullID(w.AuthorAgentID), w.AuthorName,
-		nullID(w.TaskID), reason, at)
+	_, err := tx.Exec(`INSERT INTO project_memory_versions (memory_id, action, summary, body, author_agent_id, author_name, task_id, reason, paths, at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, memoryID, action, w.Summary, w.Body, nullID(w.AuthorAgentID), w.AuthorName,
+		nullID(w.TaskID), reason, encodePaths(w.Paths), at)
 	return err
 }
 
@@ -214,6 +271,17 @@ func checkMemoryWrite(w *MemoryWrite) error {
 	if err = checkMemoryText(w); err != nil {
 		return err
 	}
+	if w.Kind != "" && w.Kind != MemoryKindRule && w.Kind != MemoryKindCode {
+		return MemoryInputError{fmt.Sprintf("kind: %q or %q", MemoryKindRule, MemoryKindCode)}
+	}
+	if len(w.Paths) > MaxNotePaths {
+		return MemoryInputError{fmt.Sprintf("paths: at most %d files per note", MaxNotePaths)}
+	}
+	for _, p := range w.Paths {
+		if strings.TrimSpace(p.Path) == "" {
+			return MemoryInputError{"paths: every path needs a file"}
+		}
+	}
 	if w.TTLDays != nil && (*w.TTLDays < 0 || *w.TTLDays > MaxMemoryTTLDays) {
 		return MemoryInputError{fmt.Sprintf("ttl: 0-%d days (0 = permanent)", MaxMemoryTTLDays)}
 	}
@@ -245,12 +313,45 @@ func setMemoryTx(tx *sql.Tx, projectID int64, w MemoryWrite, o setOpts) (m Memor
 	if active && old.Locked && !allowLocked {
 		return m, nil, false, ErrMemoryLocked
 	}
-	if active && old.Summary == w.Summary && old.Body == w.Body && ttl == old.TTLDays {
-		// the same write: no new version, but the TTL is renewed
+	// the kind of an active entry is fixed; a deleted or expired key is free for either kind
+	kind := w.Kind
+	if kind == "" {
+		kind = MemoryKindRule
+		if active {
+			kind = old.Kind
+		}
+	}
+	if active && kind != old.Kind {
+		return m, nil, false, MemoryKindError{Key: w.Key, Existing: old.Kind}
+	}
+	paths := w.Paths // nil = keep the existing ones of an active note
+	if paths == nil && active {
+		paths = old.Paths
+	}
+	if kind == MemoryKindRule && len(paths) > 0 {
+		return m, nil, false, MemoryInputError{"paths: only code notes have files"}
+	}
+	if kind == MemoryKindCode && len(paths) == 0 {
+		return m, nil, false, MemoryInputError{"paths: a code note needs at least one file"}
+	}
+	w.Paths = paths // the version carries what was really saved
+	if active && old.Summary == w.Summary && old.Body == w.Body && ttl == old.TTLDays && samePaths(old.Paths, paths) {
+		// the same write: no new content version, but the TTL is renewed and a code note is confirmed
+		ts := now()
 		if ttl > 0 {
 			if _, err = tx.Exec(`UPDATE project_memory SET expires_at = ? WHERE id = ?`, memoryExpiry(at, ttl), old.ID); err != nil {
 				return
 			}
+		}
+		if kind == MemoryKindCode {
+			if _, err = tx.Exec(`UPDATE project_memory SET confirmed_at = ? WHERE id = ?`, ts, old.ID); err != nil {
+				return
+			}
+			if err = addMemoryVersion(tx, old.ID, "confirm", w, "", ts); err != nil {
+				return
+			}
+		}
+		if ttl > 0 || kind == MemoryKindCode {
 			if old, err = getMemory(tx, `m.id = ?`, old.ID); err != nil {
 				return
 			}
@@ -259,27 +360,36 @@ func setMemoryTx(tx *sql.Tx, projectID int64, w MemoryWrite, o setOpts) (m Memor
 	}
 	if !active {
 		var n int
-		if err = tx.QueryRow(`SELECT COUNT(*) FROM project_memory WHERE project_id = ? AND deleted_at IS NULL AND (expires_at IS NULL OR locked = 1 OR expires_at > ?)`, projectID, memoryTime(at)).Scan(&n); err != nil {
+		if err = tx.QueryRow(`SELECT COUNT(*) FROM project_memory WHERE project_id = ? AND kind = ? AND deleted_at IS NULL AND (expires_at IS NULL OR locked = 1 OR expires_at > ?)`,
+			projectID, kind, memoryTime(at)).Scan(&n); err != nil {
 			return
 		}
-		if n >= MaxMemoryEntries {
+		if kind == MemoryKindCode && n >= MaxCodeNotes {
+			return m, nil, false, ErrCodeNotesFull
+		}
+		if kind == MemoryKindRule && n >= MaxMemoryEntries {
 			return m, nil, false, ErrMemoryFull
 		}
 	}
 	ts := now()
+	var confirmed any // a code note is confirmed by every write that changes it
+	if kind == MemoryKindCode {
+		confirmed = ts
+	}
 	var id int64
 	if exists {
 		id = old.ID
 		prev = &old
 		_, err = tx.Exec(`UPDATE project_memory SET summary = ?, body = ?, author_agent_id = ?, author_name = ?, task_id = ?,
 			updated_at = ?, deleted_at = NULL, locked = CASE WHEN deleted_at IS NULL THEN locked ELSE 0 END,
-			ttl_days = ?, expires_at = ? WHERE id = ?`,
-			w.Summary, w.Body, nullID(w.AuthorAgentID), w.AuthorName, nullID(w.TaskID), ts, ttl, memoryExpiry(at, ttl), id)
+			ttl_days = ?, expires_at = ?, kind = ?, paths = ?, confirmed_at = ? WHERE id = ?`,
+			w.Summary, w.Body, nullID(w.AuthorAgentID), w.AuthorName, nullID(w.TaskID), ts, ttl, memoryExpiry(at, ttl),
+			kind, encodePaths(paths), confirmed, id)
 	} else {
 		var res sql.Result
-		res, err = tx.Exec(`INSERT INTO project_memory (project_id, key, summary, body, author_agent_id, author_name, task_id, created_at, updated_at, ttl_days, expires_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, projectID, w.Key, w.Summary, w.Body, nullID(w.AuthorAgentID), w.AuthorName,
-			nullID(w.TaskID), ts, ts, ttl, memoryExpiry(at, ttl))
+		res, err = tx.Exec(`INSERT INTO project_memory (project_id, key, summary, body, author_agent_id, author_name, task_id, created_at, updated_at, ttl_days, expires_at, kind, paths, confirmed_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, projectID, w.Key, w.Summary, w.Body, nullID(w.AuthorAgentID), w.AuthorName,
+			nullID(w.TaskID), ts, ts, ttl, memoryExpiry(at, ttl), kind, encodePaths(paths), confirmed)
 		if err == nil {
 			id, err = res.LastInsertId()
 		}
@@ -294,7 +404,7 @@ func setMemoryTx(tx *sql.Tx, projectID int64, w MemoryWrite, o setOpts) (m Memor
 		if _, err = tx.Exec(`UPDATE project_memory SET locked = 1 WHERE id = ?`, id); err != nil {
 			return
 		}
-		lockBy := MemoryWrite{Summary: w.Summary, Body: w.Body, AuthorName: UserFileAuthor}
+		lockBy := MemoryWrite{Summary: w.Summary, Body: w.Body, Paths: paths, AuthorName: UserFileAuthor}
 		if err = addMemoryVersion(tx, id, "lock", lockBy, "", ts); err != nil {
 			return
 		}
@@ -303,6 +413,18 @@ func setMemoryTx(tx *sql.Tx, projectID int64, w MemoryWrite, o setOpts) (m Memor
 		return
 	}
 	return m, prev, true, nil
+}
+
+func samePaths(a, b []NotePath) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // CreateMemory is the user's "+ Add": ErrMemoryExists on an active key, revival on a deleted one.
@@ -380,7 +502,7 @@ func (s *Store) ForgetMemory(id int64, by MemoryWrite, reason string, allowLocke
 		if _, err := tx.Exec(`UPDATE project_memory SET deleted_at = ? WHERE id = ?`, ts, id); err != nil {
 			return err
 		}
-		by.Summary, by.Body = m.Summary, m.Body
+		by.Summary, by.Body, by.Paths = m.Summary, m.Body, m.Paths
 		return addMemoryVersion(tx, id, "forget", by, strings.TrimSpace(reason), ts)
 	})
 }
@@ -393,11 +515,14 @@ func (s *Store) RestoreMemory(id int64, by MemoryWrite) error {
 			return nil
 		}
 		var n int
-		if err := tx.QueryRow(`SELECT COUNT(*) FROM project_memory WHERE project_id = ? AND deleted_at IS NULL AND id <> ?
-			AND (expires_at IS NULL OR locked = 1 OR expires_at > ?)`, m.ProjectID, id, memoryTime(at)).Scan(&n); err != nil {
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM project_memory WHERE project_id = ? AND kind = ? AND deleted_at IS NULL AND id <> ?
+			AND (expires_at IS NULL OR locked = 1 OR expires_at > ?)`, m.ProjectID, m.Kind, id, memoryTime(at)).Scan(&n); err != nil {
 			return err
 		}
-		if n >= MaxMemoryEntries {
+		if m.Kind == MemoryKindCode && n >= MaxCodeNotes {
+			return ErrCodeNotesFull
+		}
+		if m.Kind == MemoryKindRule && n >= MaxMemoryEntries {
 			return ErrMemoryFull
 		}
 		// the TTL is renewed on restore
@@ -405,7 +530,7 @@ func (s *Store) RestoreMemory(id int64, by MemoryWrite) error {
 			ts, memoryExpiry(at, m.TTLDays), id); err != nil {
 			return err
 		}
-		by.Summary, by.Body = m.Summary, m.Body
+		by.Summary, by.Body, by.Paths = m.Summary, m.Body, m.Paths
 		return addMemoryVersion(tx, id, "restore", by, "", ts)
 	})
 }
@@ -423,7 +548,25 @@ func (s *Store) LockMemory(id int64, locked bool) error {
 		if locked {
 			action = "lock"
 		}
-		return addMemoryVersion(tx, id, action, MemoryWrite{Summary: m.Summary, Body: m.Body, AuthorName: UserFileAuthor}, "", ts)
+		return addMemoryVersion(tx, id, action, MemoryWrite{Summary: m.Summary, Body: m.Body, Paths: m.Paths, AuthorName: UserFileAuthor}, "", ts)
+	})
+}
+
+// ConfirmMemory records that someone checked the code note and it is still right: confirmed_at = now and a
+// "confirm" version. An error on a rule or a deleted note.
+func (s *Store) ConfirmMemory(id int64, by MemoryWrite) error {
+	return s.memoryChange(id, func(tx *sql.Tx, m Memory, ts string) error {
+		if m.Kind != MemoryKindCode {
+			return MemoryInputError{"only code notes can be confirmed"}
+		}
+		if m.DeletedAt != nil {
+			return MemoryInputError{"the note is deleted"}
+		}
+		if _, err := tx.Exec(`UPDATE project_memory SET confirmed_at = ? WHERE id = ?`, ts, id); err != nil {
+			return err
+		}
+		by.Summary, by.Body, by.Paths = m.Summary, m.Body, m.Paths
+		return addMemoryVersion(tx, id, "confirm", by, "", ts)
 	})
 }
 
@@ -447,7 +590,7 @@ func (s *Store) memoryChange(id int64, fn func(tx *sql.Tx, m Memory, ts string) 
 // MemoryHistory: the entry's steps, newest first.
 func (s *Store) MemoryHistory(id int64) ([]MemoryVersion, error) {
 	rows, err := s.db.Query(`SELECT id, memory_id, action, summary, body, COALESCE(author_agent_id, 0), author_name,
-		COALESCE(task_id, 0), reason, at FROM project_memory_versions WHERE memory_id = ? ORDER BY id DESC`, id)
+		COALESCE(task_id, 0), reason, paths, at FROM project_memory_versions WHERE memory_id = ? ORDER BY id DESC`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -455,11 +598,12 @@ func (s *Store) MemoryHistory(id int64) ([]MemoryVersion, error) {
 	var out []MemoryVersion
 	for rows.Next() {
 		var v MemoryVersion
-		var at string
+		var at, paths string
 		if err := rows.Scan(&v.ID, &v.MemoryID, &v.Action, &v.Summary, &v.Body, &v.AuthorAgentID, &v.AuthorName,
-			&v.TaskID, &v.Reason, &at); err != nil {
+			&v.TaskID, &v.Reason, &paths, &at); err != nil {
 			return nil, err
 		}
+		v.Paths = decodePaths(paths)
 		v.At = parseTime(at)
 		out = append(out, v)
 	}
