@@ -503,3 +503,76 @@ func TestVersionsKeepPaths(t *testing.T) {
 		t.Fatalf("%+v", h)
 	}
 }
+
+// ---- ranked search ----
+
+func TestSearchAnyWord(t *testing.T) {
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	s.SetMemory(p.ID, agentWrite(lead, "api.auth", "tokens live in Redis", ""), false)
+	res, err := s.SearchMemory(p.ID, "redis zzzunknown", 10)
+	if err != nil || len(res) != 1 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if res, _ := s.SearchMemory(p.ID, "zzzunknown", 10); len(res) != 0 {
+		t.Fatalf("score 0 must drop: %+v", res)
+	}
+}
+
+func TestSearchRanksKeyPartHigher(t *testing.T) {
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	// older entry has the word only in the body; the newer one would win on recency alone
+	s.SetMemory(p.ID, agentWrite(lead, "a.one", "x", "mentions billing here"), false)
+	s.SetMemory(p.ID, agentWrite(lead, "billing.flow", "y", ""), false)
+	s.SetMemory(p.ID, agentWrite(lead, "c.two", "z", "mentions billing too"), false)
+	res, _ := s.SearchMemory(p.ID, "billing", 10)
+	if len(res) != 3 || res[0].Key != "billing.flow" {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestSearchByPath(t *testing.T) {
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	s.SetMemory(p.ID, codeWrite(lead, "billing.notes", "careful", NotePath{Folder: 1, Path: "app/Billing"}), false)
+	s.SetMemory(p.ID, codeWrite(lead, "whole.folder", "everything", NotePath{Folder: 1, Path: ""}), false)
+	res, err := s.SearchMemory(p.ID, "app/Billing/Invoice.php", 10)
+	if err != nil || len(res) != 1 || res[0].Key != "billing.notes" {
+		t.Fatalf("%+v %v", res, err)
+	}
+}
+
+func TestSearchBothKinds(t *testing.T) {
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	s.SetMemory(p.ID, agentWrite(lead, "rule.cache", "cache invalidation rule", ""), false)
+	s.SetMemory(p.ID, codeWrite(lead, "code.cache", "cache layer quirk", NotePath{Folder: 1, Path: "cache.go"}), false)
+	res, _ := s.SearchMemory(p.ID, "cache", 10)
+	if len(res) != 2 {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestMemoryScore(t *testing.T) {
+	m := Memory{Key: "api.auth_token", Summary: "Tokens", Body: "stored hashed",
+		Paths: []NotePath{{Folder: 1, Path: "src/Billing/Invoice.php"}}}
+	cases := []struct {
+		words []string
+		want  int
+	}{
+		{[]string{"auth"}, 2},
+		{[]string{"token"}, 2},
+		{[]string{"tokens"}, 1},
+		{[]string{"hashed"}, 1},
+		{[]string{"invoice"}, 2},
+		{[]string{"billing"}, 2},
+		{[]string{"nothing"}, 0},
+		{[]string{"auth", "hashed", "nothing"}, 3},
+	}
+	for _, c := range cases {
+		if got := memoryScore(m, c.words, nil); got != c.want {
+			t.Errorf("%v: got %d want %d", c.words, got, c.want)
+		}
+	}
+}

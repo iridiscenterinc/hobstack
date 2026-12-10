@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
@@ -461,32 +463,114 @@ func (s *Store) ListMemory(projectID int64, deleted bool) ([]Memory, error) {
 	return out, rows.Err()
 }
 
-// SearchMemory searches in key, summary and text (ignoring diacritics and case), only in active entries.
-// Every word of the query must appear somewhere.
+// SearchMemory searches the active entries of both kinds (ignoring diacritics and case). It is forgiving:
+// an entry matches when any word of the query matches, and the entries are ranked by memoryScore (best first,
+// then most recently updated).
 func (s *Store) SearchMemory(projectID int64, query string, limit int) ([]Memory, error) {
 	words := strings.Fields(FoldText(query))
+	if len(words) == 0 {
+		return nil, nil
+	}
 	all, err := s.ListMemory(projectID, false)
 	if err != nil {
 		return nil, err
 	}
-	var out []Memory
+	folders, err := s.ListFolders(projectID)
+	if err != nil {
+		return nil, err
+	}
+	type hit struct {
+		m     Memory
+		score int
+	}
+	var hits []hit
 	for _, m := range all {
-		hay := FoldText(m.Key + " " + m.Summary + " " + m.Body)
-		ok := true
-		for _, w := range words {
-			if !strings.Contains(hay, w) {
-				ok = false
-				break
-			}
+		if sc := memoryScore(m, words, folders); sc > 0 {
+			hits = append(hits, hit{m, sc})
 		}
-		if ok {
-			out = append(out, m)
-			if limit > 0 && len(out) == limit {
-				break
-			}
+	}
+	// stable: entries with the same score keep the order of ListMemory (updated_at desc)
+	sort.SliceStable(hits, func(i, j int) bool {
+		if hits[i].score != hits[j].score {
+			return hits[i].score > hits[j].score
+		}
+		return hits[i].m.UpdatedAt.After(hits[j].m.UpdatedAt)
+	})
+	var out []Memory
+	for _, h := range hits {
+		out = append(out, h.m)
+		if limit > 0 && len(out) == limit {
+			break
 		}
 	}
 	return out, nil
+}
+
+var extSuffix = regexp.MustCompile(`\.[a-z0-9]+$`)
+
+// memoryScore ranks an entry for the (already folded) query words; 0 = no match.
+// Per word: +2 when it equals a key part (split on . _ -) or a path segment (or the file name without its
+// extension), else +1 when it appears in the key, summary, body or a path label. A query that looks like a
+// path (has "/" or ends in ".ext") adds +5 for each note path that contains it or is contained in it.
+func memoryScore(m Memory, words []string, folders []Folder) int {
+	key := FoldText(m.Key)
+	keyParts := strings.FieldsFunc(key, func(r rune) bool { return r == '.' || r == '_' || r == '-' })
+	segs := map[string]bool{}
+	var labels []string
+	var pathForms [][]string // per note path: its label and bare path (no empty ones)
+	for _, p := range m.Paths {
+		var forms []string
+		label := FoldText(NotePathLabel(folders, p))
+		bare := FoldText(p.Path)
+		for _, v := range []string{label, bare} {
+			if v == "" {
+				continue
+			}
+			labels = append(labels, v)
+			if len(forms) == 0 || forms[0] != v {
+				forms = append(forms, v)
+			}
+			parts := strings.Split(v, "/")
+			for _, seg := range parts {
+				segs[seg] = true
+			}
+			last := parts[len(parts)-1]
+			segs[strings.TrimSuffix(last, path.Ext(last))] = true
+		}
+		pathForms = append(pathForms, forms)
+	}
+	hay := key + " " + FoldText(m.Summary) + " " + FoldText(m.Body) + " " + strings.Join(labels, " ")
+	score := 0
+	for _, w := range words {
+		switch {
+		case segs[w] || containsStr(keyParts, w):
+			score += 2
+		case strings.Contains(hay, w):
+			score++
+		}
+	}
+	q := strings.Join(words, " ")
+	if strings.Contains(q, "/") || extSuffix.MatchString(q) {
+		for _, forms := range pathForms {
+			// forms never hold an empty string, so an empty path cannot match everything
+			for _, l := range forms {
+				if strings.Contains(q, l) || strings.Contains(l, q) {
+					score += 5
+					break
+				}
+			}
+		}
+	}
+	return score
+}
+
+func containsStr(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }
 
 // ForgetMemory deletes the entry (kept in the history).
