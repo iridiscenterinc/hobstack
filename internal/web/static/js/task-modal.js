@@ -481,11 +481,12 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
   function renderReport() {
     const result = data.task.result || "";
     const folded = hasSummary(data.task);
-    const key = JSON.stringify([result, folded]);
+    const author = data.assignee || "the agent";
+    // the author is in the key: the label changes when the task moves to another agent with the same report
+    const key = JSON.stringify([result, folded, author]);
     if (key === reportKey) return;
     reportKey = key;
     if (!result) { reportBox.replaceChildren(); return; }
-    const author = data.assignee || "the agent";
     reportBox.replaceChildren(folded
       ? fold(`Full report from ${author}`, collapsible(result, stats, () => reportOpen, (v) => { reportOpen = v; }), () => reportFold, (v) => { reportFold = v; })
       : reportNode(result));
