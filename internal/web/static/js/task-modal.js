@@ -109,7 +109,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
   const tabsSection = el("section", { class: "modal-section", hidden: true },
     el("div", { class: "modal-tabs", role: "tablist" }, tabHist, tabConv, tabCmd, tabFiles, tabFlow, modTabs.buttons),
     convPane, histPane, cmdPane, filesPane, flowPane, modTabs.panes);
-  // the agent's open question on this task (from ask_user): answered here, in place of the comments form;
+  // the agent's open question on this task (from ask_user): answered right under the summary (the comments form is hidden meanwhile);
   // redrawn only when the question changes, so a half-typed answer is not lost
   const questionSlot = el("div", { class: "modal-question" });
   let questionKey = null;
@@ -286,7 +286,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
     renderSide(t, agent, who, waiting, stuck, queuedInStage);
 
     // first we remove "Loading..." and put in the stable nodes
-    if (!body.contains(tabsSection)) body.replaceChildren(summaryBox, decideSlot, topBox, reportBox, filesBox, tabsSection, typingBox, questionSlot, commentForm);
+    if (!body.contains(tabsSection)) body.replaceChildren(summaryBox, decideSlot, questionSlot, topBox, reportBox, filesBox, tabsSection, typingBox, commentForm);
     const openQ = t.status === "archived" ? null : (project.questions || []).find((q) => q.taskId === t.id) || null;
     if ((openQ ? openQ.id : null) !== questionKey) {
       questionKey = openQ ? openQ.id : null;
