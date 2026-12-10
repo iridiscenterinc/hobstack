@@ -573,18 +573,17 @@ recall on an expired key says "expired on <date>". Stats: the cards "Sent back" 
 Done (code notes, spec in docs/superpowers/specs/2026-12-10-hobstack-code-notes-design.md): project memory also holds code notes, short maps of
 how a flow or area of the code works, so agents read less code. Migration 055: project_memory.kind ('rule' = every old entry | 'code'), paths (JSON
 [{folder, path}], max 20, a file or a folder), confirmed_at; project_memory_versions.paths; project_memory_runs (store/notes_runs.go). One key space,
-the kind is fixed at creation (a conflict names the existing kind, 409 through the API); rules keep MaxMemoryEntries 200, code notes MaxCodeNotes 300.
+the kind is fixed at creation (a write of the other kind is MemoryKindError, 400 through the API; a duplicate key on POST is ErrMemoryExists, 409); code notes are always permanent (the store forces ttl 0) and are not offered in Share as template; rules keep MaxMemoryEntries 200, code notes MaxCodeNotes 300.
 store/code_notes.go resolves paths (absolute, "<folder name>/path" or relative to the writer's folder / the first folder; one folder never strips a
 folder-name prefix, with several the prefix wins unless that target is missing and the home-relative path exists), refuses a new path that does not
 exist (the ones a note already had stay) and computes staleness: Done tasks with task_changes on the note's paths accepted after confirmed_at, or
 missing paths (amber badge, task refs). The MCP tools remember / recall / search_memory take kind and paths (search is ranked by words and
-paths; recall shows the paths, the staleness and confirms what it returns); the turn (prompt/memory.go) lists the rules index as before plus code
-note hints for the task's files, and the rule howCodeNotes (in the system prompt: read the note first, write one after learning a flow, keep it
-short) makes each agent start a new Claude session once after the update. internal/codenotes: the init run ("Map the code into memory" /
+paths; recall shows the paths and the staleness; only a write confirms a note, an unchanged one included, which also moves its task_id so the writer's own task never flags it); the turn (prompt/memory.go) lists the rules index as before plus code
+note hints for the task's files, and the rule howCodeNotes (in the system prompt: read the note first, write one after learning a flow) makes each agent start a new Claude session once after the update. internal/codenotes: the init run ("Map the code into memory" /
 "Refresh code notes"), modeled on cartograph: read-only sonnet run started only by the user, one per project, 30 min, works with the team stopped,
 only remember (code) / forget (code only) / search_memory / recall, author "HobStack", its cost not in Total cost; the last run is saved
-(notes_runs). API: kind / paths on POST /api/projects/{id}/memory and PUT /api/memory/{id}, entries with kind, paths (folder names), confirmedAt,
-stale, staleTasks, POST /api/memory/{id}/confirm, GET /api/projects/{id}/memory/map (-> {status, last}, not inside GET /memory), POST .../memory/map
+(notes_runs). API: kind / paths on POST /api/projects/{id}/memory and PUT /api/memory/{id}, entries with kind, pathLabels (folder names), confirmedAt,
+stale {tasks, missingLabels}, POST /api/memory/{id}/confirm, GET /api/projects/{id}/memory/map (-> {status, last}, not inside GET /memory), POST .../memory/map
 (409 while running) and .../map/stop; the SSE event memory. UI (memory.js, memory-logic.js, tested): a Rules | Code switch with counts, paths and the stale
 badge on rows, in the inspector paths that open the code explorer, Mark as checked, Edit with a folder select per path, the init button, status
 with Stop and the last run's summary; the index-full warning applies only to rules.

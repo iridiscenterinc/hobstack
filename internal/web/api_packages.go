@@ -439,7 +439,7 @@ func replacePackageFiles(root *os.Root, staging, name string) error {
 
 // --- Share as template ---
 
-// shareSource loads what pkgs.Export reads: the project's own rules (not the global ones) and the active memory.
+// shareSource loads what pkgs.Export reads: the project's own rules (not the global ones) and the active memory (rules only, no code notes).
 func (s *Server) shareSource(pid int64) (pkgs.ShareSource, error) {
 	var src pkgs.ShareSource
 	var err error
@@ -458,8 +458,15 @@ func (s *Server) shareSource(pid int64) (pkgs.ShareSource, error) {
 	if src.Rules, err = s.st.CommandRules(pid); err != nil {
 		return src, err
 	}
-	if src.Memory, err = s.st.ListMemory(pid, false); err != nil {
+	mem, err := s.st.ListMemory(pid, false)
+	if err != nil {
 		return src, err
+	}
+	// code notes describe this project's own files, so they are not offered as a template
+	for _, e := range mem {
+		if e.Kind != store.MemoryKindCode {
+			src.Memory = append(src.Memory, e)
+		}
 	}
 	// without the home folder the scan cannot find the personal paths (only "~/"): the share still works,
 	// and the log says why once

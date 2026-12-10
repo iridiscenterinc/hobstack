@@ -172,8 +172,6 @@ func strictInts(args map[string]any, key string) ([]int, error) {
 	return out, nil
 }
 
-// Backend does the actual work. Returned errors reach the agent as
-// a result with isError, so they must be clear messages for it.
 // RememberInput: the arguments of the remember tool. Kind "" = keep an existing entry's kind (a new one is a rule);
 // Paths nil = not given (an update keeps the note's paths).
 type RememberInput struct {
@@ -183,6 +181,8 @@ type RememberInput struct {
 	Paths                    []string
 }
 
+// Backend does the actual work. Returned errors reach the agent as
+// a result with isError, so they must be clear messages for it.
 type Backend interface {
 	Resolve(token string) (Caller, bool)
 	CreateTask(c Caller, title, description, assignee, continues, stage string, b TaskBrief) (string, error)

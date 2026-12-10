@@ -361,3 +361,49 @@ func TestTaskTouchedPaths(t *testing.T) {
 		}
 	}
 }
+
+func TestConfirmInOwnTaskNotStale(t *testing.T) {
+	e := newStalenessEnv(t)
+	n := e.note(t, 0)
+	own := e.task(t, StatusInProgress, nil, "edit", "src/a.go")
+	w := codeWrite(e.lead, "web.a", "about a", NotePath{e.folders[0].ID, "src/a.go"})
+	w.TaskID = own.ID
+	if _, _, changed, err := e.s.SetMemory(e.p.ID, w, false); err != nil || changed {
+		t.Fatalf("confirm: %v changed=%v", err, changed)
+	}
+	own.Status = StatusDone
+	e.s.SaveTask(&own)
+	c, _ := e.s.GetMemory(n.ID)
+	e.s.AddTaskEvent(&TaskEvent{TaskID: own.ID, At: c.ConfirmedAt.Add(time.Hour), Kind: "accepted", Actor: "Lead"})
+	got, _ := e.s.CodeNoteStaleness(e.p.ID)
+	if len(got) != 0 {
+		t.Fatalf("flagged by its own task: %+v", got)
+	}
+}
+
+func TestCodeNoteWholeFolderPath(t *testing.T) {
+	e := newStalenessEnv(t)
+	n := e.note(t, 0, NotePath{e.folders[0].ID, ""})
+	if len(n.Paths) != 1 || n.Paths[0].Path != "" {
+		t.Fatalf("got %+v", n.Paths)
+	}
+	w := codeWrite(e.lead, "x.y", "s", NotePath{0, ""})
+	if _, _, _, err := e.s.SetMemory(e.p.ID, w, false); err == nil {
+		t.Fatal("empty path without folder accepted")
+	}
+}
+
+func TestCodeNoteIsPermanent(t *testing.T) {
+	e := newStalenessEnv(t)
+	ttl := 30
+	w := codeWrite(e.lead, "web.a", "about a", NotePath{e.folders[0].ID, "src/a.go"})
+	w.TTLDays = &ttl
+	m, _, _, err := e.s.SetMemory(e.p.ID, w, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _ = e.s.GetMemory(m.ID)
+	if m.TTLDays != 0 || m.ExpiresAt != nil {
+		t.Fatalf("ttl %d expires %v", m.TTLDays, m.ExpiresAt)
+	}
+}

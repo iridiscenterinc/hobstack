@@ -325,6 +325,8 @@ export function memoryView(projectId, { onCode } = {}) {
     const m = id != null ? find(id) : null;
     // an entry from the other list (deleted / active) switches the view
     if (m && !!m.deletedAt !== state.showDeleted) { state.showDeleted = !!m.deletedAt; state.area = ""; }
+    // an entry of the other kind switches the Rules / Code view
+    if (m && (m.kind === "code" ? "code" : "rule") !== state.kind) setKind(m.kind === "code" ? "code" : "rule");
     // the selected entry stays visible: a key filter or a search that hides it is cleared
     if (m && !visible().includes(m)) { state.area = ""; state.query = ""; search.value = ""; }
     const changed = state.selectedId !== id;
@@ -550,7 +552,7 @@ export function memoryView(projectId, { onCode } = {}) {
       el("label", {}, "Summary", summary, el("span", { class: "hint" }, "One line, the rule or fact itself (max 140 characters).")),
       el("label", {}, "Details", body),
       m.kind === "code" ? el("div", { class: "mem-pathsbox" }, el("span", { class: "mem-lbl" }, "Covers"), rows.el) : null,
-      el("label", {}, "Expires after", ttl, el("span", { class: "hint" },
+      m.kind === "code" ? null : el("label", {}, "Expires after", ttl, el("span", { class: "hint" },
         m.locked ? "Locked entries never expire." : "The entry is deleted automatically after this long without changes.")),
       el("div", { class: "mem-ins-actions" },
         el("button", { type: "submit", class: "btn primary" }, "Save"),

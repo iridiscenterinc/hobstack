@@ -280,7 +280,8 @@ func checkMemoryWrite(w *MemoryWrite) error {
 		return MemoryInputError{fmt.Sprintf("paths: at most %d files per note", MaxNotePaths)}
 	}
 	for _, p := range w.Paths {
-		if strings.TrimSpace(p.Path) == "" {
+		// an empty path is a note on a whole folder, which needs a folder id
+		if strings.TrimSpace(p.Path) == "" && p.Folder == 0 {
 			return MemoryInputError{"paths: every path needs a file"}
 		}
 	}
@@ -326,12 +327,15 @@ func setMemoryTx(tx *sql.Tx, projectID int64, w MemoryWrite, o setOpts) (m Memor
 	if active && kind != old.Kind {
 		return m, nil, false, MemoryKindError{Key: w.Key, Existing: old.Kind}
 	}
+	if kind == MemoryKindCode {
+		ttl = 0 // code notes are permanent: staleness, not a timer, tells when they are old
+	}
 	paths := w.Paths // nil = keep the existing ones of an active note
 	if paths == nil && active {
 		paths = old.Paths
 	}
 	if kind == MemoryKindRule && len(paths) > 0 {
-		return m, nil, false, MemoryInputError{"paths: only code notes have files"}
+		return m, nil, false, MemoryInputError{`paths: only code notes have files (add kind "code")`}
 	}
 	if kind == MemoryKindCode && len(paths) == 0 {
 		return m, nil, false, MemoryInputError{"paths: a code note needs at least one file"}
@@ -346,7 +350,8 @@ func setMemoryTx(tx *sql.Tx, projectID int64, w MemoryWrite, o setOpts) (m Memor
 			}
 		}
 		if kind == MemoryKindCode {
-			if _, err = tx.Exec(`UPDATE project_memory SET confirmed_at = ? WHERE id = ?`, ts, old.ID); err != nil {
+			// task_id too: staleness ignores the note's own task, so a confirm in that task must not flag it
+			if _, err = tx.Exec(`UPDATE project_memory SET confirmed_at = ?, task_id = COALESCE(?, task_id) WHERE id = ?`, ts, nullID(w.TaskID), old.ID); err != nil {
 				return
 			}
 			if err = addMemoryVersion(tx, old.ID, "confirm", w, "", ts); err != nil {
