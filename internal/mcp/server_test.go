@@ -960,3 +960,31 @@ func TestReportDoneSummaryFields(t *testing.T) {
 		t.Fatalf("newline: %q %v", text, isErr)
 	}
 }
+
+// a list field sent in another shape is refused with a clear message, never dropped silently
+func TestSummaryListsMustBeArrays(t *testing.T) {
+	fb, ts := setup(t)
+	cases := []struct{ token, args, field string }{
+		{"lead", `{"name":"create_task","arguments":{"title":"P","assignee":"Rook","goal":"g","done_when":"a"}}`, "done_when must be an array of strings"},
+		{"lead", `{"name":"create_task","arguments":{"title":"P","assignee":"Rook","goal":"g","done_when":"[\"a\"]"}}`, "done_when must be an array of strings"},
+		{"lead", `{"name":"create_task","arguments":{"title":"P","assignee":"Rook","goal":"g","done_when":["a",3]}}`, "done_when must be an array of strings"},
+		{"worker", `{"name":"report_done","arguments":{"summary":"s","outcome":"o","verified":"ran tinker"}}`, "verified must be an array of strings"},
+		{"worker", `{"name":"report_done","arguments":{"summary":"s","outcome":"o","not_done":{"a":1}}}`, "not_done must be an array of strings"},
+		{"worker", `{"name":"report_done","arguments":{"summary":"s","outcome":"o","met":[1.7]}}`, "met must be an array of whole numbers"},
+		{"worker", `{"name":"report_done","arguments":{"summary":"s","outcome":"o","met":"1,2"}}`, "met must be an array of whole numbers"},
+	}
+	for i, c := range cases {
+		_, resp := rpc(t, ts, c.token, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":%s}`, i+1, c.args))
+		if text, isErr := toolText(t, resp); !isErr || !strings.Contains(text, c.field) {
+			t.Fatalf("case %d: %q %v", i, text, isErr)
+		}
+	}
+	if len(fb.calls) != 0 {
+		t.Fatalf("the backend should not have been called: %v", fb.calls)
+	}
+	// still accepted: met as numeric strings, missing optional lists, null
+	_, resp := rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"report_done","arguments":{"summary":"s","outcome":"o","met":["2"],"verified":null}}}`)
+	if _, isErr := toolText(t, resp); isErr || fmt.Sprint(fb.lastReport.Met) != "[2]" {
+		t.Fatalf("%v %+v", resp, fb.lastReport)
+	}
+}

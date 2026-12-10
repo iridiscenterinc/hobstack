@@ -104,8 +104,67 @@ type Report struct {
 
 // argBrief reads and checks goal + done_when (both required in the agents' tools).
 func argBrief(args map[string]any) (TaskBrief, error) {
-	g, items, err := store.CleanBrief(argString(args, "goal"), argList(args, "done_when"), true)
+	doneWhen, err := strictList(args, "done_when")
+	if err != nil {
+		return TaskBrief{}, err
+	}
+	g, items, err := store.CleanBrief(argString(args, "goal"), doneWhen, true)
 	return TaskBrief{Goal: g, DoneWhen: items}, err
+}
+
+// strictList reads a list of strings for the summary fields: missing or null = empty; any other shape
+// (a plain string, a JSON-encoded list, a non-string item) is an error, so nothing is dropped silently.
+func strictList(args map[string]any, key string) ([]string, error) {
+	v, ok := args[key]
+	if !ok || v == nil {
+		return []string{}, nil
+	}
+	bad := fmt.Errorf(`%s must be an array of strings, like ["ran the tests"]`, key)
+	raw, ok := v.([]any)
+	if !ok {
+		return nil, bad
+	}
+	out := make([]string, 0, len(raw))
+	for _, it := range raw {
+		s, ok := it.(string)
+		if !ok {
+			return nil, bad
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+// strictInts reads report_done's met: missing or null = empty; whole numbers (or numeric strings), nothing else.
+func strictInts(args map[string]any, key string) ([]int, error) {
+	v, ok := args[key]
+	if !ok || v == nil {
+		return []int{}, nil
+	}
+	bad := fmt.Errorf("%s must be an array of whole numbers, like [1, 3]", key)
+	raw, ok := v.([]any)
+	if !ok {
+		return nil, bad
+	}
+	out := make([]int, 0, len(raw))
+	for _, it := range raw {
+		switch x := it.(type) {
+		case float64:
+			if x != float64(int(x)) {
+				return nil, bad
+			}
+			out = append(out, int(x))
+		case string:
+			n, err := strconv.Atoi(strings.TrimSpace(x))
+			if err != nil {
+				return nil, bad
+			}
+			out = append(out, n)
+		default:
+			return nil, bad
+		}
+	}
+	return out, nil
 }
 
 // Backend does the actual work. Returned errors reach the agent as
@@ -288,12 +347,24 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 			return toolResult(err.Error(), true)
 		}
 		// the summary fields: checked here (met is checked against the task by the backend)
-		outcome, verified, notDone, _, rerr := store.CleanReport(arg("outcome"), argList(p.Arguments, "verified"), argList(p.Arguments, "not_done"), nil, 0, true)
+		rawVerified, rerr := strictList(p.Arguments, "verified")
+		if rerr != nil {
+			return toolResult(rerr.Error(), true)
+		}
+		rawNotDone, rerr := strictList(p.Arguments, "not_done")
+		if rerr != nil {
+			return toolResult(rerr.Error(), true)
+		}
+		met, rerr := strictInts(p.Arguments, "met")
+		if rerr != nil {
+			return toolResult(rerr.Error(), true)
+		}
+		outcome, verified, notDone, _, rerr := store.CleanReport(arg("outcome"), rawVerified, rawNotDone, nil, 0, true)
 		if rerr != nil {
 			return toolResult(rerr.Error(), true)
 		}
 		text, err = s.backend.ReportDone(c, arg("task"), Report{Summary: arg("summary"), Outcome: outcome,
-			Verified: verified, NotDone: notDone, Met: argInts(p.Arguments, "met")})
+			Verified: verified, NotDone: notDone, Met: met})
 		if err == nil && len(left) > 0 {
 			// the report went through: the points stay on the same task (empty task = the current task)
 			extra, lerr := s.backend.LeaveForUser(c, arg("task"), left)
