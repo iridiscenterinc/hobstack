@@ -191,6 +191,7 @@ What a theme may rely on; anything else in the markup or in HobStack's CSS may c
 | `.logo`, `.logo-name` | The logo and the app's name beside it (`.logo-name` is always in row 1, hidden unless `brand` is `name`). |
 | `.side-menu` | The main menu in the sidebar (always in row 1, hidden unless `menu` is `side` with `nav` `side` / `rail`): one `a` per section with an `svg` icon and a `span` label; the current section's link has `aria-current="page"`. |
 | `.needs-bell`, `.needs-bell-count`, `.needs-bell-panel` | The Needs you bell in row 1 (`.has-needs` while something waits; `aria-expanded` while its panel is open), its amber count, and the panel it opens (appended to `body`, `position: fixed`; rows are `.nb-row`). |
+| `.task-summary`, `.ts-status`, `.ts-row`, `.ts-label`, `.ts-check` | The summary at the top of the task modal: the status line (`.ts-status.ts-<tone>`, tone neutral / working / waiting / you / warn / done), the rows Goal / Done when / Outcome / Verified / Not done (`.ts-row.ts-<key>`, label `.ts-label`), and each Done when item (`.ts-check`, `.met` once the agent reports it met). The folded "Full description" / "Full report" are `details.ts-fold`. |
 | `.ws`, `.ws-main` | A project's page and its main column (the board, Team, Files…). |
 | `.console` | The agent panel (chat and details) in every `chat` variant. |
 | `.board`, `.col`, `.col-head`, `.col-cards` | The board, one column (or section), its heading and its cards. |

@@ -1137,6 +1137,35 @@ input.np-name { font-size: 20px; font-weight: 650; padding: 13px 16px; }
 .lfy-item.done span { text-decoration: line-through; color: var(--muted); }
 .lfy-item .lfy-tag, .lfy-item.done .lfy-tag { text-decoration: none; flex: none; margin-left: auto; font: 600 11px var(--mono); color: var(--teal); border: 1px solid var(--line-2); border-radius: 6px; padding: 1px 6px; }
 
+/* Task summary: the status line and the agents' short fields at the top of the task modal (task-summary.js) */
+.task-summary { display: grid; gap: 14px; min-width: 0; }
+.ts-status { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 15px; color: var(--soft); min-width: 0; }
+.ts-status strong { color: var(--text); font-weight: 600; }
+.ts-why { color: var(--soft); overflow-wrap: anywhere; }
+.ts-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; margin-right: 2px; }
+.ts-working .ts-dot { background: var(--teal); }
+.ts-waiting .ts-dot { background: var(--blue); }
+.ts-you .ts-dot { background: var(--amber); }
+.ts-you .ts-why { color: var(--amber); }
+.ts-warn .ts-dot { background: var(--red); }
+.ts-warn .ts-why { color: var(--red); }
+.ts-done .ts-dot { background: var(--green); }
+.ts-rows { display: grid; gap: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm, 11px); padding: 14px 16px; background: var(--deep); min-width: 0; }
+.ts-row { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; align-items: baseline; font-size: 14.5px; line-height: 1.5; min-width: 0; }
+.ts-label { font: 600 12.5px var(--sans); color: var(--muted); text-transform: none; }
+.ts-value { color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+.ts-checks, .ts-bullets { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.ts-check { display: flex; gap: 8px; align-items: baseline; }
+.ts-mark { flex: none; width: 1em; text-align: center; color: var(--dim); font-weight: 700; }
+.ts-check.met .ts-mark { color: var(--teal); }
+.ts-bullets li::before { content: "•"; color: var(--dim); margin-right: 8px; }
+.ts-for-you:empty { display: none; }
+.ts-fold { display: block; }
+.ts-fold > summary { cursor: pointer; font: 600 14px var(--sans); color: var(--muted); list-style: revert; }
+.ts-fold > summary:hover { color: var(--text); }
+.ts-fold[open] > summary { margin-bottom: var(--sp-2); }
+@media (max-width: 560px) { .ts-row { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+
 /* Decide: the questions with options and the action area, when the user decides */
 .decide { border: 1px solid var(--amber-line); border-radius: 14px; padding: 20px 22px; display: grid; gap: 18px; background: rgba(242, 181, 68, .03); }
 .decide-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

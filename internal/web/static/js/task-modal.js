@@ -11,6 +11,8 @@ import { decideBox, todoCopy } from "./decide.js";
 import { attachMentions } from "./mentions.js";
 import { onPasteFiles } from "./paste.js";
 import { questionBox } from "./questions.js";
+import { taskSummary } from "./task-summary.js";
+import { hasSummary } from "./task-summary-logic.js";
 
 // Labels for task states (the pill in the modal header).
 const STATUS = {
@@ -73,6 +75,9 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
   let stats = new Map();  // path -> { added, removed, kind }: the badges in the report and conversation
   let topKey = null;      // same for description + feedback
   let reportKey = null;   // same for the report
+  let summaryKey = null;  // same for the summary at the top (status line, Goal, Done when, Outcome...)
+  let descFold = false;   // "Full description" opened (with a summary, the description is folded under it)
+  let reportFold = false; // same for "Full report"
   const expanded = new Set(); // bubbles with "Show more" open (key: type + at + from)
 
   const titleId = `task-modal-title-${taskId}`;
@@ -80,7 +85,9 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
   const head = el("div", { class: "modal-head-main" });
   // the body nodes stay in place between refreshes (scroll, tab, "Show more" are not lost);
   // only the content that changed is rewritten
-  const todoBox = el("div", { class: "modal-top" });
+  // the "Left for you" / "Your steps" box: drawn by renderTodos, shown as the summary's last part
+  const todoBox = el("div", { class: "ts-for-you" });
+  const summaryBox = el("div", { class: "modal-top" });
   let todoKey = null;     // what was last drawn in the "Left for you" / "Your steps" box
   // Decide: the unanswered questions, when the user decides; the box (with the choices and the note) stays
   // in place until the questions change or the user no longer decides
@@ -279,7 +286,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
     renderSide(t, agent, who, waiting, stuck, queuedInStage);
 
     // first we remove "Loading..." and put in the stable nodes
-    if (!body.contains(tabsSection)) body.replaceChildren(decideSlot, todoBox, topBox, reportBox, filesBox, tabsSection, typingBox, questionSlot, commentForm);
+    if (!body.contains(tabsSection)) body.replaceChildren(summaryBox, decideSlot, topBox, reportBox, filesBox, tabsSection, typingBox, questionSlot, commentForm);
     const openQ = t.status === "archived" ? null : (project.questions || []).find((q) => q.taskId === t.id) || null;
     if ((openQ ? openQ.id : null) !== questionKey) {
       questionKey = openQ ? openQ.id : null;
@@ -296,14 +303,22 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
     commentForm.style.display = t.status === "archived" || userDecides(t) || openQ ? "none" : "";
     syncTyping();
 
-    const topNow = JSON.stringify([t.description, t.feedback]);
+    // the summary: the status line always, the agents' short fields when the task has them; the todo box moves in with it
+    const sumNow = JSON.stringify([t.status, t.goal, t.doneWhen, t.doneMet, t.outcome, t.verified, t.notDone, data.statusLine]);
+    if (sumNow !== summaryKey) {
+      summaryKey = sumNow;
+      summaryBox.replaceChildren(taskSummary(t, data.statusLine, STATUS[t.status] || t.status, todoBox));
+    }
+
+    const folded = hasSummary(t);
+    const topNow = JSON.stringify([t.description, t.feedback, folded]);
     if (topNow !== topKey) {
       topKey = topNow;
+      const desc = t.description ? collapsible(t.description, null, () => descOpen, (v) => { descOpen = v; }) : el("p", { class: "hint" }, "No description.");
       // native replaceChildren writes null as text: we filter out the missing sections
       topBox.replaceChildren(...[
-        el("section", { class: "modal-section" },
-          el("h3", {}, "Description"),
-          t.description ? collapsible(t.description, null, () => descOpen, (v) => { descOpen = v; }) : el("p", { class: "hint" }, "No description.")),
+        folded ? fold("Full description", desc, () => descFold, (v) => { descFold = v; })
+          : el("section", { class: "modal-section" }, el("h3", {}, "Description"), desc),
         t.feedback ? el("section", { class: "modal-section" },
           el("h3", {}, "Feedback"), el("div", { class: "modal-text" }, renderMarkdown(t.feedback))) : null,
       ].filter(Boolean));
@@ -465,9 +480,22 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
 
   function renderReport() {
     const result = data.task.result || "";
-    if (result === reportKey) return;
-    reportKey = result;
-    reportBox.replaceChildren(...(result ? [reportNode(result)] : []));
+    const folded = hasSummary(data.task);
+    const key = JSON.stringify([result, folded]);
+    if (key === reportKey) return;
+    reportKey = key;
+    if (!result) { reportBox.replaceChildren(); return; }
+    const author = data.assignee || "the agent";
+    reportBox.replaceChildren(folded
+      ? fold(`Full report from ${author}`, collapsible(result, stats, () => reportOpen, (v) => { reportOpen = v; }), () => reportFold, (v) => { reportFold = v; })
+      : reportNode(result));
+  }
+
+  // fold: a closed section under the summary ("Full description" / "Full report"); its open state is kept for the
+  // modal's life through get / set, so a refresh does not close it
+  function fold(label, content, get, set) {
+    return el("details", { class: "modal-section ts-fold", open: get() || null, ontoggle: (e) => set(e.currentTarget.open) },
+      el("summary", {}, label), content);
   }
 
   function setTab(name) {

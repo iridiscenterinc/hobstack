@@ -808,6 +808,18 @@ Block / Dismiss, package installs, MCP Install / Decline without keys, Nudge, qu
 Refresh every 15 s, on focus / visibility and after each action; a toast ("<Project>: <line>", "N projects need you") for new rows in a
 project other than the one on screen, none on the first read. needs-bell-logic.js (tested) builds rows, keys (as notify_source.go) and
 the toast. Stable theme hooks .needs-bell / .needs-bell-count / .needs-bell-panel (docs/themes.md).
+Done (task summary, spec in docs/superpowers/specs/2026-12-10-hobstack-task-summary-design.md): every task carries short fields
+for the user (migration 054: tasks.goal, done_when, outcome, verified, not_done, done_met; store/task_summary.go CleanBrief / CleanReport
+with the limits goal 120, outcome 160, lists max 5 x 120). create_task / start_task require goal + done_when (mcp.TaskBrief), report_done
+requires outcome and takes verified / not_done / met (1-based Done when numbers; mcp.Report); the rule howSummary for every agent, TaskTurn
+lists Done when, the lead's report note gets the ✓ / ○ checklist. The New task form has an optional "Done when" (one per line, max 5;
+team.UserCreateTaskFull). HobStack computes the status line (team/status_line.go: Status(StatusFacts) applies fixed rules in order: an
+account error of the latest run (runner.IsAccountError: auth, 5-hour / weekly limit, subscription, no API) first, then waiting for your
+answer / approval / decision, blocked, stopped, open subtasks / linked projects, working / turn, queued (after T-N), reviewer / lead, Done ·
+accepted by; " · sent back N×"); GET /api/tasks/{id} has statusLine. The task modal opens with the summary (task-summary.js +
+task-summary-logic.js, tested): the state + status line, Goal / Done when / Outcome / Verified / Not done, then Left for you; with a summary
+the description and the report fold under "Full description" / "Full report"; old tasks keep the old layout under the status line.
+Later: editable / per-type templates.
 Next (separate sub-projects, each with spec + plan):
 2. Library of agents reused between projects (team templates are done through community packages)
 3. Live approvals (--permission-prompt-tool), global "Live activity" feed
