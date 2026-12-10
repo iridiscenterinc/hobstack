@@ -818,7 +818,7 @@ account error of the latest run (runner.IsAccountError: auth, 5-hour / weekly li
 answer / approval / decision, blocked, stopped, open subtasks / linked projects, working / turn, queued (after T-N), reviewer / lead, Done ·
 accepted by; " · sent back N×"); GET /api/tasks/{id} has statusLine. The task modal opens with the summary (task-summary.js +
 task-summary-logic.js, tested): the state + status line, Goal / Done when / Outcome / Verified / Not done, then Left for you; with a summary
-the description and the report fold under "Full description" / "Full report"; old tasks keep the old layout under the status line.
+the description and the report fold under "Full description" / "Full report" (only with a goal or an outcome; a Done when list alone keeps the description open); Done when shows ✓ / ○ only once there is an outcome, before that (and on a root's own tasks, which have no report_done; TurnContext.NoReport drops the "report met" hint) a plain list; old tasks keep the old layout under the status line.
 Later: editable / per-type templates.
 Next (separate sub-projects, each with spec + plan):
 2. Library of agents reused between projects (team templates are done through community packages)

@@ -500,6 +500,15 @@ func TestTaskTurnDoneWhen(t *testing.T) {
 	}
 }
 
+// a root outside stages has no report_done: its Done when list carries no "report met" hint
+func TestTaskTurnDoneWhenNoReport(t *testing.T) {
+	task := store.Task{Number: 4, Title: "Sell form", DoneWhen: []string{"x"}}
+	got := TaskTurn(TurnContext{NoReport: true}, task, nil, nil, nil)
+	if want := "Task T-4: Sell form\n\nDone when:\n1. x"; got != want {
+		t.Fatalf("TaskTurn =\n%s\nwant\n%s", got, want)
+	}
+}
+
 // every agent learns how to write the short summary fields
 func TestSystemHasSummaryRule(t *testing.T) {
 	for _, a := range []store.Agent{{Name: "Root"}, {Name: "W", ParentID: ptrID(1)}} {

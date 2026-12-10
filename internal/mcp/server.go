@@ -59,8 +59,8 @@ type MCPRequestInput struct {
 // sent "tools" (even empty); without it, the backend chooses the default tools.
 type AddAgentInput struct {
 	Name, Role, Model, Effort, Background, Instructions, DoneDef, Reason string
-	Tools                                                        []string
-	ToolsSet                                                     bool
+	Tools                                                                []string
+	ToolsSet                                                             bool
 }
 
 // RecurringSchedule is the schedule from the arguments of the *_recurring tools (days as names, e.g. "mon").

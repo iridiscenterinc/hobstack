@@ -33,9 +33,15 @@ test("an old task has no rows and no summary", () => {
   assert.equal(hasSummary({}), false);
 });
 
-test("a task with only Done when (the user's own) has a summary", () => {
-  assert.equal(hasSummary({ doneWhen: ["a"] }), true);
-  assert.deepEqual(summaryRows({ doneWhen: ["a"] })[0].value, [{ text: "a", met: false }]);
+test("Done when alone is not a summary: the description stays open", () => {
+  assert.equal(hasSummary({ doneWhen: ["a"] }), false);
+  assert.equal(hasSummary({ goal: "g" }), true);
+  assert.equal(hasSummary({ outcome: "o" }), true);
+});
+
+test("before any report the Done when items are a plain list, not unmet checks", () => {
+  const [row] = summaryRows({ doneWhen: ["a", "b"], doneMet: [] });
+  assert.deepEqual(row, { key: "doneWhen", label: "Done when", kind: "bullets", value: ["a", "b"] });
 });
 
 test("statusClass maps tones, unknown = neutral", () => {

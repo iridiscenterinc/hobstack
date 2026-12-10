@@ -56,6 +56,7 @@ type TurnContext struct {
 	Stage     string     // the stage line for a run on a task in a stage (custom columns)
 	Stages    string     // for leaders, in a project with stages: the stages and their agents
 	AgentName string     // the agent receiving the turn (the prefix of the lessons from feedback)
+	NoReport  bool       // the run has no report_done (a root outside stages): no "report met" hint
 }
 
 const howAsk = `If you need a decision or information that only the user can give, call mcp__team__ask_user with a clear question (and short options if it is a choice), then stop. Do not guess, and do not just end your message with a question.`
@@ -376,7 +377,11 @@ func TaskTurn(c TurnContext, t store.Task, subtasks, notes []string, userFiles [
 	}
 	parts = append(parts, task)
 	if len(t.DoneWhen) > 0 {
-		lines := []string{"Done when (report which are met with report_done met: [numbers]):"}
+		head := "Done when (report which are met with report_done met: [numbers]):"
+		if c.NoReport {
+			head = "Done when:"
+		}
+		lines := []string{head}
 		for i, it := range t.DoneWhen {
 			lines = append(lines, fmt.Sprintf("%d. %s", i+1, it))
 		}
