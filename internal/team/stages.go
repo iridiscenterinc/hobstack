@@ -119,9 +119,23 @@ func checkAssignee(agents []store.Agent, agentID int64, stage *store.Stage) (sto
 // at the end (ByUser). stageID != 0 puts it in that stage (agentID optional, from the stage);
 // otherwise it takes the standard path, to agentID (required), even if the project has stages.
 func (t *Team) UserCreateTask(projectID int64, title, description string, agentID, stageID int64) (store.Task, error) {
+	return t.UserCreateTaskFull(projectID, UserTaskInput{Title: title, Description: description, AgentID: agentID, StageID: stageID})
+}
+
+// UserTaskInput: the New task form on the board. DoneWhen is already checked (store.CleanBrief).
+type UserTaskInput struct {
+	Title, Description string
+	AgentID, StageID   int64
+	DoneWhen           []string
+	Files              []StagedFile // the user's files, from staging
+}
+
+// UserCreateTaskFull: the user's task from the board, with its optional Done when and files.
+func (t *Team) UserCreateTaskFull(projectID int64, in UserTaskInput) (store.Task, error) {
 	t.work.Lock()
 	defer t.work.Unlock()
-	return t.userCreateTask(projectID, title, description, agentID, taskOrigin{stageID: stageID})
+	return t.userCreateTask(projectID, in.Title, in.Description, in.AgentID,
+		taskOrigin{stageID: in.StageID, files: in.Files, doneWhen: in.DoneWhen})
 }
 
 // taskOrigin: where a task created on the user's path comes from.
@@ -133,6 +147,7 @@ type taskOrigin struct {
 	from, by  string
 	files     []StagedFile // the user's files (from staging), put in place before Kick
 	stageID   int64        // the stage the task enters; 0 = standard path (or first stage with no assignee)
+	doneWhen  []string     // the board form's Done when (the user's own summary items)
 }
 
 // userCreateTask is the body of UserCreateTask; it is called with t.work held.
@@ -148,7 +163,7 @@ func (t *Team) userCreateTask(projectID int64, title, description string, agentI
 	if len(agents) == 0 {
 		return store.Task{}, AssignError("the project has no agents")
 	}
-	task := store.Task{ProjectID: projectID, Title: title, Description: description, ByUser: true}
+	task := store.Task{ProjectID: projectID, Title: title, Description: description, ByUser: true, DoneWhen: origin.doneWhen}
 	created, actor := "Created by you", actorUser
 	if origin.recurring != nil {
 		task.RecurringID, task.AutoAccept = &origin.recurring.ID, origin.recurring.AutoAccept

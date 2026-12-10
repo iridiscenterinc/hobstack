@@ -1491,6 +1491,9 @@ export async function workspaceView(root, projectId, route) {
     const stages = p.stages || [];
     const title = el("input", { type: "text", maxlength: 200, placeholder: "e.g. Login page", required: true });
     const description = el("textarea", { rows: 3, placeholder: "What needs to be done, acceptance criteria (optional)" });
+    // Done when: the checklist shown at the top of the task (optional, one item per line, max 5)
+    const doneWhen = el("textarea", { rows: 3, placeholder: "Optional: one checkable item per line (max 5)" });
+    const doneLines = () => doneWhen.value.split("\n").map((x) => x.trim()).filter(Boolean);
     const agentOptions = assignable(null).map((a) => el("option", { value: a.id }, a.name + (a.role ? " \u00b7 " + a.role : "")));
     const who = el("select", { onchange: () => { whoHint.textContent = assignHint(); } },
       stages.length ? el("optgroup", { label: "Agent" }, agentOptions) : agentOptions,
@@ -1515,7 +1518,7 @@ export async function workspaceView(root, projectId, route) {
     const addBtn = el("button", { type: "submit", class: "btn primary" }, "Add");
     const form = el("form", { class: "section task-form", onsubmit: submit },
       el("h2", {}, "New task"),
-      field("Title", title), field("Description", description),
+      field("Title", title), field("Description", description), field("Done when", doneWhen),
       el("div", { class: "field" }, el("label", { for: "tf-attach-btn" }, "Files"), attach, fileList),
       field("Assignee", who, whoHint),
       el("div", { class: "actions" }, el("span", { class: "grow" }),
@@ -1552,12 +1555,13 @@ export async function workspaceView(root, projectId, route) {
           fd.append("description", description.value.trim());
           fd.append("assigneeId", String(Number(who.value) || 0));
           fd.append("stageId", String(pickedStage()));
+          fd.append("doneWhen", doneLines().join("\n"));
           for (const f of files) fd.append("files", f);
           await upload(path, fd);
         } else {
           await api(path, { method: "POST", body: {
             title: title.value.trim(), description: description.value.trim(), assigneeId: Number(who.value) || 0,
-            stageId: pickedStage(),
+            stageId: pickedStage(), doneWhen: doneLines(),
           } });
         }
         closePanel();

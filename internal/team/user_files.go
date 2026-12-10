@@ -38,9 +38,7 @@ var errNoFilesRoot = errors.New("files cannot be attached in this setup")
 // before Kick, so the agent cannot start on the task without them. On error nothing remains
 // created; the staging files are deleted by the caller.
 func (t *Team) UserCreateTaskWithFiles(projectID int64, title, description string, agentID, stageID int64, files []StagedFile) (store.Task, error) {
-	t.work.Lock()
-	defer t.work.Unlock()
-	return t.userCreateTask(projectID, title, description, agentID, taskOrigin{files: files, stageID: stageID})
+	return t.UserCreateTaskFull(projectID, UserTaskInput{Title: title, Description: description, AgentID: agentID, StageID: stageID, Files: files})
 }
 
 // AddUserFiles: the user puts files on an existing task. By status:

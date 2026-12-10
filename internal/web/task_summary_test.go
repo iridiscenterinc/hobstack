@@ -1,0 +1,49 @@
+package web
+
+import (
+	"encoding/json"
+	"net/http"
+	"reflect"
+	"strings"
+	"testing"
+
+	"hobstack/internal/store"
+)
+
+// the board's New task form: Done when is optional, one item per line (multipart) or a list (JSON)
+func TestCreateUserTaskDoneWhen(t *testing.T) {
+	e := setup(t)
+	p := e.createProject(t, t.TempDir())
+	w := e.addWorker(t, p.ID, "Beacon")
+	path := "/api/projects/" + itoa(p.ID) + "/tasks"
+
+	code, raw := e.do(t, "POST", path, map[string]any{"title": "A", "assigneeId": w.ID, "doneWhen": []string{"a", " ", "b"}})
+	if code != http.StatusCreated {
+		t.Fatalf("%d %s", code, raw)
+	}
+	var task store.Task
+	json.Unmarshal(raw, &task)
+	_, raw = e.do(t, "GET", "/api/tasks/"+itoa(task.ID), nil)
+	var got struct {
+		Task store.Task `json:"task"`
+	}
+	json.Unmarshal(raw, &got)
+	if !reflect.DeepEqual(got.Task.DoneWhen, []string{"a", "b"}) {
+		t.Fatalf("doneWhen: %s", raw)
+	}
+
+	code, raw = e.do(t, "POST", path, map[string]any{"title": "B", "assigneeId": w.ID, "doneWhen": []string{"1", "2", "3", "4", "5", "6"}})
+	if code != http.StatusBadRequest || !strings.Contains(string(raw), "5") {
+		t.Fatalf("6 items: %d %s", code, raw)
+	}
+
+	code, raw = upload(t, e, path, map[string]string{"title": "C", "assigneeId": itoa(w.ID), "doneWhen": "a\n\nb\n"},
+		map[string][]byte{"n.txt": []byte("x")}, true)
+	if code != http.StatusCreated {
+		t.Fatalf("multipart: %d %s", code, raw)
+	}
+	json.Unmarshal(raw, &task)
+	if stored, _ := e.st.GetTask(task.ID); !reflect.DeepEqual(stored.DoneWhen, []string{"a", "b"}) {
+		t.Fatalf("multipart doneWhen: %+v", stored.DoneWhen)
+	}
+}

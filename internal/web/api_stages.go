@@ -96,10 +96,11 @@ func (s *Server) createUserTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Title       string `json:"title"`
-		Description string `json:"description"`
-		AssigneeID  int64  `json:"assigneeId"` // 		AssigneeID  int64  `json:"assigneeId"` // 0 = first free in the stage (only with stageId)
-		StageID     int64  `json:"stageId"`    // 		StageID     int64  `json:"stageId"`    // the stage it enters; 0 = standard path
+		Title       string   `json:"title"`
+		Description string   `json:"description"`
+		AssigneeID  int64    `json:"assigneeId"` // 		AssigneeID  int64  `json:"assigneeId"` // 0 = first free in the stage (only with stageId)
+		StageID     int64    `json:"stageId"`    // 		StageID     int64  `json:"stageId"`    // the stage it enters; 0 = standard path
+		DoneWhen    []string `json:"doneWhen"`   // optional; multipart: one text field, one item per line
 	}
 	var uploads []*multipart.FileHeader
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
@@ -112,6 +113,7 @@ func (s *Server) createUserTask(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		in.Title, in.Description = r.FormValue("title"), r.FormValue("description")
+		in.DoneWhen = strings.Split(r.FormValue("doneWhen"), "\n")
 		if v := strings.TrimSpace(r.FormValue("assigneeId")); v != "" {
 			if in.AssigneeID, err = strconv.ParseInt(v, 10, 64); err != nil {
 				fail(w, badRequest("assigneeId must be a number"))
@@ -139,6 +141,11 @@ func (s *Server) createUserTask(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	_, doneWhen, err := store.CleanBrief("", in.DoneWhen, false)
+	if err != nil {
+		fail(w, badRequest(err.Error()))
+		return
+	}
 	if len(uploads) > team.MaxUserFiles { // 	if len(uploads) > team.MaxUserFiles { // refused before writing to disk (team checks again)
 		fail(w, badRequest(fmt.Sprintf("a task can have at most %d of your files; you chose %d", team.MaxUserFiles, len(uploads))))
 		return
@@ -151,9 +158,11 @@ func (s *Server) createUserTask(w http.ResponseWriter, r *http.Request) {
 			fail(w, serr)
 			return
 		}
-		task, err = s.team.UserCreateTaskWithFiles(pid, title, strings.TrimSpace(in.Description), in.AssigneeID, in.StageID, staged)
+		task, err = s.team.UserCreateTaskFull(pid, team.UserTaskInput{Title: title, Description: strings.TrimSpace(in.Description),
+			AgentID: in.AssigneeID, StageID: in.StageID, DoneWhen: doneWhen, Files: staged})
 	} else {
-		task, err = s.team.UserCreateTask(pid, title, strings.TrimSpace(in.Description), in.AssigneeID, in.StageID)
+		task, err = s.team.UserCreateTaskFull(pid, team.UserTaskInput{Title: title, Description: strings.TrimSpace(in.Description),
+			AgentID: in.AssigneeID, StageID: in.StageID, DoneWhen: doneWhen})
 	}
 	var ae team.AssignError
 	if errors.As(err, &ae) {
