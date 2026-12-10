@@ -456,6 +456,8 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 		// without the long texts (report, description, feedback): the board does not show them, and the modal takes the whole task from
 		// /api/tasks/{id}. A project with hundreds of Done tasks otherwise sent MBs of reports on every open.
 		t.Description, t.Result, t.Feedback = "", "", ""
+		t.Goal, t.Outcome = "", "" // the summary too: only the modal shows it
+		t.DoneWhen, t.Verified, t.NotDone, t.DoneMet = []string{}, []string{}, []string{}, []int{}
 		views[i] = taskView{Task: t, FilesChanged: changed[t.ID], Attachments: attached[t.ID]}
 		if t.RequestID == nil {
 			continue

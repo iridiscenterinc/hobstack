@@ -67,12 +67,21 @@ type Task struct {
 	// Stopped: the user stopped the task (Stop on the card / in the modal); it stays in Queued and
 	// the scheduler no longer starts it until Resume. SaveTask clears it when the task leaves Queued.
 	Stopped bool `json:"stopped"`
+
+	// The summary the user reads at the top of the task modal (task_summary.go). Goal and DoneWhen come
+	// with the task (create_task / start_task, the board's Done when); the rest is the latest report_done.
+	Goal     string   `json:"goal"`
+	DoneWhen []string `json:"doneWhen"`
+	Outcome  string   `json:"outcome"`
+	Verified []string `json:"verified"`
+	NotDone  []string `json:"notDone"`
+	DoneMet  []int    `json:"doneMet"` // 1-based numbers of the DoneWhen items the latest report says are met
 }
 
 // Ref is the displayed form of the task: T-3.
 func (t Task) Ref() string { return fmt.Sprintf("T-%d", t.Number) }
 
-const taskCols = `id, project_id, number, title, description, assignee_id, status, result, feedback, send_backs, created_at, updated_at, creator_id, parent_task_id, review_stage, stage_id, by_user, nudged_at, escalated, recurring_id, auto_accept, request_id, thread_id, archived_from, archived_at, archived_root, via_stages, stopped`
+const taskCols = `id, project_id, number, title, description, assignee_id, status, result, feedback, send_backs, created_at, updated_at, creator_id, parent_task_id, review_stage, stage_id, by_user, nudged_at, escalated, recurring_id, auto_accept, request_id, thread_id, archived_from, archived_at, archived_root, via_stages, stopped, goal, done_when, outcome, verified, not_done, done_met`
 
 func scanTask(sc scanner) (Task, error) { return scanTaskWith(sc) }
 
@@ -81,11 +90,13 @@ func scanTaskWith(sc scanner, extra ...any) (Task, error) {
 	var t Task
 	var created, updated string
 	var nudged, archivedAt sql.NullString
+	var doneWhen, verified, notDone, doneMet string
 	dest := []any{&t.ID, &t.ProjectID, &t.Number, &t.Title, &t.Description, &t.AssigneeID,
 		&t.Status, &t.Result, &t.Feedback, &t.SendBacks, &created, &updated,
 		&t.CreatorID, &t.ParentTaskID, &t.ReviewStage, &t.StageID, &t.ByUser, &nudged, &t.Escalated,
 		&t.RecurringID, &t.AutoAccept, &t.RequestID, &t.ThreadID,
-		&t.ArchivedFrom, &archivedAt, &t.ArchivedRoot, &t.ViaStages, &t.Stopped}
+		&t.ArchivedFrom, &archivedAt, &t.ArchivedRoot, &t.ViaStages, &t.Stopped,
+		&t.Goal, &doneWhen, &t.Outcome, &verified, &notDone, &doneMet}
 	err := sc.Scan(append(dest, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Task{}, ErrNotFound
@@ -94,6 +105,8 @@ func scanTaskWith(sc scanner, extra ...any) (Task, error) {
 		return Task{}, err
 	}
 	t.CreatedAt, t.UpdatedAt = parseTime(created), parseTime(updated)
+	t.DoneWhen, t.Verified, t.NotDone = decodeList[string](doneWhen), decodeList[string](verified), decodeList[string](notDone)
+	t.DoneMet = decodeList[int](doneMet)
 	if nudged.Valid {
 		at := parseTime(nudged.String)
 		t.NudgedAt = &at
@@ -120,9 +133,10 @@ func (s *Store) CreateTask(t *Task) error {
 	t.Status = StatusQueued
 	t.ReviewStage = StageNone
 	t.ViaStages = t.ViaStages || t.StageID != nil
-	res, err := tx.Exec(`INSERT INTO tasks (project_id, number, title, description, assignee_id, status, creator_id, parent_task_id, stage_id, by_user, recurring_id, auto_accept, request_id, thread_id, via_stages, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.ProjectID, t.Number, t.Title, t.Description, t.AssigneeID, t.Status,
-		nullPtr(t.CreatorID), nullPtr(t.ParentTaskID), nullPtr(t.StageID), t.ByUser, nullPtr(t.RecurringID), t.AutoAccept, nullPtr(t.RequestID), nullPtr(t.ThreadID), t.ViaStages, ts, ts)
+	res, err := tx.Exec(`INSERT INTO tasks (project_id, number, title, description, assignee_id, status, creator_id, parent_task_id, stage_id, by_user, recurring_id, auto_accept, request_id, thread_id, via_stages, goal, done_when, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.ProjectID, t.Number, t.Title, t.Description, t.AssigneeID, t.Status,
+		nullPtr(t.CreatorID), nullPtr(t.ParentTaskID), nullPtr(t.StageID), t.ByUser, nullPtr(t.RecurringID), t.AutoAccept, nullPtr(t.RequestID), nullPtr(t.ThreadID), t.ViaStages,
+		t.Goal, summaryJSON(t.DoneWhen), ts, ts)
 	if err != nil {
 		return err
 	}
@@ -130,6 +144,8 @@ func (s *Store) CreateTask(t *Task) error {
 		return err
 	}
 	t.CreatedAt, t.UpdatedAt = parseTime(ts), parseTime(ts)
+	t.DoneWhen, t.Verified, t.NotDone = decodeList[string](summaryJSON(t.DoneWhen)), decodeList[string](summaryJSON(t.Verified)), decodeList[string](summaryJSON(t.NotDone))
+	t.DoneMet = decodeList[int](summaryJSON(t.DoneMet))
 	return tx.Commit()
 }
 
@@ -167,8 +183,9 @@ func (s *Store) SaveTask(t *Task) error {
 	t.ViaStages = t.ViaStages || t.StageID != nil
 	t.Stopped = t.Stopped && t.Status == StatusQueued // stopped only makes sense in the queue
 	err := mustAffect(s.db.Exec(`UPDATE tasks SET status = ?, result = ?, feedback = ?, send_backs = ?, review_stage = ?,
-		assignee_id = ?, stage_id = ?, escalated = ?, via_stages = ?, stopped = ?, updated_at = ?, nudged_at = NULL
-		WHERE id = ?`, t.Status, t.Result, t.Feedback, t.SendBacks, t.ReviewStage, t.AssigneeID, nullPtr(t.StageID), t.Escalated, t.ViaStages, t.Stopped, ts, t.ID))
+		assignee_id = ?, stage_id = ?, escalated = ?, via_stages = ?, stopped = ?, outcome = ?, verified = ?, not_done = ?, done_met = ?, updated_at = ?, nudged_at = NULL
+		WHERE id = ?`, t.Status, t.Result, t.Feedback, t.SendBacks, t.ReviewStage, t.AssigneeID, nullPtr(t.StageID), t.Escalated, t.ViaStages, t.Stopped,
+		t.Outcome, summaryJSON(t.Verified), summaryJSON(t.NotDone), summaryJSON(t.DoneMet), ts, t.ID))
 	if err != nil {
 		return err
 	}

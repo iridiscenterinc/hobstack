@@ -63,8 +63,8 @@ func TestOpenAppliesMigrationsOnce(t *testing.T) {
 		if err := s.db.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 			t.Fatal(err)
 		}
-		if v != 53 {
-			t.Fatalf("user_version = %d, want 53", v)
+		if v != 54 {
+			t.Fatalf("user_version = %d, want 54", v)
 		}
 		s.Close()
 	}
@@ -456,6 +456,12 @@ func TestMigrationClearsEmojiAvatars(t *testing.T) {
 	}
 	if err := s.SetProjectAvatar(b.ID, "image:0123456789abcdef.png"); err != nil {
 		t.Fatal(err)
+	}
+	// back to the state before 052: the later migrations run again, so undo the ones that are not repeatable (054 adds columns)
+	for _, c := range []string{"goal", "done_when", "outcome", "verified", "not_done", "done_met"} {
+		if _, err := s.db.Exec(`ALTER TABLE tasks DROP COLUMN ` + c); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := s.db.Exec(`PRAGMA user_version = 51`); err != nil {
 		t.Fatal(err)
