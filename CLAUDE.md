@@ -819,6 +819,12 @@ answer / approval / decision, blocked, stopped, open subtasks / linked projects,
 accepted by; " · sent back N×"); GET /api/tasks/{id} has statusLine. The task modal opens with the summary (task-summary.js +
 task-summary-logic.js, tested): the state + status line, Goal / Done when / Outcome / Verified / Not done, then Left for you; with a summary
 the description and the report fold under "Full description" / "Full report" (only with a goal or an outcome; a Done when list alone keeps the description open); Done when shows ✓ / ○ only once there is an outcome, before that (and on a root's own tasks, which have no report_done; TurnContext.NoReport drops the "report met" hint) a plain list; old tasks keep the old layout under the status line.
+The agent's ask_user question box sits right under the summary on every task (above the folded sections and the tabs).
+The Review line names the agent that actually decides (decisionOwnerIn); HobStack's own acceptance reads "accepted automatically";
+a status line that fails is logged and the modal opens without it. The summary checks return every problem in one error, and a list
+field in another shape ("a", a JSON-encoded list, a non-string item, met 1.7) is refused, never dropped (mcp strictList / strictInts).
+met stays in report_done's schema on every task (the tool list is per run, not per task). The New task form checks Done when
+(5 items, 120 characters) before sending; server errors say "Done when".
 Later: editable / per-type templates.
 Next (separate sub-projects, each with spec + plan):
 2. Library of agents reused between projects (team templates are done through community packages)
