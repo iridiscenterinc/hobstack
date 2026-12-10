@@ -137,30 +137,17 @@ func (s *Server) getNeeds(w http.ResponseWriter, r *http.Request) {
 	out := []needsProject{}
 	total := 0
 	for _, p := range projects {
-		c, agents, tasks, stuck, err := s.card(p)
+		np, n, err := s.needsProjectOf(p)
 		if err != nil {
 			fail(w, err)
 			return
 		}
-		n, err := s.needsOf(p, agents, tasks, stuck, c.fills)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		count := n.count()
-		if c.AccountError != "" {
-			count++
-		}
-		if count == 0 {
+		if np.Needs == 0 {
 			continue
 		}
-		np := needsProject{ID: p.ID, Name: p.Name, Avatar: p.Avatar, Needs: count, AccountName: c.AccountName,
-			AccountError: c.AccountError, Agents: []needsAgent{}, needsLists: n, latest: n.latest()}
-		for _, m := range c.Team {
-			np.Agents = append(np.Agents, needsAgent{ID: m.ID, Name: m.Name, IsLead: m.IsLead, IsRoot: m.IsRoot})
-		}
+		np.needsLists, np.latest = n, n.latest()
 		out = append(out, np)
-		total += count
+		total += np.Needs
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if !out[i].latest.Equal(out[j].latest) {
@@ -169,4 +156,47 @@ func (s *Server) getNeeds(w http.ResponseWriter, r *http.Request) {
 		return out[i].ID < out[j].ID
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"total": total, "projects": out})
+}
+
+// needsProjectOf reads only what the bell needs of a project (no usage, activity, counts or links as card does: the bell
+// polls every 15 s). Needs = the items plus 1 for a failed Claude account.
+func (s *Server) needsProjectOf(p store.Project) (needsProject, needsLists, error) {
+	np := needsProject{ID: p.ID, Name: p.Name, Avatar: p.Avatar, Agents: []needsAgent{}}
+	agents, err := s.st.ListAgents(p.ID)
+	if err != nil {
+		return np, needsLists{}, err
+	}
+	tasks, err := s.st.ListTasks(p.ID)
+	if err != nil {
+		return np, needsLists{}, err
+	}
+	stuck, err := s.team.StuckTasks(p.ID, s.team.Now())
+	if err != nil {
+		return np, needsLists{}, err
+	}
+	// with Full autonomy the steps left to the user do not count (as in card)
+	fills, err := s.st.ListFillIns(p.ID, !p.Autonomy)
+	if err != nil {
+		return np, needsLists{}, err
+	}
+	acct, err := s.st.ProjectAccount(p.ID)
+	if err != nil {
+		return np, needsLists{}, err
+	}
+	if acct != nil {
+		np.AccountName, np.AccountError = acct.Name, acct.LastError
+	}
+	n, err := s.needsOf(p, agents, tasks, stuck, fills)
+	if err != nil {
+		return np, n, err
+	}
+	np.Needs = n.count()
+	if np.AccountError != "" {
+		np.Needs++
+	}
+	for _, a := range agents {
+		r := store.RolesOf(a, agents)
+		np.Agents = append(np.Agents, needsAgent{ID: a.ID, Name: a.Name, IsLead: r.IsLead, IsRoot: r.IsRoot})
+	}
+	return np, n, nil
 }

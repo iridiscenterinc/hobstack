@@ -96,3 +96,21 @@ func TestNeedsAutonomyHidesSteps(t *testing.T) {
 		t.Fatalf("with autonomy: %s", s)
 	}
 }
+
+// a failed Claude account counts as one item, with its name and error
+func TestNeedsAccountError(t *testing.T) {
+	e := setup(t)
+	p := e.createProject(t, t.TempDir())
+	id := e.addAccount(t, "Work", "sk-ant-oat01-token-1234")
+	if _, err := e.st.SetProjectAccount(p.ID, &id, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SetAccountCheck(id, "401 invalid token"); err != nil {
+		t.Fatal(err)
+	}
+	n, s := e.needs(t)
+	if n.Total != 1 || len(n.Projects) != 1 || n.Projects[0].Needs != 1 ||
+		!strings.Contains(s, `"accountName":"Work"`) || !strings.Contains(s, `"accountError":"401 invalid token"`) {
+		t.Fatalf("%s", s)
+	}
+}

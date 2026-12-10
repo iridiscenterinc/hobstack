@@ -56,10 +56,10 @@ Fill-ins follow the project's autonomy rule (`ListFillIns(p.ID, !p.Autonomy)`), 
 |---|---|---|
 | Work request from a linked project | "<From> asks for work: <title>" | Approve / Decline (`/api/project-requests/{id}/approve|dismiss`) |
 | Agent request | "<Lead> wants to add <name>" | Approve / Dismiss (`/api/agent-requests/{id}/...`) |
-| Command on Ask / computed prefix | "<Agent> wants to run `<prefix>`" | Allow on T-N / Allow in project (ask + shell) / Block (ask) / Dismiss |
+| Command on Ask / computed prefix | "<Agent> wants to run `<prefix>`" + the full command | Allow on T-N / Allow in project (ask + shell) / Block (ask) / Dismiss |
 | Package install denial | "<Agent> was denied …" | Allow package installs (`enable-packages`) / Dismiss |
 | Other access / skill / MCP sign-in | the same text as the card | Open |
-| MCP request | "<Agent> wants the MCP server <name>" | Install / Decline when it needs no keys; Open when it does |
+| MCP request | "<Agent> wants the MCP server <name>" + the exact command / URL | Install / Decline when it needs no keys and there is a command or URL to show; Open otherwise |
 | Question | "<Agent> asks: <text>" | the options as buttons + a one-line field with Send (`/api/questions/{id}/answer`) |
 | Stuck task | "T-N is stuck" | Nudge (`/api/tasks/{id}/nudge`) |
 | Mod request, Library proposal, fill-ins, Claude account failed | the same text | Open |

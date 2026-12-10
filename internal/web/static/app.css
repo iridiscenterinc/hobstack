@@ -2294,6 +2294,8 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 .nb-row { display: grid; gap: 7px; padding: 8px 14px 10px 42px; }
 .nb-text { color: var(--text); text-decoration: none; font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
 .nb-text:hover { text-decoration: underline; }
+.nb-code { display: block; padding: 6px 8px; border-radius: 6px; background: var(--bg); color: var(--text); font: 12px/1.45 var(--mono);
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow-y: auto; }
 .nb-actions, .nb-answer { display: flex; flex-wrap: wrap; gap: 6px; }
 .nb-answer-line { display: flex; gap: 6px; flex: 1 0 100%; }
 .nb-answer-input { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-2);

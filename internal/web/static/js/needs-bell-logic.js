@@ -37,7 +37,8 @@ function accessText(r) {
 }
 
 // needRows: one project's rows, in the board's order: account, questions, fill-ins, stuck, access, agent requests,
-// MCP, mods, work, Library. Each row: { key, text, actions: [{label, path, primary?, body?}], answer?: {id, options} }.
+// MCP, mods, work, Library. Each row: { key, text, actions: [{label, path, primary?, body?}], answer?: {id, options}, code? }
+// (code: the exact command / URL the action allows or runs, shown under the text).
 export function needRows(p) {
   const names = new Map((p.agents || []).map((a) => [a.id, a.name]));
   const who = (id) => names.get(id) || "An agent";
@@ -49,16 +50,20 @@ export function needRows(p) {
   }
   for (const f of p.fillIns || []) add(`f:${f.taskId}`, `T-${f.number} has steps for you`);
   for (const s of p.stuck || []) add(`s:${s.taskId}`, `${s.ref} is stuck`, [post("Nudge", `/api/tasks/${s.taskId}/nudge`, true)]);
-  for (const r of p.access || []) add(`a:${r.id}`, accessText(r), accessActions(r));
+  // a command is shown whole (detail), as on the board's card: the grant is the prefix, the context is the command
+  for (const r of p.access || []) add(`a:${r.id}`, accessText(r), accessActions(r), r.prefix && r.detail ? { code: r.detail } : {});
   for (const r of p.agentRequests || []) {
     add(`r:${r.id}`, `${r.leadName || who(r.leadId)} wants to add ${r.spec?.name || "an agent"}`,
       [post("Approve", `/api/agent-requests/${r.id}/approve`, true), post("Dismiss", `/api/agent-requests/${r.id}/dismiss`)]);
   }
   for (const r of p.mcpRequests || []) {
-    // with keys to fill in, Install needs the project's card (the key fields)
-    const oneClick = !(r.secrets || []).length;
+    // Install runs the command on this computer (the install probe): the row shows exactly what runs, as the board's card does.
+    // With keys to fill in, or nothing to show, Install needs the project's card.
+    const code = r.url || [r.command, ...(r.args || [])].filter(Boolean).join(" ");
+    const oneClick = !(r.secrets || []).length && !!code;
     add(`m:${r.id}`, `${r.agentName || "An agent"} wants the MCP server ${r.name}`, oneClick
-      ? [post("Install", `/api/mcp-requests/${r.id}/install`, true, {}), post("Decline", `/api/mcp-requests/${r.id}/decline`)] : []);
+      ? [post("Install", `/api/mcp-requests/${r.id}/install`, true, {}), post("Decline", `/api/mcp-requests/${r.id}/decline`)] : [],
+    code ? { code } : {});
   }
   for (const r of p.modRequests || []) add(`mod:${r.id}`, `${r.agentName || "An agent"} proposed the mod ${r.name}`);
   for (const r of p.workRequests || []) {

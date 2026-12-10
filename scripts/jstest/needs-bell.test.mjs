@@ -34,7 +34,7 @@ test("package denial offers Allow package installs", () => {
 });
 
 test("MCP with secrets has no Install", () => {
-  const [a] = needRows(proj(2, "Shop", { mcpRequests: [{ id: 3, agentName: "Atlas", name: "linear", secrets: [] }] }));
+  const [a] = needRows(proj(2, "Shop", { mcpRequests: [{ id: 3, agentName: "Atlas", name: "linear", secrets: [], command: "npx" }] }));
   assert.deepEqual(paths(a), ["/api/mcp-requests/3/install", "/api/mcp-requests/3/decline"]);
   assert.deepEqual(a.actions[0].body, {});
   const [b] = needRows(proj(2, "Shop", { mcpRequests: [{ id: 3, agentName: "Atlas", name: "linear", secrets: ["API_KEY"] }] }));
@@ -83,4 +83,21 @@ test("several in one project count", () => {
 test("two projects summarize", () => {
   const r = resp(proj(2, "Shop", { stuck: [{ taskId: 8, ref: "T-8" }] }), proj(3, "Blog", { stuck: [{ taskId: 1, ref: "T-1" }] }));
   assert.equal(toastFor(needKeys(resp()), r, 0), "2 projects need you");
+});
+
+test("MCP row shows the exact command", () => {
+  const [a] = needRows(proj(2, "Shop", { mcpRequests: [{ id: 3, agentName: "Atlas", name: "linear", secrets: [], command: "npx", args: ["-y", "linear-mcp"] }] }));
+  assert.equal(a.code, "npx -y linear-mcp");
+  const [b] = needRows(proj(2, "Shop", { mcpRequests: [{ id: 3, agentName: "Atlas", name: "linear", secrets: [], url: "https://mcp.linear.app/mcp" }] }));
+  assert.equal(b.code, "https://mcp.linear.app/mcp");
+});
+
+test("MCP row with nothing to show has no Install", () => {
+  const [a] = needRows(proj(2, "Shop", { mcpRequests: [{ id: 3, agentName: "Atlas", name: "linear", secrets: [] }] }));
+  assert.deepEqual(a.actions, []);
+});
+
+test("command row shows the full command", () => {
+  const [r] = needRows(proj(2, "Shop", { access: [{ id: 4, agentName: "Atlas", prefix: "rm", detail: "rm -rf build/", kind: "ask", hasShell: true }] }));
+  assert.equal(r.code, "rm -rf build/");
 });

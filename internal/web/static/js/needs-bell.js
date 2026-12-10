@@ -12,7 +12,6 @@ const REFRESH_MS = 15000;
 let data = null; // the last GET /api/needs
 let seen = null; // needKeys of the previous read (null until the first one)
 let panel = null; // the open panel, or null
-let loading = false;
 
 // one button, moved into every new top bar (each page draws its own bar)
 const count = el("span", { class: "needs-bell-count", hidden: true });
@@ -40,22 +39,36 @@ function drawCount() {
   button.classList.toggle("has-needs", n > 0);
 }
 
-// load: one read of /api/needs; the toast for what is new, the count, and the open panel (unless the user is typing in it)
+// load: one read of /api/needs; the toast for what is new, the count, and the open panel (unless the user is typing in it).
+// A call while a read is running (an action that just finished) waits for it and reads once more, so the result is never older
+// than the call.
+let running = null;
+let again = false;
 async function load() {
-  if (loading) return;
-  loading = true;
-  try {
-    data = await api("/api/needs");
-  } catch {
-    return; // the server is restarting or gone: keep what we have, the next tick tries again
-  } finally {
-    loading = false;
+  if (running) {
+    again = true;
+    return running;
   }
-  const text = toastFor(seen, data, currentProject());
-  seen = needKeys(data);
-  drawCount();
-  if (text) toast(text, "ok", { label: "Show", onClick: open });
-  if (panel && !typing()) drawPanel();
+  running = (async () => {
+    do {
+      again = false;
+      try {
+        data = await api("/api/needs");
+      } catch {
+        continue; // the server is restarting or gone: keep what we have, the next tick tries again
+      }
+      const text = toastFor(seen, data, currentProject());
+      seen = needKeys(data);
+      drawCount();
+      if (text) toast(text, "ok", { label: "Show", onClick: open });
+      if (panel && !typing()) drawPanel();
+    } while (again);
+  })();
+  try {
+    await running;
+  } finally {
+    running = null;
+  }
 }
 
 // typing: an answer field in the panel has focus and text (a redraw would lose it)
@@ -97,6 +110,7 @@ function rowNode(p, r) {
   // native append writes null as the text "null": only the parts that exist
   node.append(...[
     el("a", { class: "nb-text", href, onclick: close }, r.text),
+    r.code ? el("code", { class: "nb-code", title: r.key.startsWith("m:") ? "Install runs this on your computer" : null }, r.code) : null,
     answer,
     buttons.length || openBtn ? el("div", { class: "nb-actions" }, ...buttons, openBtn) : null,
   ].filter(Boolean));
@@ -150,7 +164,7 @@ function close() {
 export function initNeedsBell() {
   setTopbarBell(() => { drawCount(); return button; });
   load();
-  setInterval(load, REFRESH_MS);
+  setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS); // a hidden page catches up on visibilitychange
   window.addEventListener("focus", load);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
   window.addEventListener("hashchange", close);
