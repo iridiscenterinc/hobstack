@@ -2,7 +2,9 @@ package prompt
 
 import (
 	"fmt"
+	"sort"
 	"strings"
+	"unicode"
 
 	"hobstack/internal/store"
 )
@@ -22,6 +24,23 @@ const howMemory = `Project memory holds decisions and facts that every agent of 
 	`progress, file lists or anything already in the project's shared context. If an entry is wrong or outdated, update or ` +
 	`forget it and say why. Give temporary facts (the state of a branch, work in progress, a temporary workaround) expires_in_days; ` +
 	`keep rules and decisions permanent.`
+
+// howCodeNotes: the rule for code notes (how the code works), next to howMemory in the system prompt.
+const howCodeNotes = `Code notes in the memory (kind "code") explain how parts of the code work. Before exploring an area to understand ` +
+	`how it works, search the memory first (mcp__team__search_memory, by words or a file path); if a note answers it and is not ` +
+	`marked possibly stale, rely on it (read its full text with mcp__team__recall) instead of re-reading the code. After you had to explore to understand something one Read ` +
+	`would not tell (a flow across modules, where a value really comes from, a trap, why it is done this way), save a code note ` +
+	`with mcp__team__remember: kind "code", the files or folders it covers in paths, the answer in the summary, the flow and the ` +
+	`key files in the text; one note per flow or area, updating the existing one. Do not save descriptions of single functions, ` +
+	`file lists or task progress. If you rely on a note marked possibly stale, check it, then save it again unchanged (confirms it) ` +
+	`or fix it; if you changed files a note covers and it is now wrong, update it in the same task. Code notes are permanent.`
+
+// Limits of the code notes lines in the turn.
+const (
+	codeAreasChars = 300
+	codeHintsMax   = 5
+	moreAreasRoom  = 20 // room kept for "+N more areas"
+)
 
 // LessonsPrefix: the prefix of an agent's lessons keys (from feedback): "lessons.<normalized name, max 20>.".
 func LessonsPrefix(agentName string) string {
@@ -70,6 +89,7 @@ func ownLessonsFirst(entries []store.Memory, agentName string) []store.Memory {
 // with the agent's lessons (LessonsPrefix) right after the locked ones.
 // withTools = false for runs without the memory tools (brainstorming). Empty = "".
 func MemoryIndex(entries []store.Memory, withTools bool, agentName string) string {
+	entries = rulesOnly(entries)
 	if len(entries) == 0 {
 		return ""
 	}
@@ -92,7 +112,7 @@ func MemoryIndex(entries []store.Memory, withTools bool, agentName string) strin
 // MemoryIndexShown: how many entries (the first ones, in the order received) go into the index in the turn of a run with tools.
 // The Memory tab marks the others (agents find them only by searching).
 func MemoryIndexShown(entries []store.Memory) int {
-	_, lines := memoryIndexLines(entries, true)
+	_, lines := memoryIndexLines(rulesOnly(entries), true)
 	return len(lines)
 }
 
@@ -124,4 +144,142 @@ func memoryIndexLines(entries []store.Memory, withTools bool) (string, []string)
 		size += n
 	}
 	return head, lines
+}
+
+// rulesOnly drops the code notes: the rules index lists only rules (a list with no code notes comes back as it is).
+func rulesOnly(entries []store.Memory) []store.Memory {
+	out := make([]store.Memory, 0, len(entries))
+	for _, m := range entries {
+		if m.Kind != store.MemoryKindCode {
+			out = append(out, m)
+		}
+	}
+	if len(out) == len(entries) {
+		return entries
+	}
+	return out
+}
+
+// CodeNoteAreas: one line naming the areas (the key part before the first ".") of the code notes, most notes first.
+// "" when there are no code notes.
+func CodeNoteAreas(notes []store.Memory) string {
+	counts := map[string]int{}
+	for _, m := range notes {
+		if m.Kind != store.MemoryKindCode {
+			continue
+		}
+		area, _, _ := strings.Cut(m.Key, ".")
+		counts[area]++
+	}
+	if len(counts) == 0 {
+		return ""
+	}
+	areas := make([]string, 0, len(counts))
+	for a := range counts {
+		areas = append(areas, a)
+	}
+	sort.Slice(areas, func(i, j int) bool {
+		if counts[areas[i]] != counts[areas[j]] {
+			return counts[areas[i]] > counts[areas[j]]
+		}
+		return areas[i] < areas[j]
+	})
+	head := "Code notes (how the code works; search with mcp__team__search_memory, by words or a file path): "
+	size := len([]rune(head))
+	var parts []string
+	for i, a := range areas {
+		part := fmt.Sprintf("%s (%d)", a, counts[a])
+		// Cut before the limit, leaving room for the "+N more areas" part.
+		if i > 0 && size+len([]rune(part)) > codeAreasChars-moreAreasRoom {
+			parts = append(parts, fmt.Sprintf("+%d more areas", len(areas)-i))
+			break
+		}
+		parts = append(parts, part)
+		size += len([]rune(part)) + 2
+	}
+	return head + strings.Join(parts, ", ")
+}
+
+// stopWords: common English words that say nothing about the code (4+ letters, the shorter ones are never matched).
+var stopWords = map[string]bool{}
+
+func init() {
+	for _, w := range strings.Fields(`this that with from should when make into have been will would could their there about which ` +
+		`while where what then than them they your more most some such also only just like each other need needs does done ` +
+		`using used uses after before over under again because being both same very ` +
+		`task tasks code file files`) {
+		stopWords[w] = true
+	}
+}
+
+// words: the folded words of 4 or more letters or digits of s, without the stop words.
+func words(s string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range strings.FieldsFunc(store.FoldText(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if len([]rune(w)) >= 4 && !stopWords[w] {
+			out[w] = true
+		}
+	}
+	return out
+}
+
+// CodeNotesForTask: the code notes that may help with a task, as "key: summary" lines (no bodies). touched = the files
+// changed by the task, its parent and its thread; stale = the ids of the notes that may be out of date. "" when nothing qualifies.
+func CodeNotesForTask(notes []store.Memory, stale map[int64]bool, touched []store.NotePath, title, description string) string {
+	taskWords := words(title + " " + description)
+	type scored struct {
+		m     store.Memory
+		score int
+	}
+	var hits []scored
+	for _, m := range notes {
+		if m.Kind != store.MemoryKindCode {
+			continue
+		}
+		covered := 0
+		for _, f := range touched {
+			for _, p := range m.Paths {
+				if store.NoteCovers(p, f) {
+					covered++
+					break
+				}
+			}
+		}
+		text := m.Key + " " + m.Summary
+		for _, p := range m.Paths {
+			text += " " + p.Path
+		}
+		noteWords := words(text)
+		matched := 0
+		for w := range taskWords {
+			if noteWords[w] {
+				matched++
+			}
+		}
+		if covered == 0 && matched < 2 {
+			continue
+		}
+		hits = append(hits, scored{m, covered*10 + matched})
+	}
+	if len(hits) == 0 {
+		return ""
+	}
+	sort.SliceStable(hits, func(i, j int) bool {
+		if hits[i].score != hits[j].score {
+			return hits[i].score > hits[j].score
+		}
+		return hits[i].m.UpdatedAt.After(hits[j].m.UpdatedAt)
+	})
+	if len(hits) > codeHintsMax {
+		hits = hits[:codeHintsMax]
+	}
+	var b strings.Builder
+	b.WriteString("Code notes that may help with this task (read with mcp__team__recall):")
+	for _, h := range hits {
+		fmt.Fprintf(&b, "\n- %s: %s", h.m.Key, h.m.Summary)
+		if stale[h.m.ID] {
+			b.WriteString(" (possibly stale)")
+		}
+	}
+	return b.String()
 }

@@ -24,6 +24,7 @@ import (
 	"hobstack/internal/cartograph"
 	"hobstack/internal/clipfiles"
 	"hobstack/internal/codefiles"
+	"hobstack/internal/codenotes"
 	"hobstack/internal/config"
 	"hobstack/internal/draft"
 	"hobstack/internal/events"
@@ -70,6 +71,7 @@ type Server struct {
 	wizard      *wizard.Manager       // nil = the "New project with AI" wizard is not available
 	drafts      *draft.Manager        // nil = "Let AI draft this agent" is not available
 	maps        *cartograph.Manager   // nil = the project map cannot be drawn
+	codeNotes   *codenotes.Manager    // nil = the code notes cannot be mapped
 	lib         *library.Lib          // nil = the Library routes answer 503
 
 	registry *mcpregistry.Client // the MCP registry (search from Library -> Add MCP server)
@@ -149,6 +151,9 @@ func (s *Server) SetDraft(m *draft.Manager) { s.drafts = m }
 // SetMap enables drawing the project map (the Map tab).
 func (s *Server) SetMap(m *cartograph.Manager) { s.maps = m }
 
+// SetCodeNotes enables "Map the code into memory" (the routes come with the Memory tab).
+func (s *Server) SetCodeNotes(m *codenotes.Manager) { s.codeNotes = m }
+
 func (s *Server) Handler() http.Handler {
 	static, _ := fs.Sub(staticFS, "static")
 	mux := http.NewServeMux()
@@ -200,6 +205,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/projects/{id}/stats", s.getProjectStats)
 	mux.HandleFunc("GET /api/projects/{id}/memory", s.listMemory)
 	mux.HandleFunc("POST /api/projects/{id}/memory", s.createMemory)
+	mux.HandleFunc("GET /api/projects/{id}/memory/map", s.getMemoryMap)
+	mux.HandleFunc("POST /api/projects/{id}/memory/map", s.startMemoryMap)
+	mux.HandleFunc("POST /api/projects/{id}/memory/map/stop", s.stopMemoryMap)
+	mux.HandleFunc("POST /api/memory/{id}/confirm", s.confirmMemory)
 	mux.HandleFunc("PUT /api/memory/{id}", s.updateMemory)
 	mux.HandleFunc("DELETE /api/memory/{id}", s.deleteMemory)
 	mux.HandleFunc("PUT /api/memory/{id}/lock", s.lockMemory)

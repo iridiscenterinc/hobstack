@@ -346,7 +346,7 @@ export async function workspaceView(root, projectId, route) {
     onBadge: (n) => { if (n !== bsBadge) { bsBadge = n; renderTabs(); } },
   });
   // the Memory tab: loads on first entry, then on "memory" events
-  const memory = memoryView(projectId);
+  const memory = memoryView(projectId, { onCode: (start) => toggleExplorer(start) });
   // the Map tab: the project map's diagrams; a node with a file opens the code explorer (toggleExplorer is hoisted)
   const map = mapView(projectId, { onCode: (start) => toggleExplorer(start) });
   // a mod's project tab (mods.js): drawn while it is the open tab

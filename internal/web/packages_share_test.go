@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"hobstack/internal/pkgs"
+	"hobstack/internal/store"
 )
 
 type shareOut struct {
@@ -305,5 +306,29 @@ func TestShareLargeReadme(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, "HobStack")); err == nil {
 		t.Fatal("written")
+	}
+}
+
+// Code notes describe this project's files, so the share source leaves them out.
+func TestShareSourceSkipsCodeNotes(t *testing.T) {
+	e := setup(t)
+	dir := t.TempDir()
+	p := e.createProject(t, dir)
+	folders, _ := e.st.ListFolders(p.ID)
+	w := store.MemoryWrite{Key: "a.rule", Summary: "r", AuthorName: "x"}
+	if _, _, _, err := e.st.SetMemory(p.ID, w, false); err != nil {
+		t.Fatal(err)
+	}
+	w = store.MemoryWrite{Key: "a.code", Summary: "c", AuthorName: "x", Kind: store.MemoryKindCode,
+		Paths: []store.NotePath{{Folder: folders[0].ID, Path: ""}}}
+	if _, _, _, err := e.st.SetMemory(p.ID, w, false); err != nil {
+		t.Fatal(err)
+	}
+	src, err := e.srv.shareSource(p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(src.Memory) != 1 || src.Memory[0].Key != "a.rule" {
+		t.Fatalf("memory: %+v", src.Memory)
 	}
 }

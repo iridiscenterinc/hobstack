@@ -78,7 +78,7 @@ export async function packageShareView(root, projectId) {
     onchange: () => { picks.rules = rulesBox.checked; now(); } });
   const briefBox = el("input", { type: "checkbox", checked: !!picks.brief, disabled: !(project.goal || project.context),
     onchange: () => { picks.brief = briefBox.checked; now(); } });
-  const memRows = memory.map((e) => {
+  const memRows = memory.filter((e) => e.kind !== "code").map((e) => {
     const box = el("input", { type: "checkbox", checked: (picks.memoryKeys || []).includes(e.key),
       onchange: () => {
         const rest = (picks.memoryKeys || []).filter((k) => k !== e.key);

@@ -27,6 +27,7 @@ type Caller struct {
 	SetupID          string // != "" = the wizard's analyst; sees only propose_setup
 	DraftID          string // != "" = the AI draft of a new agent; sees only propose_agent
 	MapRunID         string // != "" = the cartographer drawing the project map; sees only save_diagram / delete_diagram
+	NotesRunID       string // != "" = the code-notes init run; sees only remember / recall / search_memory / forget
 	BrainstormCardID int64  // != 0 = brainstorming run; sees only brainstorm_reply
 	StageKind        string // stage of the current task: "work", "check" or "" (no stages)
 	HasStages        bool   // the project has stages: in create_task assignee is optional
@@ -171,6 +172,15 @@ func strictInts(args map[string]any, key string) ([]int, error) {
 	return out, nil
 }
 
+// RememberInput: the arguments of the remember tool. Kind "" = keep an existing entry's kind (a new one is a rule);
+// Paths nil = not given (an update keeps the note's paths).
+type RememberInput struct {
+	Key, Summary, Text, Task string
+	ExpiresInDays            *int
+	Kind                     string
+	Paths                    []string
+}
+
 // Backend does the actual work. Returned errors reach the agent as
 // a result with isError, so they must be clear messages for it.
 type Backend interface {
@@ -200,7 +210,7 @@ type Backend interface {
 	BrainstormReply(c Caller, in BrainstormReplyInput) (string, error)
 	ProposeLibraryItem(c Caller, in LibraryInput) (string, error)
 	AskUser(c Caller, question string, options []string) (string, error)
-	Remember(c Caller, key, summary, text, task string, expiresInDays *int) (string, error)
+	Remember(c Caller, in RememberInput) (string, error)
 	Recall(c Caller, key string) (string, error)
 	SearchMemory(c Caller, query string) (string, error)
 	Forget(c Caller, key, reason string) (string, error)
@@ -434,7 +444,19 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 	case "ask_user":
 		text, err = s.backend.AskUser(c, arg("question"), argList(p.Arguments, "options"))
 	case "remember":
-		text, err = s.backend.Remember(c, arg("key"), arg("summary"), arg("text"), arg("task"), argOptInt(p.Arguments, "expires_in_days"))
+		kind := arg("kind")
+		if kind != "" && kind != "rule" && kind != "code" {
+			err = fmt.Errorf(`kind must be "rule" or "code"`)
+			break
+		}
+		var paths []string // nil = not given
+		if _, ok := p.Arguments["paths"]; ok {
+			if paths, err = strictList(p.Arguments, "paths"); err != nil {
+				break
+			}
+		}
+		text, err = s.backend.Remember(c, RememberInput{Key: arg("key"), Summary: arg("summary"), Text: arg("text"), Task: arg("task"),
+			ExpiresInDays: argOptInt(p.Arguments, "expires_in_days"), Kind: kind, Paths: paths})
 	case "recall":
 		text, err = s.backend.Recall(c, arg("key"))
 	case "search_memory":

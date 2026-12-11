@@ -25,6 +25,7 @@ import (
 	"hobstack/internal/autostart"
 	"hobstack/internal/cartograph"
 	"hobstack/internal/claudecli"
+	"hobstack/internal/codenotes"
 	"hobstack/internal/config"
 	"hobstack/internal/draft"
 	"hobstack/internal/events"
@@ -325,12 +326,15 @@ func start(args []string) error {
 	dm := draft.New(mgr, url, filepath.Join(paths.Root, "setup"))
 	// the project map's cartographer: its tokens are resolved first
 	cm := cartograph.New(mgr, st, func(pid int64) { hub.Publish(pid, "map", nil) }, url, filepath.Join(paths.Root, "setup"))
-	webSrv := web.New(st, tm, mgr, hub, mcp.NewServer(cm.Wrap(dm.Wrap(sm.Wrap(tm)))),
+	// the code notes init run ("Map the code into memory"): its tokens are resolved first
+	nm := codenotes.New(mgr, st, func(pid int64) { hub.Publish(pid, "memory", nil) }, url, filepath.Join(paths.Root, "setup"))
+	webSrv := web.New(st, tm, mgr, hub, mcp.NewServer(nm.Wrap(cm.Wrap(dm.Wrap(sm.Wrap(tm))))),
 		web.Dirs{Projects: paths.Projects, Workspaces: paths.Workspaces, Themes: filepath.Join(paths.Root, "themes")}, picker.Pick, picker.Available())
 	webSrv.SetSetup(sm)
 	webSrv.SetClaude(ctx, home, claudeBin == "")
 	webSrv.SetDraft(dm)
 	webSrv.SetMap(cm)
+	webSrv.SetCodeNotes(nm)
 	webSrv.SetLibrary(lib)
 	// one-time Library data for a new install (the Atlassian MCP server); a failure is retried at the next start
 	if err := webSrv.SeedLibrary(); err != nil {

@@ -320,3 +320,259 @@ func TestTouchMemory(t *testing.T) {
 	g, _ := s.GetMemory(a.ID)
 	near(t, g.ExpiresAt, at.AddDate(0, 0, 3))
 }
+
+// ---- code notes ----
+
+func codeWrite(a Agent, key, summary string, paths ...NotePath) MemoryWrite {
+	w := agentWrite(a, key, summary, "")
+	w.Kind, w.Paths = MemoryKindCode, paths
+	return w
+}
+
+func TestExistingEntriesAreRules(t *testing.T) {
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	m, _, _, err := s.SetMemory(p.ID, agentWrite(lead, "ui.dates", "a", ""), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Kind != MemoryKindRule || m.Paths != nil || m.ConfirmedAt != nil {
+		t.Fatalf("%+v", m)
+	}
+}
+
+func TestCodeNoteKindFixed(t *testing.T) {
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	np := NotePath{Folder: 1, Path: "app/billing.go"}
+	m, _, _, err := s.SetMemory(p.ID, codeWrite(lead, "billing.flow", "flow", np), false)
+	if err != nil || m.Kind != MemoryKindCode || len(m.Paths) != 1 || m.Paths[0] != np || m.ConfirmedAt == nil {
+		t.Fatalf("%+v %v", m, err)
+	}
+	rule := agentWrite(lead, "billing.flow", "x", "")
+	rule.Kind = MemoryKindRule
+	_, _, _, err = s.SetMemory(p.ID, rule, false)
+	var ke MemoryKindError
+	if !errors.As(err, &ke) || ke.Key != "billing.flow" || ke.Existing != "code" {
+		t.Fatalf("rule over code: %v", err)
+	}
+	if ke.Error() != "billing.flow is a code entry; use another key" {
+		t.Fatalf("message: %q", ke.Error())
+	}
+	s.SetMemory(p.ID, agentWrite(lead, "ui.dates", "a", ""), false)
+	_, _, _, err = s.SetMemory(p.ID, codeWrite(lead, "ui.dates", "x", np), false)
+	if !errors.As(err, &ke) || ke.Existing != "rule" {
+		t.Fatalf("code over rule: %v", err)
+	}
+	// a write with no kind keeps the kind and the paths of an active note
+	if _, _, _, err := s.SetMemory(p.ID, MemoryWrite{Key: "billing.flow", Summary: "kept", AuthorName: "x"}, false); err != nil {
+		t.Fatalf("kindless write: %v", err)
+	}
+	if got, _ := s.GetMemoryByKey(p.ID, "billing.flow"); got.Kind != MemoryKindCode || len(got.Paths) != 1 {
+		t.Fatalf("kept: %+v", got)
+	}
+	// after forgetting, the key is free for the other kind
+	if err := s.ForgetMemory(m.ID, agentWrite(lead, "", "", ""), "x", false); err != nil {
+		t.Fatal(err)
+	}
+	r, _, _, err := s.SetMemory(p.ID, agentWrite(lead, "billing.flow", "now a rule", ""), false)
+	if err != nil || r.Kind != MemoryKindRule || r.Paths != nil || r.ConfirmedAt != nil {
+		t.Fatalf("after forget: %+v %v", r, err)
+	}
+}
+
+func TestCodeNoteRequiresPath(t *testing.T) {
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	var ie MemoryInputError
+	if _, _, _, err := s.SetMemory(p.ID, codeWrite(lead, "a.b", "x"), false); !errors.As(err, &ie) {
+		t.Fatalf("no paths: %v", err)
+	}
+	var many []NotePath
+	for i := 0; i <= MaxNotePaths; i++ {
+		many = append(many, NotePath{Folder: 1, Path: fmt.Sprintf("f%d.go", i)})
+	}
+	if _, _, _, err := s.SetMemory(p.ID, codeWrite(lead, "a.b", "x", many...), false); !errors.As(err, &ie) {
+		t.Fatalf("21 paths: %v", err)
+	}
+	if _, _, _, err := s.SetMemory(p.ID, codeWrite(lead, "a.b", "x", many[:MaxNotePaths]...), false); err != nil {
+		t.Fatalf("20 paths: %v", err)
+	}
+}
+
+func TestSeparateCaps(t *testing.T) {
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	np := NotePath{Folder: 1, Path: "a.go"}
+	for i := 0; i < MaxMemoryEntries; i++ {
+		if _, _, _, err := s.SetMemory(p.ID, agentWrite(lead, fmt.Sprintf("k%d", i), "s", ""), false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, _, err := s.SetMemory(p.ID, codeWrite(lead, "c.first", "s", np), false); err != nil {
+		t.Fatalf("code note with 200 rules: %v", err)
+	}
+	// fill the code notes up to the cap by inserting rows directly
+	for i := 1; i < MaxCodeNotes; i++ {
+		ts := now()
+		if _, err := s.db.Exec(`INSERT INTO project_memory (project_id, key, summary, author_name, kind, paths, created_at, updated_at)
+			VALUES (?, ?, 's', 'x', 'code', '[{"folder":1,"path":"a.go"}]', ?, ?)`, p.ID, fmt.Sprintf("c%d", i), ts, ts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, _, err := s.SetMemory(p.ID, codeWrite(lead, "c.extra", "s", np), false); !errors.Is(err, ErrCodeNotesFull) {
+		t.Fatalf("301st code note: %v", err)
+	}
+	if _, _, _, err := s.SetMemory(p.ID, codeWrite(lead, "c1", "changed", np), false); err != nil {
+		t.Fatalf("update at the cap: %v", err)
+	}
+	// rules are still capped by their own limit
+	if _, _, _, err := s.SetMemory(p.ID, agentWrite(lead, "extra", "s", ""), false); !errors.Is(err, ErrMemoryFull) {
+		t.Fatalf("201st rule: %v", err)
+	}
+}
+
+func TestCodeNoteConfirmOnIdenticalWrite(t *testing.T) {
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	np := NotePath{Folder: 1, Path: "a.go"}
+	m1, _, _, _ := s.SetMemory(p.ID, codeWrite(lead, "a.b", "x", np), false)
+	time.Sleep(2 * time.Millisecond)
+	m2, _, changed, err := s.SetMemory(p.ID, codeWrite(lead, "a.b", "x", np), false)
+	if err != nil || changed {
+		t.Fatalf("changed=%v err=%v", changed, err)
+	}
+	if m2.ConfirmedAt == nil || !m2.ConfirmedAt.After(*m1.ConfirmedAt) {
+		t.Fatalf("confirmed %v -> %v", m1.ConfirmedAt, m2.ConfirmedAt)
+	}
+	h, _ := s.MemoryHistory(m1.ID)
+	if len(h) != 2 || h[0].Action != "confirm" || h[1].Action != "set" {
+		t.Fatalf("history: %+v", h)
+	}
+	// an identical rule write adds no version
+	r, _, _, _ := s.SetMemory(p.ID, agentWrite(lead, "ui.dates", "a", ""), false)
+	if _, _, changed, _ := s.SetMemory(p.ID, agentWrite(lead, "ui.dates", "a", ""), false); changed {
+		t.Fatal("rule changed")
+	}
+	if h, _ := s.MemoryHistory(r.ID); len(h) != 1 {
+		t.Fatalf("rule history: %+v", h)
+	}
+}
+
+func TestConfirmMemory(t *testing.T) {
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	np := NotePath{Folder: 1, Path: "a.go"}
+	c, _, _, _ := s.SetMemory(p.ID, codeWrite(lead, "a.b", "x", np), false)
+	time.Sleep(2 * time.Millisecond)
+	if err := s.ConfirmMemory(c.ID, MemoryWrite{AuthorName: UserFileAuthor}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.GetMemory(c.ID)
+	if !got.ConfirmedAt.After(*c.ConfirmedAt) {
+		t.Fatalf("confirmed %v -> %v", c.ConfirmedAt, got.ConfirmedAt)
+	}
+	h, _ := s.MemoryHistory(c.ID)
+	if len(h) != 2 || h[0].Action != "confirm" || h[0].AuthorName != UserFileAuthor || len(h[0].Paths) != 1 {
+		t.Fatalf("history: %+v", h)
+	}
+	r, _, _, _ := s.SetMemory(p.ID, agentWrite(lead, "ui.dates", "a", ""), false)
+	if err := s.ConfirmMemory(r.ID, MemoryWrite{}); err == nil {
+		t.Fatal("confirm on a rule")
+	}
+	s.ForgetMemory(c.ID, MemoryWrite{}, "", false)
+	if err := s.ConfirmMemory(c.ID, MemoryWrite{}); err == nil {
+		t.Fatal("confirm on a deleted note")
+	}
+}
+
+func TestVersionsKeepPaths(t *testing.T) {
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	a, b := NotePath{Folder: 1, Path: "a.go"}, NotePath{Folder: 2, Path: "x/b.go"}
+	m, _, _, _ := s.SetMemory(p.ID, codeWrite(lead, "a.b", "x", a, b), false)
+	h, _ := s.MemoryHistory(m.ID)
+	if len(h) != 1 || len(h[0].Paths) != 2 || h[0].Paths[1] != b {
+		t.Fatalf("%+v", h)
+	}
+	if _, _, _, err := s.SetMemory(p.ID, codeWrite(lead, "a.b", "y", a), false); err != nil {
+		t.Fatal(err)
+	}
+	h, _ = s.MemoryHistory(m.ID)
+	if len(h[0].Paths) != 1 || len(h[1].Paths) != 2 {
+		t.Fatalf("%+v", h)
+	}
+}
+
+// ---- ranked search ----
+
+func TestSearchAnyWord(t *testing.T) {
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	s.SetMemory(p.ID, agentWrite(lead, "api.auth", "tokens live in Redis", ""), false)
+	res, err := s.SearchMemory(p.ID, "redis zzzunknown", 10)
+	if err != nil || len(res) != 1 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if res, _ := s.SearchMemory(p.ID, "zzzunknown", 10); len(res) != 0 {
+		t.Fatalf("score 0 must drop: %+v", res)
+	}
+}
+
+func TestSearchRanksKeyPartHigher(t *testing.T) {
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	// older entry has the word only in the body; the newer one would win on recency alone
+	s.SetMemory(p.ID, agentWrite(lead, "a.one", "x", "mentions billing here"), false)
+	s.SetMemory(p.ID, agentWrite(lead, "billing.flow", "y", ""), false)
+	s.SetMemory(p.ID, agentWrite(lead, "c.two", "z", "mentions billing too"), false)
+	res, _ := s.SearchMemory(p.ID, "billing", 10)
+	if len(res) != 3 || res[0].Key != "billing.flow" {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestSearchByPath(t *testing.T) {
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	s.SetMemory(p.ID, codeWrite(lead, "billing.notes", "careful", NotePath{Folder: 1, Path: "app/Billing"}), false)
+	s.SetMemory(p.ID, codeWrite(lead, "whole.folder", "everything", NotePath{Folder: 1, Path: ""}), false)
+	res, err := s.SearchMemory(p.ID, "app/Billing/Invoice.php", 10)
+	if err != nil || len(res) != 1 || res[0].Key != "billing.notes" {
+		t.Fatalf("%+v %v", res, err)
+	}
+}
+
+func TestSearchBothKinds(t *testing.T) {
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	s.SetMemory(p.ID, agentWrite(lead, "rule.cache", "cache invalidation rule", ""), false)
+	s.SetMemory(p.ID, codeWrite(lead, "code.cache", "cache layer quirk", NotePath{Folder: 1, Path: "cache.go"}), false)
+	res, _ := s.SearchMemory(p.ID, "cache", 10)
+	if len(res) != 2 {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestMemoryScore(t *testing.T) {
+	m := Memory{Key: "api.auth_token", Summary: "Tokens", Body: "stored hashed",
+		Paths: []NotePath{{Folder: 1, Path: "src/Billing/Invoice.php"}}}
+	cases := []struct {
+		words []string
+		want  int
+	}{
+		{[]string{"auth"}, 2},
+		{[]string{"token"}, 2},
+		{[]string{"tokens"}, 1},
+		{[]string{"hashed"}, 1},
+		{[]string{"invoice"}, 2},
+		{[]string{"billing"}, 2},
+		{[]string{"nothing"}, 0},
+		{[]string{"auth", "hashed", "nothing"}, 3},
+	}
+	for _, c := range cases {
+		if got := memoryScore(m, c.words, nil); got != c.want {
+			t.Errorf("%v: got %d want %d", c.words, got, c.want)
+		}
+	}
+}

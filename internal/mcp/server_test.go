@@ -126,8 +126,8 @@ func (f *fakeBackend) BrainstormReply(c Caller, in BrainstormReplyInput) (string
 	return "ok", f.err
 }
 
-func (f *fakeBackend) Remember(c Caller, key, summary, text, task string, expiresInDays *int) (string, error) {
-	f.calls = append(f.calls, "remember|"+key+"|"+summary+"|"+text+"|"+task)
+func (f *fakeBackend) Remember(c Caller, in RememberInput) (string, error) {
+	f.calls = append(f.calls, "remember|"+in.Key+"|"+in.Summary+"|"+in.Text+"|"+in.Task+"|"+in.Kind+"|"+strings.Join(in.Paths, ",")+fmt.Sprint(in.Paths == nil))
 	return "ok", f.err
 }
 func (f *fakeBackend) Recall(c Caller, key string) (string, error) {
@@ -990,5 +990,15 @@ func TestSummaryListsMustBeArrays(t *testing.T) {
 	_, resp = rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"report_done","arguments":{"summary":"s","outcome":"o","met":["2"],"verified":null}}}`)
 	if _, isErr := toolText(t, resp); isErr || fmt.Sprint(fb.lastReport.Met) != "[2]" {
 		t.Fatalf("%v %+v", resp, fb.lastReport)
+	}
+}
+
+func TestToolsForNotesRun(t *testing.T) {
+	var names []string
+	for _, tl := range toolsFor(Caller{ProjectID: 1, NotesRunID: "n1"}) {
+		names = append(names, tl.Name)
+	}
+	if strings.Join(names, ",") != "remember,recall,search_memory,forget" {
+		t.Fatalf("notes tools = %v", names)
 	}
 }

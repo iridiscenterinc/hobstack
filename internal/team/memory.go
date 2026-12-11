@@ -20,9 +20,14 @@ const memoryDate = "2006-01-02"
 
 // memoryErr translates the errors from store into messages for the agent.
 func memoryErr(key string, err error) error {
+	var kindErr store.MemoryKindError
 	switch {
 	case errors.Is(err, store.ErrMemoryLocked):
 		return fmt.Errorf("%s is locked by the user. If it is wrong, tell the user (ask_user or your report).", key)
+	case errors.Is(err, store.ErrCodeNotesFull):
+		return fmt.Errorf("the project has the maximum of %d code notes: update or forget old ones", store.MaxCodeNotes)
+	case errors.As(err, &kindErr):
+		return fmt.Errorf("%s is already a %s entry; use another key, or leave kind out to update it", kindErr.Key, kindErr.Existing)
 	case errors.Is(err, store.ErrMemoryFull):
 		return fmt.Errorf("the project memory is full (%d entries): update or forget an entry that is no longer needed", store.MaxMemoryEntries)
 	}
@@ -52,14 +57,15 @@ func forgotText(v store.MemoryVersion) string {
 }
 
 // Remember creates or replaces an entry. task = optional "T-N"; defaults to the run's task.
-func (t *Team) Remember(c mcp.Caller, key, summary, text, task string, expiresInDays *int) (string, error) {
+func (t *Team) Remember(c mcp.Caller, in mcp.RememberInput) (string, error) {
+	key, task := in.Key, in.Task
 	t.work.Lock()
 	defer t.work.Unlock()
 	a, err := t.st.GetAgent(c.AgentID)
 	if err != nil {
 		return "", err
 	}
-	w := store.MemoryWrite{Key: key, Summary: summary, Body: text, AuthorAgentID: a.ID, AuthorName: a.Name, TaskID: c.TaskID, TTLDays: expiresInDays}
+	w := store.MemoryWrite{Key: key, Summary: in.Summary, Body: in.Text, AuthorAgentID: a.ID, AuthorName: a.Name, TaskID: c.TaskID, TTLDays: in.ExpiresInDays, Kind: in.Kind}
 	var onTask *store.Task
 	if strings.TrimSpace(task) != "" {
 		tk, err := t.findTask(c.ProjectID, task)
@@ -72,6 +78,22 @@ func (t *Team) Remember(c mcp.Caller, key, summary, text, task string, expiresIn
 			onTask = &tk
 		}
 	}
+	if in.Paths != nil {
+		// Paths of a code note: relative ones start at the agent's folder; the stored ones may be missing now (a confirm).
+		folders, err := t.st.ListFolders(c.ProjectID)
+		if err != nil {
+			return "", err
+		}
+		var keep []store.NotePath
+		if nk, err := store.NormalizeMemoryKey(key); err == nil {
+			if old, err := t.st.GetMemoryByKey(c.ProjectID, nk); err == nil && old.DeletedAt == nil {
+				keep = old.Paths
+			}
+		}
+		if w.Paths, err = t.st.ResolveNotePaths(c.ProjectID, store.HomeFolder(a, folders), in.Paths, keep); err != nil {
+			return "", memoryErr(key, err)
+		}
+	}
 	m, prev, changed, err := t.st.SetMemory(c.ProjectID, w, false)
 	if err != nil {
 		k, kerr := store.NormalizeMemoryKey(key)
@@ -79,6 +101,10 @@ func (t *Team) Remember(c mcp.Caller, key, summary, text, task string, expiresIn
 			k = key
 		}
 		return "", memoryErr(k, err)
+	}
+	if !changed && m.Kind == store.MemoryKindCode {
+		t.emit(c.ProjectID, "memory", map[string]int64{"id": m.ID}) // ConfirmedAt moved
+		return "Confirmed " + m.Key + "; it matches the code.", nil
 	}
 	if !changed {
 		return m.Key + " is already saved with this text.", nil
@@ -92,11 +118,15 @@ func (t *Team) Remember(c mcp.Caller, key, summary, text, task string, expiresIn
 		t.memoryEvent(*onTask, a.Name, text, body)
 	}
 	t.emit(c.ProjectID, "memory", map[string]int64{"id": m.ID})
+	saved := "Saved " + m.Key + "."
+	if m.Kind == store.MemoryKindCode {
+		saved = fmt.Sprintf("Saved code note %s (%d paths).", m.Key, len(m.Paths))
+	}
 	switch {
 	case prev == nil:
-		return "Saved " + m.Key + ".", nil
+		return saved, nil
 	case prev.DeletedAt != nil:
-		reply := "Saved " + m.Key + "."
+		reply := saved
 		if v, ok := t.lastForget(m.ID); ok {
 			reply += " Note: it was deleted by " + forgotText(v) + "."
 		}
@@ -148,7 +178,41 @@ func (t *Team) Recall(c mcp.Caller, key string) (string, error) {
 	if m.Locked {
 		b.WriteString(" Locked by the user.")
 	}
+	if m.Kind == store.MemoryKindCode {
+		t.writeCodeNoteState(&b, c.ProjectID, m)
+	}
 	return b.String(), nil
+}
+
+// writeCodeNoteState: what a code note covers and whether it may be out of date.
+func (t *Team) writeCodeNoteState(b *strings.Builder, projectID int64, m store.Memory) {
+	folders, err := t.st.ListFolders(projectID)
+	if err != nil {
+		log.Printf("project %d: code note folders: %v", projectID, err)
+		return
+	}
+	labels := make([]string, len(m.Paths))
+	for i, p := range m.Paths {
+		labels[i] = store.NotePathLabel(folders, p)
+	}
+	b.WriteString("\nCovers: " + strings.Join(labels, ", "))
+	stale, err := t.st.CodeNoteStaleness(projectID)
+	if err != nil {
+		log.Printf("project %d: code note staleness: %v", projectID, err)
+		return
+	}
+	st := stale[m.ID]
+	if len(st.Tasks) > 0 {
+		since := m.UpdatedAt
+		if m.ConfirmedAt != nil {
+			since = *m.ConfirmedAt
+		}
+		fmt.Fprintf(b, "\nPossibly stale: files it covers changed in %d tasks since %s (%s). Verify against the code before relying on it; then save it again unchanged (confirms it) or fix it.",
+			len(st.Tasks), since.Local().Format(memoryDate), strings.Join(st.Tasks, ", "))
+	}
+	for _, p := range st.Missing {
+		b.WriteString("\nPath no longer exists: " + store.NotePathLabel(folders, p))
+	}
 }
 
 // closestKeys: the keys that contain the search, then those with the longest common prefix (max 5).
@@ -206,11 +270,22 @@ func (t *Team) SearchMemory(c mcp.Caller, query string) (string, error) {
 		return "", err
 	}
 	if len(res) == 0 {
-		return fmt.Sprintf("No memory matches %q.", q), nil
+		return fmt.Sprintf("No memory matches %q. Explore the code; if you learn how it works, save a code note.", q), nil
+	}
+	stale, err := t.st.CodeNoteStaleness(c.ProjectID)
+	if err != nil {
+		log.Printf("project %d: code note staleness: %v", c.ProjectID, err)
 	}
 	lines := make([]string, len(res))
 	for i, m := range res {
-		lines[i] = "- " + m.Key + ": " + m.Summary
+		if m.Kind == store.MemoryKindCode {
+			lines[i] = "- [code] " + m.Key + ": " + m.Summary
+			if stale[m.ID].Stale() {
+				lines[i] += " (possibly stale)"
+			}
+		} else {
+			lines[i] = "- " + m.Key + ": " + m.Summary
+		}
 	}
 	return strings.Join(lines, "\n"), nil
 }
@@ -265,6 +340,42 @@ func (t *Team) memoryTurn(projectID int64, withTools bool, agentName string) str
 		return ""
 	}
 	return prompt.MemoryIndex(list, withTools, agentName)
+}
+
+// codeNoteTurn: the code notes' areas line, and on a task the notes that may help with it; "" on error or without notes.
+func (t *Team) codeNoteTurn(p store.Project, taskID int64) string {
+	notes, err := t.st.ListMemory(p.ID, false)
+	if err != nil {
+		log.Printf("project %d: code notes: %v", p.ID, err)
+		return ""
+	}
+	out := prompt.CodeNoteAreas(notes)
+	if out == "" || taskID == 0 {
+		return out
+	}
+	task, err := t.st.GetTask(taskID)
+	if err != nil {
+		log.Printf("project %d: code notes task: %v", p.ID, err)
+		return out
+	}
+	touched, err := t.st.TaskTouchedPaths(taskID)
+	if err != nil {
+		log.Printf("project %d: code notes touched: %v", p.ID, err)
+	}
+	staleness, err := t.st.CodeNoteStaleness(p.ID)
+	if err != nil {
+		log.Printf("project %d: code notes staleness: %v", p.ID, err)
+	}
+	stale := map[int64]bool{}
+	for id, st := range staleness {
+		if st.Stale() {
+			stale[id] = true
+		}
+	}
+	if block := prompt.CodeNotesForTask(notes, stale, touched, task.Title, task.Description); block != "" {
+		out += "\n\n" + block
+	}
+	return out
 }
 
 // expireMemory: on tick, deletes the entries past their deadline (author HobStack, reason "expired") and notifies the affected projects.
