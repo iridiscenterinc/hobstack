@@ -327,7 +327,13 @@ func (s *Server) getMemoryMap(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if _, err := s.st.GetProject(pid); err != nil {
+	p, err := s.st.GetProject(pid)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	notes, err := s.st.ListMemory(pid, false)
+	if err != nil {
 		fail(w, err)
 		return
 	}
@@ -340,7 +346,19 @@ func (s *Server) getMemoryMap(w http.ResponseWriter, r *http.Request) {
 	if s.codeNotes != nil {
 		status = s.codeNotes.Status(pid)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"status": status, "last": last})
+	areas := codenotes.Areas(p.Folders, s.folderFiles(p.Folders), notes)
+	writeJSON(w, http.StatusOK, map[string]any{"status": status, "last": last, "areas": areas})
+}
+
+// folderFiles: each folder's file list for the code areas (a folder that cannot be listed has no areas).
+func (s *Server) folderFiles(folders []store.Folder) map[int64][]string {
+	files := map[int64][]string{}
+	for _, f := range folders {
+		if list, err := s.codeCache.Files(f.Path); err == nil {
+			files[f.ID] = list
+		}
+	}
+	return files
 }
 
 // POST /api/projects/{id}/memory/map: starts the init run (202; 409 when one is running).
@@ -364,7 +382,8 @@ func (s *Server) startMemoryMap(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	st, err := s.codeNotes.Start(codenotes.Input{ProjectID: pid, Name: p.Name, Goal: p.Goal, Folders: p.Folders, Env: env})
+	st, err := s.codeNotes.Start(codenotes.Input{ProjectID: pid, Name: p.Name, Goal: p.Goal, Folders: p.Folders, Env: env,
+		Files: s.folderFiles(p.Folders)})
 	switch {
 	case errors.Is(err, codenotes.ErrBusy):
 		writeErr(w, http.StatusConflict, err.Error())

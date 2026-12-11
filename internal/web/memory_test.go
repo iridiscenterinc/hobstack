@@ -258,3 +258,48 @@ func (f *stopStarter) Start(_ runner.Spec, d func(runner.Outcome)) (*runner.Run,
 	return nil, nil
 }
 func (f *stopStarter) Stop(string) error { f.done(runner.Outcome{}); return nil }
+
+// GET .../memory/map has the code areas and which ones the code notes cover; the run's turn lists them too
+func TestMemoryMapAreas(t *testing.T) {
+	e := setup(t)
+	dir := t.TempDir()
+	for _, f := range []string{"app/Domains/Awb/A.php", "app/Domains/Awb/B.php", "app/Domains/Awb/C.php",
+		"app/Domains/Lockers/A.php", "app/Domains/Lockers/B.php", "app/Domains/Lockers/C.php"} {
+		os.MkdirAll(filepath.Join(dir, filepath.Dir(f)), 0o755)
+		os.WriteFile(filepath.Join(dir, f), []byte("<?php"), 0o644)
+	}
+	p := e.createProject(t, dir)
+	if code, raw := e.do(t, "POST", "/api/projects/"+itoa(p.ID)+"/memory", map[string]any{"key": "awb.flow", "summary": "x",
+		"kind": "code", "paths": []map[string]any{{"folder": p.Folders[0].ID, "path": "app/Domains/Awb/A.php"}}}); code != 201 {
+		t.Fatalf("note: %d %s", code, raw)
+	}
+	base := "/api/projects/" + itoa(p.ID) + "/memory/map"
+	var got struct {
+		Areas []struct {
+			Label string
+			Files int
+			Notes []string
+		}
+	}
+	_, raw := e.do(t, "GET", base, nil)
+	json.Unmarshal(raw, &got)
+	if len(got.Areas) != 2 || got.Areas[0].Label != "app/Domains/Awb" || len(got.Areas[0].Notes) != 1 || len(got.Areas[1].Notes) != 0 {
+		t.Fatalf("areas: %s", raw)
+	}
+	fs := &specStarter{}
+	e.srv.SetCodeNotes(codenotes.New(fs, e.st, func(int64) {}, "http://127.0.0.1:0", t.TempDir()))
+	if code, raw := e.do(t, "POST", base, nil); code != 202 {
+		t.Fatalf("start: %d %s", code, raw)
+	}
+	if !strings.Contains(fs.spec.Prompt, "app/Domains/Lockers (3 code files): not covered") {
+		t.Fatalf("turn without areas:\n%s", fs.spec.Prompt)
+	}
+}
+
+type specStarter struct{ spec runner.Spec }
+
+func (f *specStarter) Start(s runner.Spec, _ func(runner.Outcome)) (*runner.Run, error) {
+	f.spec = s
+	return nil, nil
+}
+func (f *specStarter) Stop(string) error { return nil }

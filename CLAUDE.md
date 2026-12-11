@@ -587,6 +587,11 @@ stale {tasks, missingLabels}, POST /api/memory/{id}/confirm, GET /api/projects/{
 (409 while running) and .../map/stop; the SSE event memory. UI (memory.js, memory-logic.js, tested): a Rules | Code switch with counts, paths and the stale
 badge on rows, in the inspector paths that open the code explorer, Mark as checked, Edit with a folder select per path, the init button, status
 with Stop and the last run's summary; the index-full warning applies only to rules.
+Code areas (short design in docs/superpowers/specs/2026-12-11-hobstack-notes-coverage-design.md): codenotes.Areas splits the folders'
+code files (git ls-files) into areas (the project folder and containers such as app / src / internal / Domains split into subfolders, 300+
+files split too, under 3 files left out, tests / vendor / lang / docs skipped, max 80); a code note covers an area when one of its paths is the
+area or inside it. The init turn lists the areas with their notes and asks for every area to be covered (biggest uncovered first, one note
+per main flow over 60 files); GET .../memory/map has "areas" and the Code view shows "Covered N of M code areas" with the uncovered list.
 Done (skills from chat, spec in docs/superpowers/specs/2026-11-28-hobstack-chat-skills-design.md): in the chat with an agent,
 `/` as the first character opens the list of the skills turned on in the project (GET /api/projects/{id}/skills, from library.Build.Skills:
 exactly what goes into the plugin; held 30 s in workspace.js). Choosing writes "/<name> ". When the run starts, team.requestedSkills

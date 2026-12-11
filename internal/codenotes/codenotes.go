@@ -39,8 +39,9 @@ type Starter interface {
 type Input struct {
 	ProjectID  int64
 	Name, Goal string
-	Folders    []store.Folder // the first one is the home folder of the notes
-	Env        []string       // the project's Claude account (nil = Default)
+	Folders    []store.Folder     // the first one is the home folder of the notes
+	Env        []string           // the project's Claude account (nil = Default)
+	Files      map[int64][]string // each folder's files (codefiles.List), split into the areas to cover
 }
 
 // Status is the state of the project's init run, as the UI sees it.

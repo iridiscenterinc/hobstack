@@ -357,3 +357,20 @@ func TestTurnListsNotesAndFolderPrefix(t *testing.T) {
 		t.Errorf("no stale mark:\n%s", got)
 	}
 }
+
+// the turn lists the code areas with the notes that cover them and asks for every area to be covered
+func TestTurnListsAreas(t *testing.T) {
+	e := newEnv(t)
+	np := []store.NotePath{{Folder: 900, Path: "app/Domains/Awb/Flow.php"}}
+	e.st.SetMemory(e.p.ID, store.MemoryWrite{Key: "awb.flow", Summary: "AWB", Kind: store.MemoryKindCode, Paths: np, AuthorName: "You"}, false)
+	in := e.input()
+	in.Files = map[int64][]string{900: append(many("app/Domains/Awb", 30), many("app/Domains/Lockers", 8)...)}
+	e.m.Start(in)
+	turn := e.f.specs[0].Prompt
+	for _, want := range []string{"Code areas", "- api/app/Domains/Awb (30 code files): awb.flow",
+		"- api/app/Domains/Lockers (8 code files): not covered", "1 of 2 areas covered", "every area"} {
+		if !strings.Contains(turn, want) {
+			t.Errorf("turn lacks %q:\n%s", want, turn)
+		}
+	}
+}
