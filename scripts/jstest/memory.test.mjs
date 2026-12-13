@@ -1,7 +1,7 @@
 // Tests for the Memory tab's pure logic (memory-logic.js). Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { byKind, kindCounts, pathSummary, staleText, mapSummary, coverage } from "../../internal/web/static/js/memory-logic.js";
+import { byKind, kindCounts, pathSummary, staleText, mapSummary } from "../../internal/web/static/js/memory-logic.js";
 
 const rows = [{ id: 1, kind: "rule" }, { id: 2, kind: "code" }, { id: 3 }, { id: 4, kind: "code" }];
 
@@ -35,15 +35,4 @@ test("staleText", () => {
 
 test("mapSummary", () => {
   assert.equal(mapSummary({ added: 3, updated: 1, forgotten: 0, costUsd: 0.1234 }), "$0.12 · 3 added, 1 updated, 0 removed");
-});
-
-test("coverage: covered count and the uncovered areas, biggest first", () => {
-  const areas = [
-    { label: "app/Domains/Awb", files: 150, notes: ["awb.flow"] },
-    { label: "app/Domains/Lockers", files: 20, notes: null },
-    { label: "config", files: 26, notes: [] },
-  ];
-  assert.deepEqual(coverage(areas), { covered: 1, total: 3, missing: ["config · 26 files", "app/Domains/Lockers · 20 files"] });
-  assert.deepEqual(coverage(null), { covered: 0, total: 0, missing: [] });
-  assert.equal(coverage([{ label: "a", files: 1, notes: [] }]).missing[0], "a · 1 file");
 });

@@ -353,6 +353,7 @@ func (s *Server) createProjectFromSetup(w http.ResponseWriter, r *http.Request) 
 	if s.wizard != nil && in.SetupID != "" {
 		s.wizard.Dismiss(in.SetupID) // the session may have expired; it does not matter
 	}
+	s.autoMapCode(p)
 	writeJSON(w, http.StatusCreated, p)
 }
 

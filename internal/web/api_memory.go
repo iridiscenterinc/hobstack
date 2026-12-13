@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 
 	"hobstack/internal/codenotes"
@@ -327,13 +328,7 @@ func (s *Server) getMemoryMap(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	p, err := s.st.GetProject(pid)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	notes, err := s.st.ListMemory(pid, false)
-	if err != nil {
+	if _, err := s.st.GetProject(pid); err != nil {
 		fail(w, err)
 		return
 	}
@@ -346,8 +341,30 @@ func (s *Server) getMemoryMap(w http.ResponseWriter, r *http.Request) {
 	if s.codeNotes != nil {
 		status = s.codeNotes.Status(pid)
 	}
-	areas := codenotes.Areas(p.Folders, s.folderFiles(p.Folders), notes)
-	writeJSON(w, http.StatusOK, map[string]any{"status": status, "last": last, "areas": areas})
+	writeJSON(w, http.StatusOK, map[string]any{"status": status, "last": last})
+}
+
+// autoMapCode starts the init run on a project just created, when its folders hold code (the same code areas the run
+// is asked to cover). Runs in the background: listing a big folder takes a moment and the create request does not wait.
+func (s *Server) autoMapCode(p store.Project) {
+	if s.codeNotes == nil {
+		return
+	}
+	go func() {
+		files := s.folderFiles(p.Folders)
+		if len(codenotes.Areas(p.Folders, files, nil)) == 0 {
+			return // an empty or new folder: nothing to map yet
+		}
+		env, err := s.projectEnv(p.ID)
+		if err != nil {
+			log.Printf("code notes for new project %d: %v", p.ID, err)
+			return
+		}
+		in := codenotes.Input{ProjectID: p.ID, Name: p.Name, Goal: p.Goal, Folders: p.Folders, Env: env, Files: files}
+		if _, err := s.codeNotes.Start(in); err != nil && !errors.Is(err, codenotes.ErrBusy) {
+			log.Printf("code notes for new project %d: %v", p.ID, err)
+		}
+	}()
 }
 
 // folderFiles: each folder's file list for the code areas (a folder that cannot be listed has no areas).

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMemoryAPI(t *testing.T) {
@@ -259,32 +260,20 @@ func (f *stopStarter) Start(_ runner.Spec, d func(runner.Outcome)) (*runner.Run,
 }
 func (f *stopStarter) Stop(string) error { f.done(runner.Outcome{}); return nil }
 
-// GET .../memory/map has the code areas and which ones the code notes cover; the run's turn lists them too
-func TestMemoryMapAreas(t *testing.T) {
+// the run's turn lists the code areas and which ones the code notes cover; GET .../memory/map does not show them
+func TestMemoryMapAreasOnlyInTurn(t *testing.T) {
 	e := setup(t)
 	dir := t.TempDir()
-	for _, f := range []string{"app/Domains/Awb/A.php", "app/Domains/Awb/B.php", "app/Domains/Awb/C.php",
-		"app/Domains/Lockers/A.php", "app/Domains/Lockers/B.php", "app/Domains/Lockers/C.php"} {
-		os.MkdirAll(filepath.Join(dir, filepath.Dir(f)), 0o755)
-		os.WriteFile(filepath.Join(dir, f), []byte("<?php"), 0o644)
-	}
+	writeCode(t, dir, "app/Domains/Awb/A.php", "app/Domains/Awb/B.php", "app/Domains/Awb/C.php",
+		"app/Domains/Lockers/A.php", "app/Domains/Lockers/B.php", "app/Domains/Lockers/C.php")
 	p := e.createProject(t, dir)
 	if code, raw := e.do(t, "POST", "/api/projects/"+itoa(p.ID)+"/memory", map[string]any{"key": "awb.flow", "summary": "x",
 		"kind": "code", "paths": []map[string]any{{"folder": p.Folders[0].ID, "path": "app/Domains/Awb/A.php"}}}); code != 201 {
 		t.Fatalf("note: %d %s", code, raw)
 	}
 	base := "/api/projects/" + itoa(p.ID) + "/memory/map"
-	var got struct {
-		Areas []struct {
-			Label string
-			Files int
-			Notes []string
-		}
-	}
-	_, raw := e.do(t, "GET", base, nil)
-	json.Unmarshal(raw, &got)
-	if len(got.Areas) != 2 || got.Areas[0].Label != "app/Domains/Awb" || len(got.Areas[0].Notes) != 1 || len(got.Areas[1].Notes) != 0 {
-		t.Fatalf("areas: %s", raw)
+	if _, raw := e.do(t, "GET", base, nil); strings.Contains(string(raw), "areas") {
+		t.Fatalf("GET map shows areas: %s", raw)
 	}
 	fs := &specStarter{}
 	e.srv.SetCodeNotes(codenotes.New(fs, e.st, func(int64) {}, "http://127.0.0.1:0", t.TempDir()))
@@ -295,6 +284,50 @@ func TestMemoryMapAreas(t *testing.T) {
 		t.Fatalf("turn without areas:\n%s", fs.spec.Prompt)
 	}
 }
+
+// a new project whose folder holds code starts the init run by itself; an empty folder does not
+func TestNewProjectMapsCode(t *testing.T) {
+	e := setup(t)
+	ch := &chanStarter{started: make(chan runner.Spec, 2)}
+	e.srv.SetCodeNotes(codenotes.New(ch, e.st, func(int64) {}, "http://127.0.0.1:0", t.TempDir()))
+
+	e.createProject(t, t.TempDir()) // empty: nothing to map
+	select {
+	case <-ch.started:
+		t.Fatal("init run started on an empty folder")
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	dir := t.TempDir()
+	writeCode(t, dir, "app/Domains/Awb/A.php", "app/Domains/Awb/B.php", "app/Domains/Awb/C.php")
+	e.createProject(t, dir)
+	select {
+	case spec := <-ch.started:
+		if !strings.Contains(spec.Prompt, "app/Domains/Awb (3 code files)") {
+			t.Fatalf("turn:\n%s", spec.Prompt)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("init run did not start for a project with code")
+	}
+}
+
+func writeCode(t *testing.T, dir string, files ...string) {
+	t.Helper()
+	for _, f := range files {
+		os.MkdirAll(filepath.Join(dir, filepath.Dir(f)), 0o755)
+		if err := os.WriteFile(filepath.Join(dir, f), []byte("<?php"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+type chanStarter struct{ started chan runner.Spec }
+
+func (f *chanStarter) Start(s runner.Spec, _ func(runner.Outcome)) (*runner.Run, error) {
+	f.started <- s
+	return nil, nil
+}
+func (f *chanStarter) Stop(string) error { return nil }
 
 type specStarter struct{ spec runner.Spec }
 

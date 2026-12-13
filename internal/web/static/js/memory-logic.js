@@ -29,12 +29,3 @@ export function staleText(stale) {
 export function mapSummary(last) {
   return `$${Number(last.costUsd || 0).toFixed(2)} · ${last.added} added, ${last.updated} updated, ${last.forgotten} removed`;
 }
-
-// coverage: how many code areas (GET /memory/map "areas") have a code note, and the ones without, biggest first
-export function coverage(areas) {
-  const list = areas || [];
-  const missing = list.filter((a) => !(a.notes && a.notes.length))
-    .sort((a, b) => b.files - a.files)
-    .map((a) => `${a.label} · ${a.files} ${a.files === 1 ? "file" : "files"}`);
-  return { covered: list.length - missing.length, total: list.length, missing };
-}

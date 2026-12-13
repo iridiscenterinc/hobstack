@@ -591,7 +591,9 @@ Code areas (short design in docs/superpowers/specs/2026-12-11-hobstack-notes-cov
 code files (git ls-files) into areas (the project folder and containers such as app / src / internal / Domains split into subfolders, 300+
 files split too, under 3 files left out, tests / vendor / lang / docs skipped, max 80); a code note covers an area when one of its paths is the
 area or inside it. The init turn lists the areas with their notes and asks for every area to be covered (biggest uncovered first, one note
-per main flow over 60 files); GET .../memory/map has "areas" and the Code view shows "Covered N of M code areas" with the uncovered list.
+per main flow over 60 files). The areas live only in the turn: the UI shows no coverage, only the notes the run wrote. A project just created
+(POST /api/projects, the wizard / package create) whose folders have at least one code area starts the init run by itself
+(web.autoMapCode, in the background; an empty folder starts nothing).
 Done (skills from chat, spec in docs/superpowers/specs/2026-11-28-hobstack-chat-skills-design.md): in the chat with an agent,
 `/` as the first character opens the list of the skills turned on in the project (GET /api/projects/{id}/skills, from library.Build.Skills:
 exactly what goes into the plugin; held 30 s in workspace.js). Choosing writes "/<name> ". When the run starts, team.requestedSkills

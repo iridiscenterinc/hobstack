@@ -6,7 +6,7 @@
 import { api } from "./api.js";
 import { el, avatar, toast, toneOf } from "./ui.js";
 import { renderMarkdown } from "./md.js";
-import { byKind, kindCounts, pathSummary, staleText, mapSummary, coverage } from "./memory-logic.js";
+import { byKind, kindCounts, pathSummary, staleText, mapSummary } from "./memory-logic.js";
 
 const fold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -289,18 +289,7 @@ export function memoryView(projectId, { onCode } = {}) {
     mapBar.replaceChildren(
       el("button", { type: "button", class: "btn" + (nCode ? "" : " primary"), disabled: state.mapBusy, onclick: () => mapAction("start") },
         nCode ? "Refresh code notes" : "Map the code into memory"),
-      ...info, coverageBox(state.map.areas));
-  }
-
-  // coverageBox: "Covered N of M code areas", with the areas still without a note under it
-  function coverageBox(areas) {
-    const c = coverage(areas);
-    if (!c.total) return null;
-    const head = `Covered ${c.covered} of ${c.total} code areas`;
-    if (!c.missing.length) return el("span", { class: "dim mem-coverage" }, head);
-    return el("details", { class: "mem-coverage" },
-      el("summary", {}, `${head} · ${c.missing.length} without notes`),
-      el("ul", {}, c.missing.map((m) => el("li", {}, m))));
+      ...info);
   }
 
   async function mapAction(what) {

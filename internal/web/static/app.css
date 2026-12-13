@@ -2765,6 +2765,3 @@ textarea.sh-readme { font: 12.5px/1.55 var(--mono); min-height: 360px; }
   .mod-set-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .mod-row { flex-wrap: wrap; }
 }
-.mem-coverage { flex-basis: 100%; color: var(--muted); }
-.mem-coverage summary { cursor: pointer; }
-.mem-coverage ul { margin: 6px 0 0; padding-left: 18px; columns: 2; column-gap: 32px; font-size: 13px; }
