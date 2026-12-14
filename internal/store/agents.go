@@ -318,6 +318,13 @@ func (s *Store) DeleteAgent(id int64) error {
 	if _, err := tx.Exec(`UPDATE recurring_tasks SET assignee_id = NULL WHERE assignee_id = ?`, id); err != nil {
 		return err
 	}
+	// what it asked of the user is closed with it (a card for a deleted agent could not be answered)
+	if _, err := tx.Exec(`UPDATE hook_requests SET status = 'declined', decided_at = ? WHERE agent_id = ? AND status = 'open'`, now(), id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE mcp_requests SET status = 'declined', closed_at = ? WHERE agent_id = ? AND status = 'open'`, now(), id); err != nil {
+		return err
+	}
 	if err := mustAffect(tx.Exec(`UPDATE agents SET deleted = 1, detached = 1, parent_id = NULL, reviewer_id = NULL,
 		session_id = '', name = name || ' (deleted ' || id || ')' WHERE id = ?`, id)); err != nil {
 		return err

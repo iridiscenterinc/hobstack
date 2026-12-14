@@ -251,3 +251,24 @@ func TestHookCreatedBy(t *testing.T) {
 		t.Fatalf("after update: %+v", got)
 	}
 }
+
+func TestApplyHookRequestChecksProject(t *testing.T) {
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	q := Project{Name: "Other", Workdir: t.TempDir()}
+	if _, err := s.CreateProject(&q); err != nil {
+		t.Fatal(err)
+	}
+	foreign := Hook{ProjectID: q.ID, Name: "f", Event: HookStop, Action: HookActionCommand, Text: "ls", Enabled: true}
+	s.CreateHook(&foreign)
+	req := HookRequest{ProjectID: p.ID, AgentID: lead.ID, Hook: foreign}
+	if err := s.AddHookRequest(&req); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ApplyHookRequest(req.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a hook of another project: %v", err)
+	}
+	if r, _ := s.GetHookRequest(req.ID); r.Status != HookRequestOpen {
+		t.Fatal("the request must stay open")
+	}
+}

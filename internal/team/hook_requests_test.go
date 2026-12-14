@@ -220,3 +220,79 @@ func TestHookColumnsAndEventChange(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestHookRequestStaleAndDedupe(t *testing.T) {
+	f := setup(t)
+	c := chatCaller(f, f.rook)
+	user := store.Hook{ProjectID: f.p.ID, Name: "Lint", Event: "PostToolUse", Action: "command", Text: "npm run lint", Enabled: true}
+	if err := f.st.CreateHook(&user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.tm.UpdateHookFor(c, itoa(user.ID), mcp.HookFields{Text: sp("npm run lint:fix")}); err != nil {
+		t.Fatal(err)
+	}
+	req := openHookRequests(t, f)[0]
+	// the user turns the hook off after the request: approving must not bring the old snapshot back
+	cur, _ := f.st.GetHook(user.ID)
+	cur.Enabled = false
+	f.st.UpdateHook(&cur)
+	_, err := f.tm.ApproveHookRequest(req.ID)
+	var he *HookRequestError
+	if !errors.As(err, &he) || !he.Conflict || !strings.Contains(he.Msg, "changed after the request") {
+		t.Fatalf("%v", err)
+	}
+	if got, _ := f.st.GetHook(user.ID); got.Enabled || got.Text != "npm run lint" {
+		t.Fatalf("hook overwritten: %+v", got)
+	}
+	if len(openHookRequests(t, f)) != 1 {
+		t.Fatal("the request stays open")
+	}
+
+	// the same agent asking again for a new rule with the same name replaces its open request
+	f.tm.CreateHookFor(c, hookFields("Fmt", "Stop", "command", "gofmt -l ."))
+	f.tm.CreateHookFor(c, hookFields("fmt", "Stop", "command", "gofmt -w ."))
+	n := 0
+	for _, r := range openHookRequests(t, f) {
+		if r.Hook.ID == 0 {
+			n++
+			if r.Hook.Text != "gofmt -w ." {
+				t.Fatalf("%+v", r)
+			}
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d create requests", n)
+	}
+}
+
+func TestDisabledCommandChangesNeedApproval(t *testing.T) {
+	f := setup(t)
+	c := chatCaller(f, f.rook)
+	off := store.Hook{ProjectID: f.p.ID, Name: "Off", Event: "Stop", Action: "command", Text: "make x", Enabled: false}
+	f.st.CreateHook(&off)
+	for _, in := range []mcp.HookFields{{Text: sp("make y")}, {Event: sp("PostToolUse")}} {
+		if text, err := f.tm.UpdateHookFor(c, itoa(off.ID), in); err != nil || !strings.Contains(text, "approval") {
+			t.Fatalf("%+v: %q %v", in, text, err)
+		}
+	}
+	if text, err := f.tm.UpdateHookFor(c, itoa(off.ID), mcp.HookFields{Name: sp("Renamed")}); err != nil || strings.Contains(text, "approval") {
+		t.Fatalf("rename: %q %v", text, err)
+	}
+	if got, _ := f.st.GetHook(off.ID); got.Text != "make x" || got.Name != "Renamed" {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestDeleteAgentClosesItsRequests(t *testing.T) {
+	f := setup(t)
+	c := chatCaller(f, f.rook)
+	f.tm.CreateHookFor(c, hookFields("Lint", "Stop", "command", "ls"))
+	// a finished task keeps the agent as history (soft delete)
+	f.task(t, "Done work", f.rook, store.StatusDone)
+	if err := f.st.DeleteAgent(f.rook.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(openHookRequests(t, f)); n != 0 {
+		t.Fatalf("%d open", n)
+	}
+}

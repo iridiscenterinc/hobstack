@@ -5,6 +5,7 @@ CREATE TABLE hook_requests (
   project_id  INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   agent_id    INTEGER NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
   hook_id     INTEGER,
+  hook_updated_at TEXT,         -- the rule's updated_at when the agent asked: approving a stale request is refused
   name        TEXT NOT NULL,
   event       TEXT NOT NULL,
   matcher     TEXT NOT NULL DEFAULT '',

@@ -12,17 +12,21 @@ import (
 // Hook requests: an agent's command hook waits in Needs you until the user approves it (like install_mcp: a command
 // runs on their machine, with no command rules). Even Full autonomy does not skip it.
 
-// needsApproval: the write leaves an enabled command rule that the user has not approved yet. old = the stored rule
-// (nil = a new one). A new trigger or new text counts; a rename, a disabled rule, an instruction or a delete does not.
+// needsApproval: the write would make the user's machine run something they have not approved. old = the stored rule
+// (nil = a new one). A new command (on or off) needs it; so does any change of an existing command rule's text or trigger,
+// even while it is off (the user may flip the switch without rereading). A rename, disabling, an instruction or a delete does not.
 func needsApproval(old *store.Hook, h store.Hook) bool {
-	if !h.Enabled || h.Action != store.HookActionCommand {
+	if h.Action != store.HookActionCommand {
 		return false
 	}
-	if old == nil || !old.Enabled || old.Action != store.HookActionCommand {
+	if old == nil || old.Action != store.HookActionCommand {
+		return true // a new command, or an instruction turned into one: on or off, the user has not seen it
+	}
+	if old.Text != h.Text || old.Event != h.Event || old.Matcher != h.Matcher ||
+		old.FromCol != h.FromCol || old.ToCol != h.ToCol || old.Column != h.Column {
 		return true
 	}
-	return old.Text != h.Text || old.Event != h.Event || old.Matcher != h.Matcher ||
-		old.FromCol != h.FromCol || old.ToCol != h.ToCol || old.Column != h.Column
+	return h.Enabled && !old.Enabled
 }
 
 // requestHook saves the proposed rule as a request and tells the agent (no error).
@@ -51,6 +55,8 @@ type HookRequestError struct {
 func (e *HookRequestError) Error() string { return e.Msg }
 
 // ApproveHookRequest creates or changes the rule (checked again against the current stages and the limit), then tells the agent.
+// The rule is written together with closing the request (store.ApplyHookRequest); a rule that changed after the
+// request is not overwritten (409).
 func (t *Team) ApproveHookRequest(id int64) (store.Hook, error) {
 	t.work.Lock()
 	r, err := t.st.GetHookRequest(id)
@@ -62,36 +68,25 @@ func (t *Team) ApproveHookRequest(id int64) (store.Hook, error) {
 		t.work.Unlock()
 		return store.Hook{}, store.ErrConflict
 	}
-	h := r.Hook
 	stages, err := t.st.ListStages(r.ProjectID)
-	if err == nil {
-		if cerr := store.CheckHook(h, stages); cerr != nil {
-			err = &HookRequestError{Msg: "this rule is no longer valid: " + cerr.Error()}
-		}
-	}
-	if err == nil && h.ID != 0 {
-		var cur store.Hook
-		if cur, err = t.st.GetHook(h.ID); errors.Is(err, store.ErrNotFound) {
-			err = &HookRequestError{Msg: "the hook this request changes was deleted meanwhile; decline the request", Conflict: true}
-		} else if err == nil {
-			cur.Name, cur.Event, cur.Matcher, cur.FromCol, cur.ToCol, cur.Column = h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column
-			cur.Action, cur.Text, cur.Enabled = h.Action, h.Text, h.Enabled
-			if err = t.st.UpdateHook(&cur); err == nil {
-				h = cur
-			}
-		}
-	} else if err == nil {
-		by := r.AgentID
-		h.CreatedBy = &by
-		if err = t.st.CreateHook(&h); errors.Is(err, store.ErrHooksFull) {
-			err = &HookRequestError{Msg: err.Error()}
-		}
-	}
 	if err != nil {
 		t.work.Unlock()
 		return store.Hook{}, err
 	}
-	if err := t.st.CloseHookRequest(id, store.HookRequestApproved); err != nil {
+	if cerr := store.CheckHook(r.Hook, stages); cerr != nil {
+		t.work.Unlock()
+		return store.Hook{}, &HookRequestError{Msg: "this rule is no longer valid: " + cerr.Error()}
+	}
+	h, err := t.st.ApplyHookRequest(id)
+	switch {
+	case errors.Is(err, store.ErrHookChanged):
+		err = &HookRequestError{Msg: err.Error(), Conflict: true}
+	case errors.Is(err, store.ErrNotFound) && r.Hook.ID != 0:
+		err = &HookRequestError{Msg: "the hook this request changes was deleted meanwhile; decline the request", Conflict: true}
+	case errors.Is(err, store.ErrHooksFull):
+		err = &HookRequestError{Msg: err.Error()}
+	}
+	if err != nil {
 		t.work.Unlock()
 		return store.Hook{}, err
 	}

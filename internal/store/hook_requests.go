@@ -28,15 +28,15 @@ type HookRequest struct {
 	DecidedAt *time.Time `json:"decidedAt"`
 }
 
-const hookRequestCols = `id, project_id, agent_id, hook_id, name, event, matcher, from_col, to_col, col, action, text, enabled, status, created_at, decided_at`
+const hookRequestCols = `id, project_id, agent_id, hook_id, hook_updated_at, name, event, matcher, from_col, to_col, col, action, text, enabled, status, created_at, decided_at`
 
 func scanHookRequest(sc scanner) (HookRequest, error) {
 	var r HookRequest
 	var hookID sql.NullInt64
 	var created string
-	var decided sql.NullString
+	var stamp, decided sql.NullString
 	h := &r.Hook
-	err := sc.Scan(&r.ID, &r.ProjectID, &r.AgentID, &hookID, &h.Name, &h.Event, &h.Matcher, &h.FromCol, &h.ToCol, &h.Column,
+	err := sc.Scan(&r.ID, &r.ProjectID, &r.AgentID, &hookID, &stamp, &h.Name, &h.Event, &h.Matcher, &h.FromCol, &h.ToCol, &h.Column,
 		&h.Action, &h.Text, &h.Enabled, &r.Status, &created, &decided)
 	if errors.Is(err, sql.ErrNoRows) {
 		return HookRequest{}, ErrNotFound
@@ -47,6 +47,7 @@ func scanHookRequest(sc scanner) (HookRequest, error) {
 	h.ProjectID = r.ProjectID
 	if hookID.Valid {
 		h.ID = hookID.Int64
+		h.UpdatedAt = parseTime(stamp.String)
 	}
 	r.CreatedAt = parseTime(created)
 	if decided.Valid {
@@ -64,7 +65,13 @@ func (s *Store) AddHookRequest(r *HookRequest) error {
 		return err
 	}
 	defer tx.Rollback()
-	if r.Hook.ID != 0 {
+	if r.Hook.ID == 0 {
+		// the same agent asking again for a new rule with the same name replaces its open request
+		if _, err := tx.Exec(`DELETE FROM hook_requests WHERE project_id = ? AND agent_id = ? AND hook_id IS NULL AND name = ? COLLATE NOCASE AND status = 'open'`,
+			r.ProjectID, r.AgentID, r.Hook.Name); err != nil {
+			return err
+		}
+	} else {
 		if _, err := tx.Exec(`DELETE FROM hook_requests WHERE project_id = ? AND agent_id = ? AND hook_id = ? AND status = 'open'`,
 			r.ProjectID, r.AgentID, r.Hook.ID); err != nil {
 			return err
@@ -79,9 +86,9 @@ func (s *Store) AddHookRequest(r *HookRequest) error {
 	}
 	created := now()
 	h := r.Hook
-	res, err := tx.Exec(`INSERT INTO hook_requests (project_id, agent_id, hook_id, name, event, matcher, from_col, to_col, col, action, text, enabled, status, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
-		r.ProjectID, r.AgentID, nullID(h.ID), h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column, h.Action, h.Text, h.Enabled, created)
+	res, err := tx.Exec(`INSERT INTO hook_requests (project_id, agent_id, hook_id, hook_updated_at, name, event, matcher, from_col, to_col, col, action, text, enabled, status, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
+		r.ProjectID, r.AgentID, nullID(h.ID), stampOf(h), h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column, h.Action, h.Text, h.Enabled, created)
 	if err != nil {
 		return err
 	}
@@ -139,4 +146,76 @@ func (s *Store) CloseHookRequest(id int64, status string) error {
 		return ErrConflict
 	}
 	return nil
+}
+
+// stampOf: the updated_at kept in a request for an existing rule (NULL for a new one)
+func stampOf(h Hook) any {
+	if h.ID == 0 {
+		return nil
+	}
+	return h.UpdatedAt.UTC().Format(time.RFC3339Nano)
+}
+
+// ErrHookChanged: the rule was changed after the request was made.
+var ErrHookChanged = errors.New("this hook changed after the request; decline it and ask the agent again")
+
+// ApplyHookRequest approves a request in one transaction: it creates the rule (created_by = the agent) or updates the
+// existing one, and closes the request. ErrConflict = already decided, ErrNotFound = the rule is gone (or is not of the
+// request's project), ErrHookChanged = the rule changed after the request, ErrHooksFull. The caller has run CheckHook.
+func (s *Store) ApplyHookRequest(id int64) (Hook, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Hook{}, err
+	}
+	defer tx.Rollback()
+	r, err := scanHookRequest(tx.QueryRow(`SELECT `+hookRequestCols+` FROM hook_requests WHERE id = ?`, id))
+	if err != nil {
+		return Hook{}, err
+	}
+	if r.Status != HookRequestOpen {
+		return Hook{}, ErrConflict
+	}
+	h := r.Hook
+	ts := now()
+	if h.ID != 0 {
+		cur, err := scanHook(tx.QueryRow(`SELECT `+hookCols+` FROM project_hooks WHERE id = ? AND project_id = ?`, h.ID, r.ProjectID))
+		if err != nil {
+			return Hook{}, err
+		}
+		if !cur.UpdatedAt.Equal(h.UpdatedAt) {
+			return Hook{}, ErrHookChanged
+		}
+		if err := mustAffect(tx.Exec(`UPDATE project_hooks SET name = ?, event = ?, matcher = ?, from_col = ?, to_col = ?, col = ?,
+			action = ?, text = ?, enabled = ?, updated_at = ? WHERE id = ?`,
+			h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column, h.Action, h.Text, h.Enabled, ts, h.ID)); err != nil {
+			return Hook{}, err
+		}
+		cur.Name, cur.Event, cur.Matcher, cur.FromCol, cur.ToCol, cur.Column = h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column
+		cur.Action, cur.Text, cur.Enabled, cur.UpdatedAt = h.Action, h.Text, h.Enabled, parseTime(ts)
+		h = cur
+	} else {
+		var count, last int
+		if err := tx.QueryRow(`SELECT COUNT(*), COALESCE(MAX(position), 0) FROM project_hooks WHERE project_id = ?`, r.ProjectID).Scan(&count, &last); err != nil {
+			return Hook{}, err
+		}
+		if count >= MaxHooks {
+			return Hook{}, ErrHooksFull
+		}
+		by := r.AgentID
+		h.ProjectID, h.CreatedBy, h.Position = r.ProjectID, &by, last+1
+		res, err := tx.Exec(`INSERT INTO project_hooks (project_id, name, event, matcher, from_col, to_col, col, action, text, enabled, position, created_by, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			h.ProjectID, h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column, h.Action, h.Text, h.Enabled, h.Position, by, ts, ts)
+		if err != nil {
+			return Hook{}, err
+		}
+		if h.ID, err = res.LastInsertId(); err != nil {
+			return Hook{}, err
+		}
+		h.CreatedAt, h.UpdatedAt = parseTime(ts), parseTime(ts)
+	}
+	if err := mustAffect(tx.Exec(`UPDATE hook_requests SET status = 'approved', decided_at = ? WHERE id = ?`, ts, id)); err != nil {
+		return Hook{}, err
+	}
+	return h, tx.Commit()
 }
