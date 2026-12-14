@@ -50,6 +50,7 @@ func (t *Team) taskFromQuestion(q store.Question, a store.Agent) (store.Task, er
 	if err := t.st.SetQuestionTask(q.ID, task.ID); err != nil {
 		return store.Task{}, err
 	}
+	t.hookEvent(task, store.HookTaskCreated)
 	if m, ok, err := t.st.LastChatRequest(a.ID, q.CreatedAt); err == nil && ok {
 		t.taskMsgAt(task, m.CreatedAt, "requested", actorUser, a.Name, "Asked in chat", m.Text)
 	}

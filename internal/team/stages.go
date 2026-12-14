@@ -232,6 +232,7 @@ func (t *Team) userCreateTask(projectID int64, title, description string, agentI
 			return store.Task{}, err
 		}
 	}
+	t.hookEvent(task, store.HookTaskCreated)
 	t.taskMsg(task, "created", actor, to, created, briefBody(task.Title, task.Description))
 	if len(userFiles) > 0 {
 		t.userFilesEvent(task, to, t.fileLines(task, userFiles))

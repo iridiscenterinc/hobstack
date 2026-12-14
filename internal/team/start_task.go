@@ -50,6 +50,7 @@ func (t *Team) StartTask(c mcp.Caller, title, description, continues string, b m
 	if err := t.st.CreateTask(&task); err != nil {
 		return "", err
 	}
+	t.hookEvent(task, store.HookTaskCreated)
 	t.recordRequest(c, task, a.Name)
 	t.taskMsg(task, "created", a.Name, a.Name, "Started by "+a.Name, briefBody(task.Title, task.Description))
 	t.taskEvent(task, "self_started", a.Name, a.Name+" works on it")

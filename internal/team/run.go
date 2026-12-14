@@ -598,6 +598,7 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 			return err
 		}
 		t.taskEvent(task, "failed", a.Name, fmt.Sprintf("%s's run failed: %s", a.Name, o.Error))
+		t.hookEvent(task, store.HookRunFailed)
 		if task.Status == store.StatusBlocked {
 			t.taskEvent(task, "blocked", actorHobStack, "Blocked: no one can decide, you decide")
 		}
@@ -783,6 +784,12 @@ func (t *Team) recordDenials(ar activeRun, a store.Agent, denials []runner.Denia
 			}
 			seen[key] = true
 			var rerr error
+			openBefore := -1
+			if tid != nil && t.hooks != nil {
+				if n, err := t.st.CountOpenAccessRequests(ar.projectID); err == nil {
+					openBefore = n
+				}
+			}
 			if r.Kind == store.AccessCommand {
 				rerr = t.st.RecordCommandRequest(ar.projectID, a.ID, tid, d.Detail, r.Prefix)
 			} else {
@@ -793,6 +800,12 @@ func (t *Team) recordDenials(ar activeRun, a store.Agent, denials []runner.Denia
 				continue
 			}
 			added = true
+			// a new card opened (a repeated denial merged into an open one does not count)
+			if openBefore >= 0 && task != nil {
+				if n, err := t.st.CountOpenAccessRequests(ar.projectID); err == nil && n > openBefore {
+					t.hookEvent(*task, store.HookNeedsYou)
+				}
+			}
 		}
 		if added {
 			recorded = true

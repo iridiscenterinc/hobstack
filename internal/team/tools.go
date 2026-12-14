@@ -90,6 +90,7 @@ func (t *Team) CreateTask(c mcp.Caller, title, description, assignee, continues,
 	if err := t.st.CreateTask(&task); err != nil {
 		return "", err
 	}
+	t.hookEvent(task, store.HookTaskCreated)
 	t.recordRequest(c, task, lead.Name)
 	t.taskMsg(task, "created", lead.Name, w.Name, "Created by "+lead.Name, briefBody(task.Title, task.Description))
 	t.taskEvent(task, "assigned", lead.Name, "Assigned to "+w.Name)
@@ -151,6 +152,7 @@ func (t *Team) createStageTask(c mcp.Caller, agents []store.Agent, first store.S
 	if err := t.st.CreateTask(&task); err != nil {
 		return "", err
 	}
+	t.hookEvent(task, store.HookTaskCreated)
 	t.recordRequest(c, task, lead.Name)
 	t.taskMsg(task, "created", lead.Name, to, "Created by "+lead.Name, briefBody(task.Title, task.Description))
 	t.taskEvent(task, "assigned", lead.Name, assigned)
@@ -689,6 +691,7 @@ func (t *Team) rejectTask(task *store.Task, feedback string, agents []store.Agen
 		return false, err
 	}
 	t.record(*task, ev)
+	t.hookEvent(*task, store.HookSentBack)
 	if auto {
 		t.autoAccepted(*task, autoAcceptAfterText)
 		if hasRoot {
@@ -910,7 +913,7 @@ func (t *Team) SendBack(c mcp.Caller, ref, feedback string) (string, error) {
 	return fmt.Sprintf("%s sent back to %s (%d/%d).", task.Ref(), worker.Name, task.SendBacks, MaxSendBacks), nil
 }
 
-func (t *Team) ReportDone(c mcp.Caller, ref string, r mcp.Report) (string, error) {
+func (t *Team) ReportDone(c mcp.Caller, ref string, r mcp.Report) (msg string, rerr error) {
 	summary := r.Summary
 	t.work.Lock()
 	defer t.work.Unlock()
@@ -956,6 +959,14 @@ func (t *Team) ReportDone(c mcp.Caller, ref string, r mcp.Report) (string, error
 		return "", err
 	}
 	task.Outcome, task.Verified, task.NotDone, task.DoneMet = outcome, verified, notDone, met
+	// the report is recorded on every successful path below: tell the hooks with the saved task (still under t.work)
+	defer func() {
+		if rerr == nil {
+			if cur, err := t.st.GetTask(task.ID); err == nil {
+				t.hookEvent(cur, store.HookReportSent)
+			}
+		}
+	}()
 	// a new report replaces the agent's old unanswered questions (the new ones come after, via AskDecisions)
 	clearOld := func() {
 		if err := t.st.SetDecisions(task.ID, worker.Name, nil); err != nil {
@@ -1302,6 +1313,7 @@ func (t *Team) AskUser(c mcp.Caller, question string, options []string) (string,
 					body += "\n- " + o
 				}
 				t.taskMsg(task, "asked", a.Name, actorUser, a.Name+" asked you: "+question, body)
+				t.hookEvent(task, store.HookNeedsYou)
 			}
 		}
 	}

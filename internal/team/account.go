@@ -37,6 +37,7 @@ func (t *Team) authFailed(ar activeRun, a store.Agent, msg string) error {
 				return err
 			}
 			t.taskEvent(task, "requeued", actorHobStack, fmt.Sprintf("%s failed to sign in; back in the queue until you fix it", label))
+			t.hookEvent(task, store.HookRunFailed)
 			t.emit(ar.projectID, "task", task)
 		}
 	}
