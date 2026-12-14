@@ -482,3 +482,130 @@ func TestStuckSkipsHeld(t *testing.T) {
 		t.Fatal("not nudged after the hold")
 	}
 }
+
+// A before-move hook on queued -> in progress holds the task as Reconcile sets it In progress: the
+// run does not start; it starts after the hold ends.
+func TestHeldAtStartRunStartsAfterRelease(t *testing.T) {
+	f := setup(t)
+	s := &sink{}
+	f.tm.SetHooks(s)
+	task := f.task(t, "A", f.rook, store.StatusQueued)
+	s.holdAll = true
+	n := f.fs.count()
+	mustReconcile(t, f)
+	s.holdAll = false
+	if f.fs.count() != n {
+		t.Fatalf("the run started while the task was held: %v %v", f.fs.specs[n].Key, s.moves)
+	}
+	got, _ := f.st.GetTask(task.ID)
+	if got.Status != store.StatusInProgress || !s.held[task.ID] {
+		t.Fatalf("task %s held=%v", got.Status, s.held[task.ID])
+	}
+	mustReconcile(t, f) // still held
+	if f.fs.count() != n {
+		t.Fatal("the run started while the task was still held")
+	}
+	s.release(task.ID)
+	mustReconcile(t, f)
+	if f.fs.count() != n+1 {
+		t.Fatalf("the run did not start after the hold: %d, want %d", f.fs.count(), n+1)
+	}
+	mustReconcile(t, f)
+	if f.fs.count() != n+1 {
+		t.Fatal("started twice")
+	}
+
+	// a task that left In progress while held is forgotten: no run
+	q := f.task(t, "B", f.vera, store.StatusQueued)
+	s.holdAll = true
+	mustReconcile(t, f)
+	s.holdAll = false
+	got, _ = f.st.GetTask(q.ID)
+	got.Status = store.StatusQueued
+	got.Stopped = true
+	if err := f.st.SaveTask(&got); err != nil {
+		t.Fatal(err)
+	}
+	s.release(q.ID)
+	n = f.fs.count()
+	mustReconcile(t, f)
+	f.tm.mu.Lock()
+	_, kept := f.tm.lateStart[q.ID]
+	f.tm.mu.Unlock()
+	if kept || f.fs.count() != n {
+		t.Fatalf("kept=%v runs %d, want %d", kept, f.fs.count(), n)
+	}
+}
+
+// The decision note of a held report waits for the release even if the decider has other work.
+func TestHeldReportNoteWaitsForRelease(t *testing.T) {
+	f := setup(t)
+	s := &sink{}
+	f.tm.SetHooks(s)
+	f.task(t, "Other", f.vera, store.StatusReview) // the lead decides this one now
+	f.tm.note(f.p.ID, f.lead.ID, "Other is waiting", false)
+	held := f.task(t, "Held", f.rook, store.StatusInProgress)
+	s.holdAll = true
+	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, held.ID), "", mcp.Report{Summary: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	s.holdAll = false
+	mustReconcile(t, f) // the lead starts for "Other", not for the held report
+	run := f.fs.last(t, f.lead)
+	if strings.Contains(turn(run), "Held") {
+		t.Fatalf("the lead got the held task's note early: %s", turn(run))
+	}
+	if len(undelivered(t, f, f.lead)) != 1 {
+		t.Fatalf("the held note should wait: %+v", undelivered(t, f, f.lead))
+	}
+	f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone})
+	s.release(held.ID)
+	n := f.fs.count()
+	mustReconcile(t, f)
+	if f.fs.count() != n+1 || len(undelivered(t, f, f.lead)) != 0 {
+		t.Fatalf("the lead was not woken after the hold: runs %d, want %d", f.fs.count(), n+1)
+	}
+}
+
+// A user message to a reviewer whose only decision is held is answered at once.
+func TestHeldDecisionDoesNotBlockChat(t *testing.T) {
+	f := setup(t)
+	s := &sink{}
+	f.tm.SetHooks(s)
+	rev := f.agent(t, "Rev", &f.lead, nil)
+	wes := f.agent(t, "Wes", &f.lead, &rev)
+	f.tm.CreateTask(f.leadCaller(), "A", "", "Wes", "", "", mcp.TaskBrief{})
+	task := inProgress(t, f, f.wantStatus(t, 1, store.StatusQueued))
+	s.holdAll = true
+	if _, err := f.tm.ReportDone(f.workerCaller(wes, task.ID), "", mcp.Report{Summary: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	s.holdAll = false
+	if _, err := f.tm.UserMessage(rev.ID, "how is it going?", nil); err != nil {
+		t.Fatal(err)
+	}
+	mustReconcile(t, f)
+	if _, ok := f.fs.lastOK(rev); !ok {
+		t.Fatal("the reviewer did not answer the chat message")
+	}
+	if strings.Contains(turn(f.fs.last(t, rev)), "Check it with review_approve") {
+		t.Fatal("the held review note was delivered early")
+	}
+	if len(undelivered(t, f, rev)) != 1 {
+		t.Fatal("the held review note should wait")
+	}
+}
+
+func TestHeldTaskRefusesBlockedMoves(t *testing.T) {
+	f := setup(t)
+	s := &sink{held: map[int64]bool{}}
+	f.tm.SetHooks(s)
+	b := f.task(t, "B", f.rook, store.StatusBlocked)
+	s.held[b.ID] = true
+	for _, err := range []error{f.tm.AcceptBlocked(b.ID), f.tm.Unblock(b.ID)} {
+		var me MoveError
+		if !errors.As(err, &me) || string(me) != "a hook is running on "+b.Ref() {
+			t.Fatalf("got %v", err)
+		}
+	}
+}

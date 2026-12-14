@@ -71,8 +71,11 @@ type Team struct {
 	// cardHold: project -> the moment of the last account error. Until Start team only the brainstorming
 	// cards touched by the user after it start (the others would fail the same way, each with its own note).
 	cardHold map[int64]time.Time
-	held     int // how many reasons stop new runs (Hold): the update, Claude Code missing
-	wake     chan struct{}
+	// lateStart: tasks set In progress while a before-move hook held them: task -> project. Their run
+	// starts once the hold ends (Reconcile step 1b); guarded by mu.
+	lateStart map[int64]int64
+	held      int // how many reasons stop new runs (Hold): the update, Claude Code missing
+	wake      chan struct{}
 }
 
 type activeRun struct {
@@ -145,16 +148,17 @@ func (t *Team) requestOf(agentID int64, runID string) (store.Message, bool) {
 
 func New(st *store.Store, runs Starter, hub *events.Hub, baseURL string) *Team {
 	return &Team{
-		st:       st,
-		runs:     runs,
-		hub:      hub,
-		baseURL:  baseURL,
-		now:      time.Now,
-		active:   map[int64]activeRun{},
-		tokens:   map[string]mcp.Caller{},
-		pending:  map[int64]bool{},
-		cardHold: map[int64]time.Time{},
-		wake:     make(chan struct{}, 1),
+		st:        st,
+		runs:      runs,
+		hub:       hub,
+		baseURL:   baseURL,
+		now:       time.Now,
+		active:    map[int64]activeRun{},
+		tokens:    map[string]mcp.Caller{},
+		pending:   map[int64]bool{},
+		cardHold:  map[int64]time.Time{},
+		lateStart: map[int64]int64{},
+		wake:      make(chan struct{}, 1),
 	}
 }
 

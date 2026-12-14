@@ -130,21 +130,14 @@ func (t *Team) Reconcile(projectID int64) error {
 			running++
 		}
 	}
-	// Tasks held by a before-move hook: nothing starts on them, and the notes tied to them wait.
-	// The decider / reviewer of a held task waits too (its note is not tied to the task), unless it
-	// also has a decision on a task that is not held.
+	// Tasks held by a before-move hook: nothing starts on them, and the notes tied to them wait
+	// (the review / decision notes of a report carry the task id, so they wait too).
 	heldTask := map[int64]bool{}
-	decides := map[int64]bool{}   // has something to decide on a task that is not held
-	heldOwner := map[int64]bool{} // is the decider of a held task
+	decides := map[int64]bool{} // has something to decide on a task
 	for _, task := range tasks {
-		id := decisionOwnerIn(task, agents, p.Autonomy)
-		switch {
-		case t.isHeld(task.ID):
+		if t.isHeld(task.ID) {
 			heldTask[task.ID] = true
-			if id != 0 {
-				heldOwner[id] = true
-			}
-		case id != 0:
+		} else if id := decisionOwnerIn(task, agents, p.Autonomy); id != 0 {
 			decides[id] = true
 		}
 	}
@@ -208,7 +201,7 @@ func (t *Team) Reconcile(projectID int64) error {
 		return chatNotes(unheld(notes), tasks, a.ID), nil
 	}
 	notifyRun := func(a store.Agent) error {
-		if t.isActive(a.ID) || full(a) || heldOwner[a.ID] && !decides[a.ID] {
+		if t.isActive(a.ID) || full(a) {
 			return nil
 		}
 		notes, err := pendingNotes(a)
@@ -361,6 +354,32 @@ func (t *Team) Reconcile(projectID int64) error {
 		}
 	}
 
+	// begin starts the run on a task already saved In progress and records it. A start that fails puts the
+	// task back in Queued and pauses the project (failed).
+	begin := func(task *store.Task, a store.Agent, msgs []store.Message) error {
+		ctx := ctxFor(a, task.ID)
+		ctx.Stage = stageLine(stages, *task)
+		// a root outside stages answers in text (no report_done), unless it delivers a linked project's request
+		ctx.NoReport = a.ParentID == nil && task.StageID == nil && task.RequestID == nil
+		turn := prompt.TaskTurn(ctx, *task, subtaskLines(task.ID, tasks, byID), t.texts(p.ID, msgs), t.userFileRefs(*task))
+		if err := t.startRunOpts(p, a, agents, runOpts{TaskID: task.ID, Turn: turn, Asks: userAsks(msgs)}); err != nil {
+			task.Status = store.StatusQueued
+			if err := t.saveTask(task); err != nil {
+				return err
+			}
+			failed = true
+			return t.startFailed(p, notify, a, err)
+		}
+		t.taskEvent(*task, "started", a.Name, a.Name+" started working")
+		t.markAnswering(a.ID, msgs)
+		if err := t.delivered(p.ID, msgs); err != nil {
+			return err
+		}
+		t.emit(p.ID, "task", *task)
+		started(a)
+		return nil
+	}
+
 	// 1. the tasks in Queued
 	hasQueued := map[int64]bool{}
 	for i := range tasks {
@@ -435,25 +454,55 @@ func (t *Team) Reconcile(projectID int64) error {
 			}
 			task.NudgedAt = nudgedAt
 		}
-		ctx := ctxFor(a, task.ID)
-		ctx.Stage = stageLine(stages, *task)
-		// a root outside stages answers in text (no report_done), unless it delivers a linked project's request
-		ctx.NoReport = a.ParentID == nil && task.StageID == nil && task.RequestID == nil
-		turn := prompt.TaskTurn(ctx, *task, subtaskLines(task.ID, tasks, byID), t.texts(p.ID, msgs), t.userFileRefs(*task))
-		if err := t.startRunOpts(p, a, agents, runOpts{TaskID: task.ID, Turn: turn, Asks: userAsks(msgs)}); err != nil {
-			task.Status = store.StatusQueued
-			if err := t.saveTask(task); err != nil {
-				return err
-			}
-			return t.startFailed(p, notify, a, err)
+		// a before-move hook (queued -> in progress) holds the task now: no run until it ends (lateStarts)
+		if t.isHeld(task.ID) {
+			t.mu.Lock()
+			t.lateStart[task.ID] = p.ID
+			t.mu.Unlock()
+			t.emit(p.ID, "task", *task)
+			continue
 		}
-		t.taskEvent(*task, "started", a.Name, a.Name+" started working")
-		t.markAnswering(a.ID, msgs)
-		if err := t.delivered(p.ID, msgs); err != nil {
+		if err := begin(task, a, msgs); err != nil || failed {
 			return err
 		}
-		t.emit(p.ID, "task", *task)
-		started(a)
+	}
+
+	// 1b. tasks whose hold ended after they were set In progress: the run starts now, as in step 1
+	t.mu.Lock()
+	var late []int64
+	for id, pid := range t.lateStart {
+		if pid == projectID {
+			late = append(late, id)
+		}
+	}
+	t.mu.Unlock()
+	slices.Sort(late)
+	for _, id := range late {
+		i := slices.IndexFunc(tasks, func(x store.Task) bool { return x.ID == id })
+		forget := i < 0 || tasks[i].Status != store.StatusInProgress
+		if !forget && !t.isHeld(id) {
+			task := &tasks[i]
+			a, ok := byID[task.AssigneeID]
+			if ok && !a.Detached && !t.isActive(a.ID) && !full(a) {
+				msgs, err := t.st.Undelivered(a.ID)
+				if err != nil {
+					return err
+				}
+				msgs = unheld(msgs)
+				if p.TaskSessions {
+					msgs = notesOf(msgs, task.ID)
+				}
+				if err := begin(task, a, msgs); err != nil || failed {
+					return err
+				}
+				forget = true
+			}
+		}
+		if forget {
+			t.mu.Lock()
+			delete(t.lateStart, id)
+			t.mu.Unlock()
+		}
 	}
 
 	// 2. notification runs
@@ -992,6 +1041,9 @@ func (t *Team) resolveBlocked(taskID int64, accept bool) error {
 // resolveBlockedLocked is the body of resolveBlocked; called with t.work locked.
 // note: the user's optional note at Unblock; if not empty it becomes the task's feedback.
 func (t *Team) resolveBlockedLocked(task store.Task, agents []store.Agent, accept bool, note string) error {
+	if err := t.holdError(task); err != nil {
+		return err
+	}
 	if task.Status != store.StatusBlocked {
 		return ErrNotBlocked
 	}

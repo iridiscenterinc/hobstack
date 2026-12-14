@@ -481,6 +481,8 @@ func start(args []string) error {
 	case <-ctx.Done():
 	case err := <-errCh:
 		if !errors.Is(err, http.ErrServerClosed) {
+			hookMgr.KillAll() // the process ends here too
+			mgr.Shutdown()
 			return err
 		}
 	}

@@ -559,7 +559,7 @@ func (t *Team) toReview(task *store.Task, assignee store.Agent, agents []store.A
 		}
 		t.emit(task.ProjectID, "task", *task)
 		if ok {
-			t.note(boss.ProjectID, boss.ID, clip(fmt.Sprintf("%s (review): %s", headline, task.Result)), false)
+			t.noteOnTask(*task, boss.ID, clip(fmt.Sprintf("%s (review): %s", headline, task.Result)))
 		}
 		return boss, nil
 	}
@@ -603,9 +603,9 @@ func (t *Team) toReview(task *store.Task, assignee store.Agent, agents []store.A
 	case !hasWho:
 		t.note(task.ProjectID, assignee.ID, noDeciderText(*task, assignee), true)
 	case task.ReviewStage == store.StageReviewer:
-		t.note(who.ProjectID, who.ID, clip(fmt.Sprintf("%s. Check it with review_approve or review_reject: %s", headline, task.Result)), false)
+		t.noteOnTask(*task, who.ID, clip(fmt.Sprintf("%s. Check it with review_approve or review_reject: %s", headline, task.Result)))
 	default:
-		t.note(who.ProjectID, who.ID, clip(fmt.Sprintf("%s (review): %s", headline, task.Result)), false)
+		t.noteOnTask(*task, who.ID, clip(fmt.Sprintf("%s (review): %s", headline, task.Result)))
 	}
 	t.emit(task.ProjectID, "task", *task)
 	return who, nil
@@ -1186,7 +1186,7 @@ func (t *Team) ReviewApprove(c mcp.Caller, ref, note string) (string, error) {
 		text += " Note: " + n
 	}
 	// the worker's questions: the reviewer received them with the report, now the lead decides
-	t.note(c.ProjectID, boss.ID, t.withOpenDecisions(text, task.ID), false)
+	t.noteOnTask(task, boss.ID, t.withOpenDecisions(text, task.ID))
 	t.note(c.ProjectID, reviewer.ID, "Approved "+task.Ref(), true)
 	t.emit(c.ProjectID, "task", task)
 	t.Kick(c.ProjectID)

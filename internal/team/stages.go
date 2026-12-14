@@ -351,7 +351,7 @@ func (t *Team) advance(task *store.Task, stages []store.Stage, agents []store.Ag
 	if ok {
 		text := fmt.Sprintf("%s went through all stages (last: %s). Decide with accept_task or send_back: %s", task.Ref(), byName, task.Result)
 		// questions asked in stages: at report time nobody decided, now the lead decides
-		t.note(task.ProjectID, boss.ID, t.withOpenDecisions(text, task.ID), false)
+		t.noteOnTask(*task, boss.ID, t.withOpenDecisions(text, task.ID))
 	}
 	t.Kick(task.ProjectID)
 	return fmt.Sprintf("%s went through all stages and is waiting for the lead's decision.", task.Ref()), nil
