@@ -116,11 +116,18 @@ tool call, Reconcile). Required behavior:
   original path would have had (events, notes, Kick, review routing...), then the "entered column" hooks of the new column start.
 - A second move of the same task while one is waiting: the builder decides (proposal: refused with a clear message, "a hook is
   running on T-N").
-- Restart while a before-move hook runs: at Recover the hook counts as stopped and the pending move is applied.
+- Restart while a before-move hook runs: at Recover the hook counts as interrupted and nothing is held any more (the state
+  was already saved); no hooks fire at Recover.
 - The agent's tool call that triggered the move (e.g. report_done) returns normally ("sent; hooks run before it moves to Review").
 
-How the paths are made to wait (a deferred transition recorded on the task, a single transition function the 33 `SaveTask`
-call sites go through, or another way) is the builder's call; it is the main technical risk of this work.
+**Mechanism (decided while planning):** the task's state is saved at once, as today, so every code path keeps reading the truth;
+what waits is everything that acts on the new column. While a task is *held*: the board draws it in the column it came from
+(the held column), Reconcile starts no run on it and delivers no note tied to it, the stuck detector skips it, and the user's /
+agents' new move requests on it are refused. When its before-move hooks end, the hold is lifted, the entered-column hooks
+start, the instruction notes are sent and the project is kicked. All 33 `SaveTask` calls in internal/team go through one
+`saveTask` that compares the board column before and after. Further moves of a held task made by the same operation (e.g. a
+report that is accepted at once) queue their own transition after the current one. The system re-queues (Stop team, server
+start) are not moves and fire no hooks.
 
 ## Seeing hooks on a task
 
@@ -148,8 +155,8 @@ its output. No Needs you card, no system notification.
    / Blocked is not a column (the "Needs you" event covers it).
 2. **While a before-move waits**, the task is "moving": Reconcile does not start a run on it and does not count its agent as busy
    because of it; a second move request is refused with "a hook is running on T-N" (user: toast; an agent's tool: that message
-   as the tool result, which is not an error loop because the agent gets a clear reason); Stop task / Delete stop the hook and
-   **cancel** the pending move; comments and edits work as usual.
+   as the tool result, which is not an error loop because the agent gets a clear reason); Stop task / Delete stop the hook (the
+   state was already saved, so nothing is undone); comments and edits work as usual.
 3. **Entered-column hooks never make anything wait.** Hooks do not fire hooks directly; an instruction note wakes the agent like
    any note, and what the agent then does may fire hooks again (no extra limit, as for any note today).
 4. **Instruction delivery**: a note on the task to the assignee **after** the move (for Before move: the assignee once the task
@@ -163,7 +170,7 @@ its output. No Needs you card, no system notification.
    once per run that ends with an error). Run failed counts account errors and run errors; not a user Stop, not an interrupted
    run at restart, not the unverified-command re-queue.
 7. **Updates and quit**: running B hooks count as work for the automatic update (it waits until none runs, like for agents).
-   A manual update, Quit or a restart kills them: they become interrupted and at Recover their pending moves are applied.
+   A manual update, Quit or a restart kills them: they become interrupted and nothing stays held.
    Stop team does not stop hooks.
 8. **Concurrency**: at most 4 B command hooks run at once per project; more wait in order (their tasks show "Hook: <name>
    waiting…"). No validation of the command text beyond non-empty and a length cap (4000 characters).
