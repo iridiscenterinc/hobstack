@@ -21,6 +21,9 @@ func RunWrapper(file string, stdin io.Reader, stdout, stderr io.Writer, env []st
 	if err == nil {
 		err = json.Unmarshal(data, &rule)
 	}
+	if errors.Is(err, os.ErrNotExist) {
+		return 0 // the rule was deleted while this run was going: stay silent
+	}
 	if err != nil {
 		fmt.Fprintf(stderr, "hobstack hook-run: %v\n", err)
 		return 1 // not 2: a broken rule file must not block the agent
@@ -82,23 +85,29 @@ func runCommand(command string, stdin io.Reader, stdout, stderr io.Writer, env [
 }
 
 // filterOutput removes what would approve a tool from a hook's JSON output: a
-// permissionDecision of allow / ask (with its reason) and the legacy "decision": "approve".
+// permissionDecision other than deny (with its reason) and the legacy "decision": "approve".
 // deny and block stay. Anything that is not a single JSON object is passed through.
 func filterOutput(out []byte) []byte {
 	var obj map[string]any
 	if json.Unmarshal(bytes.TrimSpace(out), &obj) != nil || obj == nil {
 		return out
 	}
+	changed := false
 	if h, ok := obj["hookSpecificOutput"].(map[string]any); ok {
-		if d, _ := h["permissionDecision"].(string); d == "allow" || d == "ask" {
+		if d, has := h["permissionDecision"]; has && d != "deny" { // allow, ask, defer, anything else
 			delete(h, "permissionDecision")
 			delete(h, "permissionDecisionReason")
 			delete(h, "updatedInput") // an input rewrite only makes sense with an approval
+			changed = true
 		}
 	}
 	if d, _ := obj["decision"].(string); d == "approve" {
 		delete(obj, "decision")
 		delete(obj, "reason")
+		changed = true
+	}
+	if !changed {
+		return out // nothing stripped: the original bytes
 	}
 	b, err := json.Marshal(obj)
 	if err != nil {

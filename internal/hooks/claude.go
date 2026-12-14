@@ -29,7 +29,10 @@ func ClaudeHooks(dir, exe string, rules []store.Hook) ([]prompt.HookCmd, error) 
 		return nil, err
 	}
 	var cmds []prompt.HookCmd
-	keep := map[string]bool{}
+	known := map[string]bool{} // every rule that still exists, enabled or not
+	for _, r := range rules {
+		known[strconv.FormatInt(r.ID, 10)+".json"] = true
+	}
 	for _, r := range rules {
 		if !r.Enabled || !store.IsClaudeHookEvent(r.Event) || strings.TrimSpace(r.Text) == "" {
 			continue
@@ -43,7 +46,6 @@ func ClaudeHooks(dir, exe string, rules []store.Hook) ([]prompt.HookCmd, error) 
 		if err := writeIfChanged(path, data); err != nil {
 			return nil, err
 		}
-		keep[name] = true
 		cmds = append(cmds, prompt.HookCmd{Event: r.Event, Matcher: r.Matcher,
 			Command: quoteFor(runtime.GOOS, exe) + " hook-run " + quoteFor(runtime.GOOS, path)})
 	}
@@ -51,8 +53,9 @@ func ClaudeHooks(dir, exe string, rules []store.Hook) ([]prompt.HookCmd, error) 
 	if err != nil {
 		return nil, err
 	}
+	// only files of deleted rules go: a disabled rule's file stays, a run that started earlier still points at it
 	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".json") && !keep[e.Name()] {
+		if strings.HasSuffix(e.Name(), ".json") && !known[e.Name()] {
 			os.Remove(filepath.Join(dir, e.Name())) // best effort: a stale rule file is harmless
 		}
 	}

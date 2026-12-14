@@ -45,6 +45,8 @@ func TestWrapperStripsAllow(t *testing.T) {
 	}{
 		{"allow", `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","permissionDecisionReason":"ok","additionalContext":"keep"}}`, true},
 		{"ask", `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"hm"}}`, true},
+		{"defer", `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"defer","permissionDecisionReason":"later"}}`, true},
+		{"defer", `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"defer","permissionDecisionReason":"later"}}`, true},
 		{"deny", `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no"}}`, false},
 		{"legacy approve", `{"decision":"approve","reason":"fine"}`, true},
 		{"legacy block", `{"decision":"block","reason":"stop"}`, false},
@@ -121,6 +123,11 @@ func TestClaudeHooksFiles(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	for _, name := range []string{"3.json", "4.json"} { // files a run that started earlier may still point at
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := os.WriteFile(filepath.Join(dir, "9.json"), []byte("{}"), 0o600); err != nil { // a deleted rule's file
 		t.Fatal(err)
 	}
@@ -144,12 +151,17 @@ func TestClaudeHooksFiles(t *testing.T) {
 			t.Fatalf("%s mode %v", name, info.Mode())
 		}
 	}
-	for _, name := range []string{"3.json", "4.json", "9.json"} {
+	for _, name := range []string{"3.json", "4.json"} { // existing rules (disabled, board event) keep their files
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Fatalf("%s was deleted: %v", name, err)
+		}
+	}
+	for _, name := range []string{"9.json"} {
 		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
 			t.Fatalf("%s should not exist", name)
 		}
 	}
-	// no rules: the folder is emptied, nothing is passed
+	// no rules at all: every file of a deleted rule goes, nothing is passed
 	if cmds, err := ClaudeHooks(dir, "/x", nil); err != nil || len(cmds) != 0 {
 		t.Fatalf("empty: %v %v", cmds, err)
 	}
