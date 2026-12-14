@@ -46,7 +46,6 @@ func TestWrapperStripsAllow(t *testing.T) {
 		{"allow", `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","permissionDecisionReason":"ok","additionalContext":"keep"}}`, true},
 		{"ask", `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"hm"}}`, true},
 		{"defer", `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"defer","permissionDecisionReason":"later"}}`, true},
-		{"defer", `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"defer","permissionDecisionReason":"later"}}`, true},
 		{"deny", `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no"}}`, false},
 		{"legacy approve", `{"decision":"approve","reason":"fine"}`, true},
 		{"legacy block", `{"decision":"block","reason":"stop"}`, false},
@@ -176,5 +175,23 @@ func TestQuoteForOS(t *testing.T) {
 	}
 	if got := quoteFor("windows", `C:\a b\h.exe`); got != `"C:\a b\h.exe"` {
 		t.Fatalf("windows quote = %s", got)
+	}
+}
+
+// A rule deleted while a run is going: the wrapper stays silent and succeeds.
+func TestWrapperMissingFile(t *testing.T) {
+	code, out, errs := runWrapper(t, filepath.Join(t.TempDir(), "gone.json"), "{}")
+	if code != 0 || out != "" || errs != "" {
+		t.Fatalf("code %d out %q err %q", code, out, errs)
+	}
+}
+
+// Output with nothing to strip is passed byte for byte.
+func TestWrapperKeepsOriginalBytes(t *testing.T) {
+	needUnixShell(t)
+	file := ruleFile(t, store.Hook{Event: store.HookPostToolUse, Action: store.HookActionCommand,
+		Text: `printf '%s' '{ "b":1,  "a":2 }'`})
+	if _, out, _ := runWrapper(t, file, "{}"); out != `{ "b":1,  "a":2 }` {
+		t.Fatalf("out = %q", out)
 	}
 }
