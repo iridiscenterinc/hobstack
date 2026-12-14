@@ -8,6 +8,8 @@ export function moveAction(t, target) {
   const ref = `T-${t.number}`;
   if (!target) return { ok: false, why: "Tasks get here only through the agents' work." };
   if (t.status === "archived") return { ok: false, why: `${ref} was deleted.` };
+  // a before-move hook holds the task in its old column (the server refuses a move too)
+  if (t.hook?.heldColumn) return { ok: false, why: `A hook is running on ${ref}` };
   if (t.status === "in_progress") return { ok: false, why: `An agent is working on ${ref}; wait for it to finish.` };
   if (target === "done") {
     if (t.status === "review") return { ok: true, label: "Accept" };

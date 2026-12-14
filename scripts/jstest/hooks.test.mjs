@@ -73,3 +73,46 @@ test("reorderIds: within one event only", () => {
   assert.equal(reorderIds(rules, 1, 1), null);
   assert.equal(reorderIds(rules, 1, 99), null);
 });
+
+import { heldKey, hookLabel, formatDuration, runTitle, runStatusText } from "../../internal/web/static/js/hooks-logic.js";
+
+test("heldKey maps the held column to the board column key", () => {
+  const st = [{ id: 7 }];
+  assert.equal(heldKey({ hook: { heldColumn: "queued" } }, st), "c0");
+  assert.equal(heldKey({ hook: { heldColumn: "in_progress" } }, st), "c1");
+  assert.equal(heldKey({ hook: { heldColumn: "review" } }, st), "c2");
+  assert.equal(heldKey({ hook: { heldColumn: "done" } }, st), "c3");
+  assert.equal(heldKey({ hook: { heldColumn: "stage:7" } }, st), "s7");
+  assert.equal(heldKey({ hook: { heldColumn: "stage:8" } }, st), null);
+  assert.equal(heldKey({ hook: { heldColumn: "" } }, st), null);
+  assert.equal(heldKey({ hook: null }, st), null);
+  assert.equal(heldKey({}, st), null);
+});
+
+test("hookLabel: running, waiting, failed", () => {
+  assert.deepEqual(hookLabel({ hook: { running: { runId: 1, name: "lint" }, waiting: [] } }), { kind: "running", text: "Hook: lint" });
+  assert.deepEqual(hookLabel({ hook: { running: null, waiting: ["a"] } }), { kind: "waiting", text: "Hook waiting" });
+  assert.deepEqual(hookLabel({ hook: null, hookFailed: "tests" }), { kind: "failed", text: "Hook failed: tests" });
+  assert.equal(hookLabel({ hook: null, hookFailed: "" }), null);
+  assert.equal(hookLabel({}), null);
+});
+
+test("formatDuration", () => {
+  const t0 = "2026-12-14T10:00:00Z";
+  const at = (s) => new Date(Date.parse(t0) + s * 1000).toISOString();
+  assert.equal(formatDuration(t0, at(0.85)), "850 ms");
+  assert.equal(formatDuration(t0, at(4.2)), "4.2 s");
+  assert.equal(formatDuration(t0, at(45)), "45 s");
+  assert.equal(formatDuration(t0, at(65)), "1m 05s");
+  assert.equal(formatDuration(t0, at(3720)), "1h 02m");
+  assert.equal(formatDuration(t0, null, Date.parse(t0) + 12000), "12 s");
+  assert.equal(formatDuration("", null), "");
+});
+
+test("runTitle and runStatusText", () => {
+  const st = [{ id: 7, name: "QA" }];
+  assert.equal(runTitle({ event: "before_move", from: "queued", to: "stage:7" }, st), "Before move · Queued → QA");
+  assert.equal(runTitle({ event: "sent_back" }, st), "Sent back");
+  assert.equal(runStatusText({ status: "failed", exitCode: 3 }), "Failed (exit 3)");
+  assert.equal(runStatusText({ status: "done" }), "OK");
+});

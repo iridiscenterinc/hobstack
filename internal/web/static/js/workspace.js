@@ -28,6 +28,8 @@ import { attachMentions, attachSkills } from "./mentions.js";
 import { openCodeExplorer, shortcutLabel, modKey } from "./code-explorer.js";
 import { libraryProposalBox, librarySharePrompt } from "./library-cards.js";
 import { moveAction, moveTask } from "./board-move.js";
+import { heldKey, hookLabel } from "./hooks-logic.js";
+import { hookLive } from "./task-hooks.js";
 import { deletedPanel } from "./deleted.js";
 import { taskMatcher } from "./omnibox-logic.js";
 import { onPasteFiles, fileThumb, releaseThumb } from "./paste.js";
@@ -964,6 +966,9 @@ export async function workspaceView(root, projectId, route) {
     // a task's column, as a key: a task that waits / works / is blocked in a stage sits in the stage's
     // column; the rest by status (Review also holds the tasks that went through stages and wait for the decision)
     const colKey = (t) => {
+      // a before-move hook holds the task: it stays drawn in the column it is leaving
+      const held = heldKey(t, stages);
+      if (held) return held;
       if (t.stageId && t.status !== "review" && t.status !== "done" && stages.some((s) => s.id === t.stageId)) return "s" + t.stageId;
       return "c" + COLUMNS.findIndex((c) => c.statuses.includes(t.status));
     };
@@ -1669,6 +1674,16 @@ export async function workspaceView(root, projectId, route) {
     return line("idle", who ? `Waiting for ${who.name}` : "Waiting for an agent");
   }
 
+  // hookTag: the card label of a running / waiting project hook (a spinner) or of the hook that failed on the task
+  function hookTag(t) {
+    const h = hookLabel(t);
+    if (!h) return null;
+    const title = h.kind === "failed" ? "A hook command failed on this task. It clears on the next move."
+      : h.kind === "running" ? "A project hook is running on this task" : "A project hook is queued for this task";
+    return el("span", { class: "label-tag hook " + h.kind, title },
+      h.kind === "failed" ? null : el("span", { class: "hook-spin", "aria-hidden": "true" }), h.text);
+  }
+
   function taskCard(t, who, byId, members) {
     const blocked = t.status === "blocked";
     const stage = t.status === "review" ? stageName(t, who, byId) : null;
@@ -1695,6 +1710,7 @@ export async function workspaceView(root, projectId, route) {
       relationTag(t, members),
       t.recurringId ? el("span", { class: "label-tag recurring", title: "From a recurring task" }, "\u21bb recurring") : null,
       stuck ? el("span", { class: "label-tag stuck", title: "No one is moving this task" }, "stuck") : null,
+      hookTag(t),
     ].filter(Boolean);
     const files = t.filesChanged > 0 ? `${t.filesChanged} ${t.filesChanged === 1 ? "file" : "files"}` : null;
     return el("button", {
@@ -2328,6 +2344,12 @@ export async function workspaceView(root, projectId, route) {
       if (ev.type === "mcp_auth") { scheduleReload(); return; }
       // Run history: only on task changes (a new run, a status, attached files), not on every message
       if (ev.type === "task") runHistory?.refresh();
+      // a hook run's output chunk only touches the open task's Hooks tab, not the whole board
+      if (ev.type === "hook") {
+        if (ev.data?.chunk) hookLive.add(ev.data.runId, ev.data.chunk);
+        modal?.refreshHooks?.();
+        if (ev.data?.chunk) return;
+      }
       scheduleReload();
     },
   });

@@ -119,3 +119,65 @@ export function reorderIds(rules, fromId, toId) {
   ids.splice(to, 0, fromId);
   return ids;
 }
+
+// ---- hooks on tasks (board card and task modal) ----
+
+// heldKey: the board column key ("c0".."c3" standard, "s<id>" stage) a task is drawn in while a before-move hook holds it,
+// or null when it is not held (or its stage no longer exists). heldColumn is "queued|in_progress|review|done|stage:<id>".
+const STD_KEYS = { queued: "c0", in_progress: "c1", review: "c2", done: "c3" };
+export function heldKey(task, stages) {
+  const h = task?.hook?.heldColumn;
+  if (!h) return null;
+  if (STD_KEYS[h]) return STD_KEYS[h];
+  if (h.startsWith("stage:")) {
+    const id = Number(h.slice(6));
+    return (stages || []).some((s) => s.id === id) ? "s" + id : null;
+  }
+  return null;
+}
+
+// hookLabel: the short card label of a task's hook state, or null. kind: "running" | "waiting" | "failed".
+// A failure shows only while nothing runs (the next move clears it on the server).
+export function hookLabel(task) {
+  const h = task?.hook;
+  if (h?.running) return { kind: "running", text: `Hook: ${h.running.name}` };
+  if (h?.waiting?.length) return { kind: "waiting", text: "Hook waiting" };
+  if (task?.hookFailed) return { kind: "failed", text: `Hook failed: ${task.hookFailed}` };
+  return null;
+}
+
+// formatDuration: "850 ms", "4.2 s", "1m 05s", "1h 02m"; no end = running until now.
+export function formatDuration(startedAt, endedAt, now = Date.now()) {
+  const s = Date.parse(startedAt);
+  if (!s) return "";
+  const end = endedAt ? Date.parse(endedAt) : now;
+  const ms = Math.max(0, end - s);
+  if (ms < 1000) return `${ms} ms`;
+  if (ms < 10000) return `${(ms / 1000).toFixed(1)} s`;
+  const sec = Math.round(ms / 1000);
+  if (sec < 60) return `${sec} s`;
+  const m = Math.floor(sec / 60);
+  if (m < 60) return `${m}m ${String(sec % 60).padStart(2, "0")}s`;
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+}
+
+// runTitle: "Before move · In progress → Review" for a run row (event label, plus the move for before_move).
+export function runTitle(run, stages) {
+  const ev = eventOf(run.event);
+  const label = ev ? ev.label : run.event;
+  if (run.event === "before_move") return `${label} · ${columnLabel(run.from, stages)} → ${columnLabel(run.to, stages)}`;
+  return label;
+}
+
+// runStatusText: the status word for a run row ("Failed (exit 3)").
+export function runStatusText(run) {
+  switch (run.status) {
+    case "waiting": return "Waiting";
+    case "running": return "Running";
+    case "done": return "OK";
+    case "failed": return run.exitCode != null ? `Failed (exit ${run.exitCode})` : "Failed";
+    case "stopped": return "Stopped";
+    case "interrupted": return "Interrupted";
+    default: return run.status;
+  }
+}

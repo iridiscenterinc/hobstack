@@ -13,6 +13,7 @@ import { onPasteFiles } from "./paste.js";
 import { questionBox } from "./questions.js";
 import { taskSummary } from "./task-summary.js";
 import { hasSummary } from "./task-summary-logic.js";
+import { hooksView, outputOf } from "./task-hooks.js";
 
 // Labels for task states (the pill in the modal header).
 const STATUS = {
@@ -106,9 +107,13 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
   const tabFlow = el("button", { type: "button", class: "tab", role: "tab", "aria-controls": flowPane.id, onclick: () => setTab("flow") }, "Flow");
   // the mods' tabs (mods.js) after Flow; their tab names are "mod:<slug>.<id>"
   const modTabs = modTaskTabs((name) => setTab(name));
+  // the Hooks tab: only while the task has hook runs (syncHooks)
+  const hooks = hooksView();
+  const hooksPane = el("div", { id: `hooks-${taskId}`, role: "tabpanel", hidden: true }, hooks.el);
+  const tabHooks = el("button", { type: "button", class: "tab", role: "tab", "aria-controls": hooksPane.id, hidden: true, onclick: () => setTab("hooks") }, "Hooks");
   const tabsSection = el("section", { class: "modal-section", hidden: true },
-    el("div", { class: "modal-tabs", role: "tablist" }, tabHist, tabConv, tabCmd, tabFiles, tabFlow, modTabs.buttons),
-    convPane, histPane, cmdPane, filesPane, flowPane, modTabs.panes);
+    el("div", { class: "modal-tabs", role: "tablist" }, tabHist, tabConv, tabCmd, tabFiles, tabHooks, tabFlow, modTabs.buttons),
+    convPane, histPane, cmdPane, filesPane, hooksPane, flowPane, modTabs.panes);
   // the agent's open question on this task (from ask_user): answered right under the summary (the comments form is hidden meanwhile);
   // redrawn only when the question changes, so a half-typed answer is not lost
   const questionSlot = el("div", { class: "modal-question" });
@@ -506,9 +511,10 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
 
   function applyTab() {
     if (tab === "commands" && tabCmd.hidden && chgCount !== null) tab = "history"; // without commands, the tab does not exist
-    const names = ["conversation", "history", "commands", "files", "flow"];
-    const tabs = [tabConv, tabHist, tabCmd, tabFiles, tabFlow];
-    const panes = [convPane, histPane, cmdPane, filesPane, flowPane];
+    if (tab === "hooks" && tabHooks.hidden && hooksLoaded) tab = "history"; // without hook runs, no tab
+    const names = ["conversation", "history", "commands", "files", "hooks", "flow"];
+    const tabs = [tabConv, tabHist, tabCmd, tabFiles, tabHooks, tabFlow];
+    const panes = [convPane, histPane, cmdPane, filesPane, hooksPane, flowPane];
     names.forEach((n, i) => {
       const on = tab === n;
       tabs[i].setAttribute("aria-selected", String(on));
@@ -520,6 +526,31 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
     syncModified();
     syncFiles();
     syncFlow();
+    syncHooks();
+  }
+
+  // syncHooks: the task's hook runs (GET /hooks) on every drawing of the modal and on the "hook" events of the
+  // stream (refreshHooks); the tab exists only while there are runs. A response that is the same is not redrawn.
+  let hooksSeq = 0, hooksKey = null, hooksLoaded = false;
+  async function syncHooks() {
+    if (!data) return;
+    const my = ++hooksSeq;
+    try {
+      const runs = await api(`/api/tasks/${taskId}/hooks`);
+      if (destroyed || my !== hooksSeq) return;
+      hooksLoaded = true;
+      const key = JSON.stringify(runs.map((r) => [r.id, r.status, r.exitCode, outputOf(r).length, r.endedAt]));
+      tabHooks.hidden = !runs.length;
+      const running = runs.some((r) => r.status === "running");
+      tabHooks.replaceChildren("Hooks", runs.length ? el("span", { class: "tab-count" }, ` (${runs.length})`) : "",
+        running ? el("span", { class: "hook-spin", "aria-hidden": "true" }) : "");
+      if (key !== hooksKey) { hooksKey = key; hooks.show(runs, project.stages || []); }
+      if (tab === "hooks" && !runs.length) setTab("history");
+    } catch (err) {
+      if (destroyed || my !== hooksSeq) return;
+      hooksKey = null;
+      hooks.error(err.message);
+    }
   }
 
   // syncModified: /modified (files of the task and of its sub-tasks) is requested when the task's
@@ -852,6 +883,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
     taskId,
     tab: () => tab,
     flowOpen: flow.open,
+    refreshHooks: () => syncHooks(),
     // refresh: after a project reload (SSE) we reload the task
     refresh(p) {
       if (destroyed) return;
