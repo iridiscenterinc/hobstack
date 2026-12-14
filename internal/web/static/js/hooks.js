@@ -6,7 +6,7 @@ import { api } from "./api.js";
 import { el, toast } from "./ui.js";
 import {
   EVENTS, MAX_HOOKS, MAX_NAME, MAX_TEXT, groups, eventOf, columnOptions, ruleSummary, validate, normalize,
-  groupByEvent, reorderIds, authorLabel,
+  groupByEvent, reorderIds, authorLabel, MATCHER_TOOLS, parseMatcher, joinMatcher,
 } from "./hooks-logic.js";
 
 const EMPTY = { name: "", event: "PostToolUse", matcher: "", from: "", to: "", column: "", action: "command", text: "", enabled: true };
@@ -146,15 +146,37 @@ export function hooksPane(projectId, getStages, getAgents = () => []) {
           disabled: a === "instruction" && !e.instruction, title: a === "instruction" && !e.instruction ? "This event can only run a command" : null,
           onclick: () => { d.action = a; paint(); } }, a === "command" ? "Command" : "Instruction")));
 
+      // the tool matcher as ticks with a short description, plus a field for any other name or pattern
+      function matcherField() {
+        const m = parseMatcher(d.matcher);
+        const summary = el("p", { class: "hint hook-matcher-sum" });
+        const sync = () => {
+          d.matcher = joinMatcher(m.picked, m.other);
+          summary.textContent = d.matcher ? `Runs on: ${d.matcher.split("|").join(", ")}` : "Nothing ticked: runs on every tool.";
+        };
+        const groupsOf = [...new Set(MATCHER_TOOLS.map((t) => t.group))];
+        const box = el("div", { class: "hook-matcher" }, groupsOf.map((g) => el("fieldset", { class: "hook-matcher-group" },
+          el("legend", {}, g),
+          MATCHER_TOOLS.filter((t) => t.group === g).map((t) => el("label", { class: "hook-tool" },
+            el("input", { type: "checkbox", checked: m.picked.has(t.key),
+              onchange: (x) => { if (x.target.checked) m.picked.add(t.key); else m.picked.delete(t.key); sync(); } }),
+            el("span", { class: "hook-tool-text" },
+              el("span", { class: "hook-tool-name" }, t.label || t.key),
+              el("span", { class: "hook-tool-desc" }, t.desc)))))));
+        const other = el("input", { type: "text", value: m.other, placeholder: "Other tool names or a pattern, e.g. mcp__team__create_task",
+          oninput: (x) => { m.other = x.target.value; sync(); } });
+        sync();
+        return el("div", { class: "field" }, el("label", {}, "Tools \u00b7 optional"), box,
+          el("div", { class: "field" }, other), summary);
+      }
+
       const err = (k) => errs[k] ? el("p", { class: "hint hook-err" }, errs[k]) : null;
       box.append(...[
         el("div", { class: "hook-fields" },
           el("div", { class: "field" }, el("label", {}, "Name"), name, err("name")),
           el("div", { class: "field" }, el("label", {}, "Event"), event, err("event"))),
         e.hint ? el("p", { class: "hint" }, e.hint) : null,
-        e.matcher ? el("div", { class: "field" }, el("label", {}, "Tool matcher \u00b7 optional"),
-          el("input", { type: "text", value: d.matcher, placeholder: "Edit|Write, Bash … empty = every tool",
-            oninput: (x) => { d.matcher = x.target.value; } })) : null,
+        e.matcher ? matcherField() : null,
         e.move ? el("div", { class: "hook-fields" },
           el("div", { class: "field" }, el("label", {}, "From"), colSelect("from", true), gone("from") ? el("p", { class: "hint warn" }, "This column was removed.") : null),
           el("div", { class: "field" }, el("label", {}, "To"), colSelect("to", true), gone("to") ? el("p", { class: "hint warn" }, "This column was removed.") : null)) : null,

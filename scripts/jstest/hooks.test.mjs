@@ -135,3 +135,17 @@ test("authorLabel: the user's own rule has none, an agent's names it, a deleted 
   assert.equal(authorLabel({ createdBy: 4 }, agents), "Created by Rook");
   assert.equal(authorLabel({ createdBy: 9 }, agents), "Created by an agent");
 });
+
+import { MATCHER_TOOLS, parseMatcher, joinMatcher } from "../../internal/web/static/js/hooks-logic.js";
+
+test("parseMatcher / joinMatcher: ticks for known tools, the rest kept as typed", () => {
+  const m = parseMatcher(" Write|Edit | mcp__team__create_task|Bash ");
+  assert.deepEqual([...m.picked].sort(), ["Bash", "Edit", "Write"]);
+  assert.equal(m.other, "mcp__team__create_task");
+  assert.equal(joinMatcher(m.picked, m.other), "Edit|Write|Bash|mcp__team__create_task");
+  assert.equal(joinMatcher(new Set(), ""), "");
+  assert.equal(joinMatcher(new Set(["Edit"]), "Edit|x"), "Edit|x");
+  assert.deepEqual([...parseMatcher("mcp__.*").picked], ["mcp__.*"]);
+  assert.equal(parseMatcher("bash").other, "bash");
+  assert.ok(MATCHER_TOOLS.every((t) => t.desc));
+});

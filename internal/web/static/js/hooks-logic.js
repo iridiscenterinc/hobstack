@@ -200,3 +200,38 @@ export function heldNotice(task, hook, stages) {
   const what = hook.running ? `hook ${hook.running.name}` : "hooks";
   return `Moving to ${target} \u2014 waiting for ${what}`;
 }
+
+// MATCHER_TOOLS: the tools offered as ticks for the tool matcher (Pre/PostToolUse), in the order shown. key goes
+// into the matcher as written (Claude Code matches tool names exactly, case included; "|" joins several).
+export const MATCHER_TOOLS = [
+  { group: "Change files", key: "Edit", desc: "Changes part of a file" },
+  { group: "Change files", key: "Write", desc: "Creates or overwrites a file" },
+  { group: "Change files", key: "MultiEdit", desc: "Several changes in one file" },
+  { group: "Change files", key: "NotebookEdit", desc: "Edits a Jupyter notebook" },
+  { group: "Read and search", key: "Read", desc: "Reads a file" },
+  { group: "Read and search", key: "Glob", desc: "Finds files by name" },
+  { group: "Read and search", key: "Grep", desc: "Searches inside files" },
+  { group: "Commands and web", key: "Bash", desc: "Runs a shell command" },
+  { group: "Commands and web", key: "WebFetch", desc: "Opens a web page" },
+  { group: "Commands and web", key: "WebSearch", desc: "Searches the web" },
+  { group: "Other", key: "Skill", desc: "Loads a skill" },
+  { group: "Other", key: "mcp__.*", label: "Any MCP tool", desc: "Tools of MCP servers (Jira, a browser...) and HobStack's own" },
+];
+
+// parseMatcher splits a matcher into the offered tools that are ticked and the rest (kept as typed, joined by "|").
+export function parseMatcher(m) {
+  const picked = new Set();
+  const other = [];
+  for (const part of String(m || "").split("|").map((x) => x.trim()).filter(Boolean)) {
+    if (MATCHER_TOOLS.some((t) => t.key === part)) picked.add(part);
+    else other.push(part);
+  }
+  return { picked, other: other.join("|") };
+}
+
+// joinMatcher builds the matcher back: the ticked tools in MATCHER_TOOLS order, then the other text.
+export function joinMatcher(picked, other) {
+  const parts = MATCHER_TOOLS.filter((t) => picked.has(t.key)).map((t) => t.key);
+  const rest = String(other || "").split("|").map((x) => x.trim()).filter(Boolean);
+  return [...new Set([...parts, ...rest])].join("|");
+}

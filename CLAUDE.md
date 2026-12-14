@@ -897,7 +897,7 @@ Manager.Busy() > 0 keeps the automatic update waiting (cmd/hobstack autoUpdate),
 /api/projects/{id}/hooks, PUT /api/projects/{id}/hooks/order {ids}, PUT/DELETE /api/hooks/{id} (PUT = full replace), GET
 /api/tasks/{id}/hooks (the runs, with the live tail of running ones and `command` = the rule's current command, "" if deleted), POST /api/hook-runs/{id}/stop; the tasks carry `hook` {heldColumn,
 running, waiting} and `hookFailed`; the SSE event `hooks` {projectId} on rule changes. UI: the Hooks tab of the project page (hooks.js, refreshed by the page's own stream on "hooks" events; old #/p/<id>/edit?tab=hooks links redirect there;
-hooks-logic.js tested: grouped by event, on / off, add / edit, drag to reorder within an event, a warning on commands), the card labels
+hooks-logic.js tested: grouped by event, on / off, add / edit, the tool matcher as ticks with a short description per tool (MATCHER_TOOLS, parseMatcher / joinMatcher; names or patterns not in the list stay in an Other field), drag to reorder within an event, a warning on commands), the card labels
 (teal "Hook: <name> running…" with a spinner and a Stop (confirm, POST stop; no modal, no drag), "Hook waiting", red "Hook failed") and
 the Hooks tab of the task modal (task-hooks.js: output, the command, Stop hook; /hooks re-read only for the open task's events, one request
 at a time, >= 500 ms apart), the notice "Moving to <column> - waiting for hook <name>"); board-move.js refuses drags of a held task. Not in packages / Share as

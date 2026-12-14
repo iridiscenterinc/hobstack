@@ -2817,3 +2817,14 @@ textarea.sh-readme { font: 12.5px/1.55 var(--mono); min-height: 360px; }
 
 /* an agent's command hook, in Needs you (hook-requests.js) */
 .hook-request-cmd { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow: auto; }
+/* Hooks: the tool matcher as ticks, grouped, each with a short description */
+.hook-matcher { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.hook-matcher-group { margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm, 8px); display: grid; gap: 4px; align-content: start; }
+.hook-matcher-group legend { padding: 0 4px; font-size: 12px; color: var(--muted); }
+.hook-tool { display: flex; align-items: flex-start; gap: 8px; padding: 3px 2px; cursor: pointer; border-radius: 6px; }
+.hook-tool:hover { background: rgba(255, 255, 255, .04); }
+.hook-tool input { margin-top: 3px; }
+.hook-tool-text { display: grid; gap: 1px; }
+.hook-tool-name { font-family: var(--mono); font-size: 12.5px; }
+.hook-tool-desc { font-size: 12px; color: var(--muted); }
+.hook-matcher-sum { margin: 0; }
