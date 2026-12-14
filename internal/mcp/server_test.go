@@ -571,11 +571,26 @@ func TestCreateTaskSchemaWithStages(t *testing.T) {
 		}
 		return ""
 	}
-	if got := required("lead"); got != `["title","assignee","goal","done_when"]` {
+	// one schema with and without stages: Claude Code keeps a tool's schema for the whole session (--resume),
+	// so a stage column added later must not need a different schema
+	if got := required("lead"); got != `["title","goal","done_when"]` {
 		t.Fatalf("without stages: %s", got)
 	}
 	if got := required("stagelead"); got != `["title","goal","done_when"]` {
 		t.Fatalf("with stages: %s", got)
+	}
+	schemaOf := func(token string) string {
+		_, resp := rpc(t, ts, token, `{"jsonrpc":"2.0","id":4,"method":"tools/list"}`)
+		for _, tool := range result(t, resp)["tools"].([]any) {
+			if m := tool.(map[string]any); m["name"] == "create_task" {
+				b, _ := json.Marshal(m)
+				return string(b)
+			}
+		}
+		return ""
+	}
+	if a, b := schemaOf("lead"), schemaOf("stagelead"); a != b || !strings.Contains(a, `"stage"`) {
+		t.Fatalf("create_task differs with stages:\n%s\n%s", a, b)
 	}
 	// both variants have the optional continues argument
 	for _, token := range []string{"lead", "stagelead"} {

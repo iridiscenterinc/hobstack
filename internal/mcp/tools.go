@@ -38,18 +38,7 @@ func str(desc string) map[string]any {
 }
 
 var leadTools = []Tool{
-	{
-		Name:        "create_task",
-		Description: "Creates a new task in Queued and assigns it to a worker on your team. The worker receives it automatically.",
-		InputSchema: schema([]string{"title", "assignee", "goal", "done_when"}, map[string]any{
-			"title":       str("Short, clear title"),
-			"goal":        goalArg,
-			"done_when":   doneWhenArg,
-			"description": str("What needs to be done, acceptance criteria, relevant files"),
-			"assignee":    str("The worker's name, exactly as in the team list"),
-			"continues":   str(continuesArg),
-		}),
-	},
+	createTaskTool,
 	{
 		Name:        "list_tasks",
 		Description: "Lists the project's tasks, with status, worker and result.",
@@ -79,20 +68,22 @@ var leadTools = []Tool{
 	},
 }
 
-// createTaskInStages: create_task in a project with stages (own columns). Stages are optional:
-// without stage the task goes to an agent in the direct team, as without stages.
-var createTaskInStages = Tool{
+// createTaskTool: one schema for every lead, with or without stages. Claude Code keeps a tool's schema
+// from the first time a session loads it and reuses it on --resume, so a schema that changed with the
+// project (a stage column added later) never reached a resumed session; the backend refuses a stage
+// in a project without stages.
+var createTaskTool = Tool{
 	Name: "create_task",
-	Description: "Creates a new task. Without stage it goes to a worker on your direct team (assignee required) and moves through Queued, In progress and Review as usual. " +
-		"With stage it enters that board stage: the first free agent in the stage takes it, it moves through the next stages, and after the last stage you decide (accept_task / send_back). " +
+	Description: "Creates a new task. Without stage it goes to a worker on your direct team (assignee required), in Queued, and moves through In progress and Review as usual. " +
+		"With stage (only in projects with board stages, listed in your turn) it enters that stage: the first free agent in the stage takes it, it moves through the next stages, and after the last stage you decide (accept_task / send_back). " +
 		"A stage with no agents only holds the task until the user assigns it: the task is standalone, not your subtask, and your task does not wait for it.",
 	InputSchema: schema([]string{"title", "goal", "done_when"}, map[string]any{
 		"title":       str("Short, clear title"),
 		"goal":        goalArg,
 		"done_when":   doneWhenArg,
 		"description": str("What needs to be done, acceptance criteria, relevant files"),
-		"assignee":    str("The worker's name. Required without stage; with stage optional (an agent from that stage to take it first; empty = the first free agent)"),
-		"stage":       str("Optional: the board stage the task enters, by name, exactly as in the stages list"),
+		"assignee":    str("The worker's name, exactly as in the team list. Required without stage; with stage optional (an agent from that stage to take it first; empty = the first free agent)"),
+		"stage":       str("Optional, only in projects with board stages: the stage the task enters, by name, exactly as in the stages list"),
 		"continues":   str(continuesArg),
 	}),
 }
@@ -627,9 +618,6 @@ func toolsFor(c Caller) []Tool {
 	out := []Tool{}
 	if c.IsLead {
 		out = append(out, leadTools...)
-		if c.HasStages {
-			out[0] = createTaskInStages
-		}
 	}
 	if c.CanAddAgents {
 		// a root without a team gets create_task / list_tasks so it can give work to the new agent in the same run
