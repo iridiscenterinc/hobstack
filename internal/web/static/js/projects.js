@@ -353,6 +353,7 @@ function formTabs(id, form, stages) {
   const panes = new Map(); // tab -> its pane (the form's panes are attached after the form is built)
   const buttons = new Map();
   const counts = new Map();
+  let hooksNode = null;
   const t = { bar: el("div", { class: "modal-tabs form-tabs", role: "tablist" }), panes, current: "general" };
   for (const [key, label, kind] of FORM_TABS) {
     const count = el("span", { class: "count" });
@@ -362,9 +363,9 @@ function formTabs(id, form, stages) {
     counts.set(key, count);
     t.bar.append(b);
     // Hooks saves each rule on its own, like the Library tabs
+    if (key === "hooks") hooksNode = hooksPane(id, stages, (n) => { count.textContent = n ? String(n) : ""; });
     panes.set(key, key === "hooks"
-      ? el("div", { role: "tabpanel", class: "form-tab-pane", hidden: true },
-        hooksPane(id, stages, (n) => { count.textContent = n ? String(n) : ""; }))
+      ? el("div", { role: "tabpanel", class: "form-tab-pane", hidden: true }, hooksNode)
       : kind ? el("div", { role: "tabpanel", class: "form-tab-pane", hidden: true },
         libraryInstalls(id, kind, paintCounts)) : null);
   }
@@ -381,6 +382,7 @@ function formTabs(id, form, stages) {
   }
   t.select = (key, push) => {
     t.current = key;
+    if (key === "hooks") hooksNode?.activate(); // its stream opens only now
     if (key === "tools") buttons.get(key).hidden = false;
     for (const [k, b] of buttons) b.setAttribute("aria-selected", String(k === key));
     for (const [k, p] of panes) if (p) p.hidden = k !== key;

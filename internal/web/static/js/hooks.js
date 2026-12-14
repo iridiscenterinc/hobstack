@@ -26,14 +26,33 @@ export function hooksPane(projectId, stages, onCount) {
     } catch (err) { toast(err.message); }
   }
 
-  // a rule change from another tab or an agent: re-read, unless the user is typing in the form
-  const stream = openStream(`/api/projects/${projectId}/events`, {
-    onEvent: (ev) => {
-      if (!root.isConnected) { stream.close(); return; }
-      if (ev.type === "hooks" && !editing) load();
-    },
-    onResync: () => { if (root.isConnected && !editing) load(); },
-  });
+  // The project's stream opens only when the tab is first shown (root.activate) and closes as soon as the pane
+  // leaves the DOM (checked every 3 s: the page is replaced on a route change).
+  let stream = null;
+  let dirty = false; // a hooks event arrived while the form was open: re-read after it closes
+  function activate() {
+    if (stream) return;
+    stream = openStream(`/api/projects/${projectId}/events`, {
+      onEvent: (ev) => {
+        if (ev.type !== "hooks") return;
+        if (editing) dirty = true; else load();
+      },
+      onResync: () => { if (editing) dirty = true; else load(); },
+    });
+    const watch = setInterval(() => {
+      if (root.isConnected) return;
+      clearInterval(watch);
+      stream.close();
+      stream = null;
+    }, 3000);
+  }
+  root.activate = activate;
+
+  // leaveForm: the form is closed; catch up with what changed meanwhile
+  function leaveForm() {
+    editing = draft = null;
+    if (dirty) { dirty = false; load(); } else draw();
+  }
 
   async function save(rule) {
     const body = normalize(rule);
@@ -73,7 +92,7 @@ export function hooksPane(projectId, stages, onCount) {
     draw();
   }
 
-  function cancel() { editing = draft = null; draw(); }
+  function cancel() { leaveForm(); }
 
   function row(r) {
     const off = !r.enabled;
@@ -126,6 +145,8 @@ export function hooksPane(projectId, stages, onCount) {
           EVENTS.filter((x) => x.group === g).map((x) => el("option", { value: x.key, selected: x.key === d.event }, x.label)))));
       const colSelect = (key, any) => el("select", { onchange: (x) => { d[key] = x.target.value; } },
         any ? el("option", { value: "", selected: !d[key] }, "Any column") : el("option", { value: "", selected: !d[key], disabled: true }, "Choose a column…"),
+        // a removed stage: show the truth, selected and not choosable
+        gone(key) ? el("option", { value: d[key], selected: true, disabled: true }, "Removed column") : null,
         columnOptions(stages).map((c) => el("option", { value: c.key, selected: c.key === d[key] }, c.label)));
       // the stage a rule points at may have been removed: keep it visible so saving does not silently change it
       const gone = (key) => d[key] && !columnOptions(stages).some((c) => c.key === d[key]);
