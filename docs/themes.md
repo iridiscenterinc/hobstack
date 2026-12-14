@@ -132,7 +132,7 @@ The active variants are attributes on `<html>`, for example
 | `nav` | `top` · `side` · `rail` | `top`: the two-row bar. `side`: row 1 (logo, project tabs, team, Start/Stop) becomes a left sidebar with the tab names. `rail`: the same sidebar narrow, tabs as colored initials. |
 | `board` | `columns` · `list` · `grid` | `columns`: side by side. `list`: each column is a full-width section, cards as rows. `grid`: each column is a section of larger tiles. Needs you sits above the board in `list` / `grid`. |
 | `chat` | `drawer` · `docked` · `floating` | `drawer`: over the board. `docked`: beside the board, which gets narrower. `floating`: a window in the bottom-right corner. |
-| `card` | `normal` · `compact` · `large` | The task cards' size; `compact` hides the second line. |
+| `card` | `normal` · `compact` · `large` | The task cards' size; `compact` keeps the second line only when it matters (an agent working, blocked, waiting on you). |
 | `density` | `normal` · `compact` · `airy` | The spacing of the board, chat, Projects / Memory tables, Settings rows and modals. |
 | `projects` | `table` · `cards` · `list` | The Projects page. `table`: the table with columns. `cards`: a grid of tiles (initial, name, status, team, progress, activity, cost). `list`: one compact line per project. |
 | `brand` | `icon` · `name` | The logo in the navigation. `icon`: the logo alone. `name`: the logo and "HobStack" in `--display` (always in the sidebar; on the top bar only in a window at least 1280 px wide, so the project tabs keep their room; the rail always shows the logo alone). |

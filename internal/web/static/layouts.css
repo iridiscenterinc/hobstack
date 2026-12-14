@@ -241,9 +241,10 @@ html[data-board="list"] .task-foot .avatar.empty, html[data-board="grid"] .task-
 html[data-card="compact"] .task-foot .avatar.empty, html[data-card="large"] .task-foot .avatar.empty { padding: 0; margin: 0; }
 
 /* ---------- card: compact and large ----------
-   normal is today's card. compact: no state line, tighter padding, a smaller title and avatar. large: more room,
+   normal is today's card. compact: only the state lines that matter (an agent working, blocked, waiting on you; the
+   quiet "waiting for ..." lines are hidden), tighter padding, a smaller title and avatar. large: more room,
    a bigger title and avatar (and wider columns / tiles to hold them). */
-html[data-card="compact"] .task-line { display: none; }
+html[data-card="compact"] .task-line.idle { display: none; }
 html[data-card="compact"] .task { padding: var(--sp-2) var(--sp-3); gap: var(--sp-1); }
 html[data-card="compact"] .task-title { font-size: 14px; line-height: 1.35; }
 html[data-card="compact"] .task-foot { min-height: 20px; gap: 10px; font-size: 12.5px; }
