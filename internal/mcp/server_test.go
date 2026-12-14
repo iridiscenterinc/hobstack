@@ -197,6 +197,37 @@ func (f *fakeBackend) DeleteRecurringFor(c Caller, ref string) (string, error) {
 	return "ok", f.err
 }
 
+func (f *fakeBackend) ListHooksFor(c Caller) (string, error) {
+	f.calls = append(f.calls, "list_hooks")
+	return "No hooks in this project.", f.err
+}
+
+func (f *fakeBackend) CreateHookFor(c Caller, in HookFields) (string, error) {
+	f.calls = append(f.calls, fmt.Sprintf("create_hook|%s|%s|%s|%s|%s|%s", *in.Name, *in.Event, *in.Action, *in.Text, hookOpt(in.To), hookOpt(in.Matcher)))
+	return "ok", f.err
+}
+
+func (f *fakeBackend) UpdateHookFor(c Caller, ref string, in HookFields) (string, error) {
+	en := "-"
+	if in.Enabled != nil {
+		en = fmt.Sprint(*in.Enabled)
+	}
+	f.calls = append(f.calls, fmt.Sprintf("update_hook|%s|%s|%s|%s", ref, hookOpt(in.Name), hookOpt(in.To), en))
+	return "ok", f.err
+}
+
+func (f *fakeBackend) DeleteHookFor(c Caller, ref string) (string, error) {
+	f.calls = append(f.calls, "delete_hook|"+ref)
+	return "ok", f.err
+}
+
+func hookOpt(p *string) string {
+	if p == nil {
+		return "-"
+	}
+	return *p
+}
+
 func (f *fakeBackend) ListLinkedProjects(c Caller) (string, error) {
 	f.calls = append(f.calls, "list_linked_projects")
 	return "Linked projects: Backend", f.err
@@ -344,19 +375,19 @@ func TestToolsListByRole(t *testing.T) {
 		}
 		return out
 	}
-	if got := strings.Join(names("lead"), ","); got != "create_task,list_tasks,accept_task,send_back,start_task,ask_user,attach_files,install_mcp,propose_mod,remember,recall,search_memory,forget" {
+	if got := strings.Join(names("lead"), ","); got != "create_task,list_tasks,accept_task,send_back,start_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("lead: %s", got)
 	}
-	if got := strings.Join(names("worker"), ","); got != "report_done,tick_left_for_user,comment_task,ask_user,attach_files,install_mcp,propose_mod,remember,recall,search_memory,forget" {
+	if got := strings.Join(names("worker"), ","); got != "report_done,tick_left_for_user,comment_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("worker: %s", got)
 	}
-	if got := strings.Join(names("sublead"), ","); got != "create_task,list_tasks,accept_task,send_back,report_done,tick_left_for_user,comment_task,start_task,ask_user,attach_files,install_mcp,propose_mod,remember,recall,search_memory,forget" {
+	if got := strings.Join(names("sublead"), ","); got != "create_task,list_tasks,accept_task,send_back,report_done,tick_left_for_user,comment_task,start_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("sublead: %s", got)
 	}
-	if got := strings.Join(names("reviewer"), ","); got != "report_done,review_approve,review_reject,tick_left_for_user,comment_task,start_task,ask_user,attach_files,install_mcp,propose_mod,remember,recall,search_memory,forget" {
+	if got := strings.Join(names("reviewer"), ","); got != "report_done,review_approve,review_reject,tick_left_for_user,comment_task,start_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("reviewer: %s", got)
 	}
-	if got := strings.Join(names("solo"), ","); got != "start_task,ask_user,attach_files,install_mcp,propose_mod,remember,recall,search_memory,forget" {
+	if got := strings.Join(names("solo"), ","); got != "start_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("solo: %s", got)
 	}
 }
@@ -518,10 +549,10 @@ func TestStageTools(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	if got := names("stagework"); got != "report_done,tick_left_for_user,comment_task,ask_user,attach_files,install_mcp,propose_mod,remember,recall,search_memory,forget" {
+	if got := names("stagework"); got != "report_done,tick_left_for_user,comment_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("work: %s", got)
 	}
-	if got := names("stagecheck"); got != "report_done,review_approve,review_reject,tick_left_for_user,comment_task,ask_user,attach_files,install_mcp,propose_mod,remember,recall,search_memory,forget" {
+	if got := names("stagecheck"); got != "report_done,review_approve,review_reject,tick_left_for_user,comment_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("check: %s", got)
 	}
 }
@@ -599,11 +630,11 @@ func TestAddAgentTools(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	if got := names("leadadd"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,start_task,ask_user,attach_files,install_mcp,propose_mod,remember,recall,search_memory,forget" {
+	if got := names("leadadd"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,start_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("leadadd: %s", got)
 	}
 	// root without a team: create_task + list_tasks so it can give work to the new agent, without accept/send_back
-	if got := names("rootsolo"); got != "create_task,list_tasks,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,start_task,ask_user,attach_files,install_mcp,propose_mod,remember,recall,search_memory,forget" {
+	if got := names("rootsolo"); got != "create_task,list_tasks,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,start_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("rootsolo: %s", got)
 	}
 	for _, token := range []string{"worker", "sublead", "setup"} {
@@ -644,10 +675,10 @@ func TestLinkedProjectTools(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	if got := names("linkedworker"); got != "report_done,list_linked_projects,ask_project,tick_left_for_user,comment_task,start_task,ask_user,attach_files,install_mcp,propose_mod,remember,recall,search_memory,forget" {
+	if got := names("linkedworker"); got != "report_done,list_linked_projects,ask_project,tick_left_for_user,comment_task,start_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("linkedworker: %s", got)
 	}
-	if got := names("linkedlead"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,list_linked_projects,ask_project,reply_to_project,request_project_work,start_task,ask_user,attach_files,install_mcp,propose_mod,remember,recall,search_memory,forget" {
+	if got := names("linkedlead"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,list_linked_projects,ask_project,reply_to_project,request_project_work,start_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("linkedlead: %s", got)
 	}
 	// root in a run on a task coming from another project: report_done even without a boss
@@ -885,6 +916,35 @@ func TestRecurringTools(t *testing.T) {
 		"delete_recurring|R-3",
 		"update_recurring|R-4|-|-|-|-|-|true", // null = the field does not change
 	}
+	if strings.Join(fb.calls, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("calls:\n%s", strings.Join(fb.calls, "\n"))
+	}
+}
+
+func TestHookTools(t *testing.T) {
+	fb, ts := setup(t)
+	// every agent of the project gets them; the special runs do not
+	for token, want := range map[string]bool{"worker": true, "leadadd": true, "reviewer": true, "setup": false, "brainstorm": false} {
+		_, resp := rpc(t, ts, token, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+		raw, _ := json.Marshal(resp)
+		if got := strings.Contains(string(raw), "create_hook"); got != want {
+			t.Fatalf("%s: create_hook listed = %v", token, got)
+		}
+	}
+	calls := []string{
+		`{"name":"list_hooks","arguments":{}}`,
+		`{"name":"create_hook","arguments":{"name":"Lint","event":"PostToolUse","matcher":"Edit|Write","action":"command","text":"npm run lint"}}`,
+		`{"name":"update_hook","arguments":{"id":3,"to":"Review","enabled":false,"name":null}}`,
+		`{"name":"delete_hook","arguments":{"id":"H-3"}}`,
+	}
+	for i, call := range calls {
+		_, resp := rpc(t, ts, "worker", fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":%s}`, i+2, call))
+		if text, isErr := toolText(t, resp); isErr {
+			t.Fatalf("%s: %s", call, text)
+		}
+	}
+	want := []string{"list_hooks", "create_hook|Lint|PostToolUse|command|npm run lint|-|Edit|Write", "update_hook|3|-|Review|false", "delete_hook|H-3"}
+	want[1] = "create_hook|Lint|PostToolUse|command|npm run lint|-|Edit|Write"
 	if strings.Join(fb.calls, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("calls:\n%s", strings.Join(fb.calls, "\n"))
 	}

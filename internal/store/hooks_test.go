@@ -222,3 +222,32 @@ func TestTaskHookFailed(t *testing.T) {
 		t.Fatalf("cleared: %q", got.HookFailed)
 	}
 }
+
+func TestHookCreatedBy(t *testing.T) {
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	user := Hook{ProjectID: p.ID, Name: "u", Event: HookStop, Action: HookActionCommand, Text: "ls", Enabled: true}
+	agent := Hook{ProjectID: p.ID, Name: "a", Event: HookStop, Action: HookActionCommand, Text: "ls", Enabled: true, CreatedBy: &lead.ID}
+	for _, h := range []*Hook{&user, &agent} {
+		if err := s.CreateHook(h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, _ := s.GetHook(user.ID)
+	if got.CreatedBy != nil {
+		t.Fatalf("user rule: %+v", got.CreatedBy)
+	}
+	got, _ = s.GetHook(agent.ID)
+	if got.CreatedBy == nil || *got.CreatedBy != lead.ID {
+		t.Fatalf("agent rule: %+v", got.CreatedBy)
+	}
+	// an update does not change the author, even when the struct says otherwise
+	got.Name, got.CreatedBy = "renamed", nil
+	if err := s.UpdateHook(&got); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = s.GetHook(agent.ID)
+	if got.Name != "renamed" || got.CreatedBy == nil || *got.CreatedBy != lead.ID {
+		t.Fatalf("after update: %+v", got)
+	}
+}

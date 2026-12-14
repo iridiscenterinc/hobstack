@@ -363,7 +363,7 @@ export async function workspaceView(root, projectId, route) {
   const hooksBody = el("div", { class: "tab-body hooks-body" });
   const enterHooks = () => {
     if (hooks) return;
-    hooks = hooksPane(projectId, () => state.project.stages || []);
+    hooks = hooksPane(projectId, () => state.project.stages || [], () => state.project.agents || []);
     hooksBody.append(hooks);
   };
   // a mod's project tab (mods.js): drawn while it is the open tab

@@ -6,13 +6,14 @@ import { api } from "./api.js";
 import { el, toast } from "./ui.js";
 import {
   EVENTS, MAX_HOOKS, MAX_NAME, MAX_TEXT, groups, eventOf, columnOptions, ruleSummary, validate, normalize,
-  groupByEvent, reorderIds,
+  groupByEvent, reorderIds, authorLabel,
 } from "./hooks-logic.js";
 
 const EMPTY = { name: "", event: "PostToolUse", matcher: "", from: "", to: "", column: "", action: "command", text: "", enabled: true };
 
-// hooksPane(projectId, getStages): the section's content. getStages() returns the project's current stages.
-export function hooksPane(projectId, getStages) {
+// hooksPane(projectId, getStages, getAgents): the section's content. getStages() returns the project's current stages,
+// getAgents() its agents (to name who created a rule).
+export function hooksPane(projectId, getStages, getAgents = () => []) {
   const root = el("div", { class: "hooks-pane" });
   let rules = [];
   let editing = null; // a rule id, "new" or null
@@ -85,7 +86,7 @@ export function hooksPane(projectId, getStages) {
         el("span", { class: "switch-track", "aria-hidden": "true" })),
       el("div", { class: "hook-main" },
         el("div", { class: "hook-name" }, r.name),
-        el("div", { class: "hint" }, ruleSummary(r, getStages())),
+        el("div", { class: "hint" }, [ruleSummary(r, getStages()), authorLabel(r, getAgents())].filter(Boolean).join(" · ")),
         el("code", { class: "hook-text" }, r.text.length > 140 ? r.text.slice(0, 140) + "…" : r.text)),
       el("button", { type: "button", class: "btn small ghost", onclick: () => startEdit(r) }, "Edit"),
       el("button", { type: "button", class: "btn small ghost danger", onclick: () => remove(r) }, "Delete"));

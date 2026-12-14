@@ -87,6 +87,18 @@ type RecurringChange struct {
 	AutoAccept, Enabled          *bool
 }
 
+// HookFields are the arguments of create_hook / update_hook: nil = not given (the field does not change).
+type HookFields struct {
+	Name, Event, Matcher, From, To, Column, Action, Text *string
+	Enabled                                              *bool
+}
+
+// Empty: no field given
+func (f HookFields) Empty() bool {
+	return f.Name == nil && f.Event == nil && f.Matcher == nil && f.From == nil && f.To == nil &&
+		f.Column == nil && f.Action == nil && f.Text == nil && f.Enabled == nil
+}
+
 // TaskBrief: the summary fields of create_task / start_task, already checked (store.CleanBrief).
 type TaskBrief struct {
 	Goal     string
@@ -220,6 +232,10 @@ type Backend interface {
 	CreateRecurringFor(c Caller, in RecurringArgs) (string, error)
 	UpdateRecurringFor(c Caller, ch RecurringChange) (string, error)
 	DeleteRecurringFor(c Caller, ref string) (string, error)
+	ListHooksFor(c Caller) (string, error)
+	CreateHookFor(c Caller, in HookFields) (string, error)
+	UpdateHookFor(c Caller, ref string, in HookFields) (string, error)
+	DeleteHookFor(c Caller, ref string) (string, error)
 	ListLinkedProjects(c Caller) (string, error)
 	AskProject(c Caller, project, question string) (string, error)
 	ReplyToProject(c Caller, request, answer string) (string, error)
@@ -491,6 +507,14 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 		})
 	case "delete_recurring":
 		text, err = s.backend.DeleteRecurringFor(c, arg("id"))
+	case "list_hooks":
+		text, err = s.backend.ListHooksFor(c)
+	case "create_hook":
+		text, err = s.backend.CreateHookFor(c, argHookFields(p.Arguments))
+	case "update_hook":
+		text, err = s.backend.UpdateHookFor(c, arg("id"), argHookFields(p.Arguments))
+	case "delete_hook":
+		text, err = s.backend.DeleteHookFor(c, arg("id"))
 	case "list_linked_projects":
 		text, err = s.backend.ListLinkedProjects(c)
 	case "ask_project":
@@ -726,4 +750,11 @@ func argOptInt(args map[string]any, key string) *int {
 		}
 	}
 	return nil
+}
+
+// argHookFields reads the optional fields of create_hook / update_hook
+func argHookFields(args map[string]any) HookFields {
+	return HookFields{Name: argStrPtr(args, "name"), Event: argStrPtr(args, "event"), Matcher: argStrPtr(args, "matcher"),
+		From: argStrPtr(args, "from"), To: argStrPtr(args, "to"), Column: argStrPtr(args, "column"),
+		Action: argStrPtr(args, "action"), Text: argStrPtr(args, "text"), Enabled: argBoolPtr(args, "enabled")}
 }

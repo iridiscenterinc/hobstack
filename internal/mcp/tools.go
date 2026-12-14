@@ -1,6 +1,9 @@
 package mcp
 
-import "hobstack/internal/models"
+import (
+	"hobstack/internal/models"
+	"hobstack/internal/store"
+)
 
 // Tool is a tool's definition as we send it to tools/list.
 type Tool struct {
@@ -549,6 +552,59 @@ var proposeLibraryTool = Tool{
 	}),
 }
 
+var hookIDArg = str("The hook, e.g. H-3 (from list_hooks)")
+
+// hookProps: the fields of a hook rule (create_hook requires name, event, action and text; update_hook takes any)
+func hookProps() map[string]any {
+	events := append(store.ClaudeHookEvents(), store.BoardHookEvents()...)
+	return map[string]any{
+		"name":    str("Short name, max 60 characters"),
+		"event":   map[string]any{"type": "string", "enum": events, "description": "Claude Code events: PreToolUse, PostToolUse (optional matcher), Stop, SessionStart, UserPromptSubmit, PreCompact (command only). Board events: task_created, report_sent, sent_back, needs_you, run_failed, before_move (from/to), entered_column (column)."},
+		"matcher": str("PreToolUse / PostToolUse only: the tool name pattern, e.g. Edit|Write. Empty = every tool"),
+		"from":    str("before_move only: the column the task leaves (Queued, In progress, Review, Done, a stage name, or any)"),
+		"to":      str("before_move only: the column the task enters (same names, or any)"),
+		"column":  str("entered_column only: the column (Queued, In progress, Review, Done or a stage name)"),
+		"action":  map[string]any{"type": "string", "enum": []string{store.HookActionCommand, store.HookActionInstruction}, "description": "command runs a shell command; instruction gives text to an agent"},
+		"text":    str("The command or the instruction, max 4000 characters"),
+		"enabled": map[string]any{"type": "boolean", "description": "Default true"},
+	}
+}
+
+// hookTools: every agent of the project; changes only at the user's request from chat (checked at call time)
+var hookTools = []Tool{
+	{
+		Name:        "list_hooks",
+		Description: "Lists this project's hooks (H-N): event, columns, command or instruction, on or off, who created it.",
+		InputSchema: schema([]string{}, map[string]any{}),
+	},
+	{
+		Name: "create_hook",
+		Description: "Creates a project hook. Use it ONLY when the user asks for it in this chat; otherwise suggest it in your reply. " +
+			"A command runs on the user's machine in the agent's folder (board events: the assignee's folder), with no command rules and no time limit; " +
+			"a Claude Code hook can block a tool but never approve one; a before_move command holds the task until it ends. " +
+			"An instruction becomes a note to the assignee (board events) or context for the agent (Claude Code events). " +
+			"Check list_hooks first. Afterwards tell the user exactly what you saved.",
+		InputSchema: schema([]string{"name", "event", "action", "text"}, hookProps()),
+	},
+	{
+		Name:        "update_hook",
+		Description: "Changes a hook when the user asks for it in this chat. Pass only what changes (an empty string clears matcher / from / to / column). Afterwards tell the user exactly what it does now.",
+		InputSchema: schema([]string{"id"}, mergeProps(map[string]any{"id": hookIDArg}, hookProps())),
+	},
+	{
+		Name:        "delete_hook",
+		Description: "Deletes a hook when the user asks for it in this chat.",
+		InputSchema: schema([]string{"id"}, map[string]any{"id": hookIDArg}),
+	},
+}
+
+func mergeProps(a, b map[string]any) map[string]any {
+	for k, v := range b {
+		a[k] = v
+	}
+	return a
+}
+
 // toolsFor returns the union of the tools for the agent's roles.
 // Every team agent gets ask_user; the wizard analyst does not.
 func toolsFor(c Caller) []Tool {
@@ -633,6 +689,7 @@ func toolsFor(c Caller) []Tool {
 		out = append(out, startTaskTool)
 	}
 	out = append(out, askUserTool, attachFilesTool, installMCPTool, proposeModTool)
+	out = append(out, hookTools...)
 	out = append(out, memoryTools...)
 	return out
 }

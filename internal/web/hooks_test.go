@@ -66,6 +66,9 @@ func TestHookRulesAPI(t *testing.T) {
 	if !sawHooks() {
 		t.Fatal("no hooks event after create")
 	}
+	if h.CreatedBy != nil || !strings.Contains(string(raw), `"createdBy":null`) {
+		t.Fatalf("a rule made by the user has no author: %s", raw)
+	}
 
 	// validation: the message of CheckHook, every problem in one
 	code, raw = e.do(t, "POST", base, hookBody(map[string]any{"name": "", "to": "stage:999"}))

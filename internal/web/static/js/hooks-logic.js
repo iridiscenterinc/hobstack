@@ -66,6 +66,13 @@ export function ruleSummary(rule, stages) {
   return parts.join(" · ");
 }
 
+// authorLabel: "Created by Rook" for a rule an agent made (a deleted agent = "an agent"), "" for the user's own
+export function authorLabel(rule, agents) {
+  if (rule.createdBy == null) return "";
+  const a = (agents || []).find((x) => x.id === rule.createdBy);
+  return `Created by ${a ? a.name : "an agent"}`;
+}
+
 const len = (s) => [...String(s || "").trim()].length;
 
 // validate: field -> message, {} when the rule is fine. Same limits as store.CheckHook (the server has the last word).

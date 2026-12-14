@@ -859,7 +859,7 @@ ownRootTask closes it after the root's run; Reconcile's pendingNotes keeps a not
 progress) for that task's run also without a session per task, so a chat run started first (a decision, Run now) no longer takes the
 answer; on pause, without a session per task, the answer still wakes the agent at once.
 Done (project hooks, spec in docs/superpowers/specs/2026-12-14-hobstack-project-hooks-design.md): per-project rules "on event X, do Y",
-managed only from the project's Hooks tab, next to Memory (#/p/<id>/hooks; no MCP tool reads or writes them; max 50 per project, name 1-60, text 4000; project_hooks +
+managed from the project's Hooks tab, next to Memory (#/p/<id>/hooks) and by agents from chat through the MCP tools list_hooks / create_hook / update_hook / delete_hook (team/hook_tools.go, every agent of the project; list in any run, changes only in a run started from a user message in chat, requestOf, Full autonomy does not count; columns by name (Queued, In progress, Review, Done, a stage name, any) mapped to keys; update merges the given fields; project_hooks.created_by, migration 057, set by agents, NULL = the user, kept on update; the tab shows "Created by <agent>" (hooks-logic authorLabel); an agent change publishes the SSE event hooks); max 50 per project, name 1-60, text 4000; project_hooks +
 hook_runs, migration 056, tasks.hook_failed; store/hooks.go, store.CheckHook returns every problem in one error). Action = command (a
 shell command) or instruction (a text for the agent). Events A (Claude Code, in every run of the project's agents, chat included, and in
 no other run: PreToolUse, PostToolUse with a tool matcher; Stop, SessionStart, UserPromptSubmit; PreCompact command only, unverified)

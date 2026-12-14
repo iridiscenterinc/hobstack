@@ -1,7 +1,7 @@
 // Tests for the Hooks tab's pure logic (hooks-logic.js). Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EVENTS, columnOptions, ruleSummary, validate, normalize, groupByEvent, enabledCount, reorderIds } from "../../internal/web/static/js/hooks-logic.js";
+import { EVENTS, columnOptions, ruleSummary, validate, normalize, groupByEvent, enabledCount, reorderIds, authorLabel } from "../../internal/web/static/js/hooks-logic.js";
 
 test("EVENTS: the 13 keys, PreCompact is command only", () => {
   assert.equal(EVENTS.length, 13);
@@ -126,4 +126,12 @@ test("heldNotice", () => {
     "Moving to QA \u2014 waiting for hooks");
   assert.equal(heldNotice({ status: "done" }, null, []), "");
   assert.equal(heldNotice({ status: "done" }, { heldColumn: "", running: null, waiting: [] }, []), "");
+});
+
+test("authorLabel: the user's own rule has none, an agent's names it, a deleted agent is an agent", () => {
+  const agents = [{ id: 4, name: "Rook" }];
+  assert.equal(authorLabel({ createdBy: null }, agents), "");
+  assert.equal(authorLabel({}, agents), "");
+  assert.equal(authorLabel({ createdBy: 4 }, agents), "Created by Rook");
+  assert.equal(authorLabel({ createdBy: 9 }, agents), "Created by an agent");
 });

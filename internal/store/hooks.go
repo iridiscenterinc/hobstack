@@ -80,6 +80,7 @@ type Hook struct {
 	Text      string    `json:"text"`    // the command, or the instruction
 	Enabled   bool      `json:"enabled"`
 	Position  int       `json:"position"`
+	CreatedBy *int64    `json:"createdBy"` // the agent that made the rule through its MCP tools; nil = the user
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
@@ -154,18 +155,22 @@ func CheckHook(h Hook, stages []Stage) error {
 	return errors.New(strings.Join(problems, "; "))
 }
 
-const hookCols = `id, project_id, name, event, matcher, from_col, to_col, col, action, text, enabled, position, created_at, updated_at`
+const hookCols = `id, project_id, name, event, matcher, from_col, to_col, col, action, text, enabled, position, created_by, created_at, updated_at`
 
 func scanHook(sc scanner) (Hook, error) {
 	var h Hook
 	var created, updated string
+	var by sql.NullInt64
 	err := sc.Scan(&h.ID, &h.ProjectID, &h.Name, &h.Event, &h.Matcher, &h.FromCol, &h.ToCol, &h.Column,
-		&h.Action, &h.Text, &h.Enabled, &h.Position, &created, &updated)
+		&h.Action, &h.Text, &h.Enabled, &h.Position, &by, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Hook{}, ErrNotFound
 	}
 	if err != nil {
 		return Hook{}, err
+	}
+	if by.Valid {
+		h.CreatedBy = &by.Int64
 	}
 	h.CreatedAt, h.UpdatedAt = parseTime(created), parseTime(updated)
 	return h, nil
@@ -194,6 +199,10 @@ func (s *Store) GetHook(id int64) (Hook, error) {
 	return scanHook(s.db.QueryRow(`SELECT `+hookCols+` FROM project_hooks WHERE id = ?`, id))
 }
 
+// ClaudeHookEvents / BoardHookEvents: the known events, for the MCP tools' schema and messages.
+func ClaudeHookEvents() []string { return append([]string(nil), claudeHookEvents...) }
+func BoardHookEvents() []string  { return append([]string(nil), boardHookEvents...) }
+
 // CreateHook adds a rule at the end of the project's list. The caller has run CheckHook.
 func (s *Store) CreateHook(h *Hook) error {
 	tx, err := s.db.Begin()
@@ -210,9 +219,9 @@ func (s *Store) CreateHook(h *Hook) error {
 	}
 	ts := now()
 	h.Position = last + 1
-	res, err := tx.Exec(`INSERT INTO project_hooks (project_id, name, event, matcher, from_col, to_col, col, action, text, enabled, position, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		h.ProjectID, h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column, h.Action, h.Text, h.Enabled, h.Position, ts, ts)
+	res, err := tx.Exec(`INSERT INTO project_hooks (project_id, name, event, matcher, from_col, to_col, col, action, text, enabled, position, created_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		h.ProjectID, h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column, h.Action, h.Text, h.Enabled, h.Position, h.CreatedBy, ts, ts)
 	if err != nil {
 		return err
 	}
