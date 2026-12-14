@@ -29,7 +29,6 @@ import { openCodeExplorer, shortcutLabel, modKey } from "./code-explorer.js";
 import { libraryProposalBox, librarySharePrompt } from "./library-cards.js";
 import { moveAction, moveTask } from "./board-move.js";
 import { heldKey, hookLabel } from "./hooks-logic.js";
-import { hookLive } from "./task-hooks.js";
 import { deletedPanel } from "./deleted.js";
 import { taskMatcher } from "./omnibox-logic.js";
 import { onPasteFiles, fileThumb, releaseThumb } from "./paste.js";
@@ -2345,8 +2344,8 @@ export async function workspaceView(root, projectId, route) {
       // Run history: only on task changes (a new run, a status, attached files), not on every message
       if (ev.type === "task") runHistory?.refresh();
       // a hook run's output chunk only touches the open task's Hooks tab, not the whole board
+      // (each chunk re-reads the runs list, which carries the live output)
       if (ev.type === "hook") {
-        if (ev.data?.chunk) hookLive.add(ev.data.runId, ev.data.chunk);
         modal?.refreshHooks?.();
         if (ev.data?.chunk) return;
       }

@@ -323,6 +323,8 @@ input:disabled, textarea:disabled, select:disabled { opacity: .55; }
 @keyframes hook-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .hook-spin { animation: none; } }
 /* the Hooks tab of the task modal */
+.hook-note { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-size: 14px; color: var(--teal); }
+.hook-note .hook-spin { margin-left: 0; }
 .hook-runs { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .hook-run { border: 1px solid var(--line); border-radius: var(--radius-sm, 8px); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
 .hook-run-head { display: flex; align-items: center; gap: 10px; }

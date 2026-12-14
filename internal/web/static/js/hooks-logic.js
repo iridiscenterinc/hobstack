@@ -181,3 +181,14 @@ export function runStatusText(run) {
     default: return run.status;
   }
 }
+
+// heldNotice: the modal's line while a before-move hook holds the task ("Moving to Review - waiting for hook lint"),
+// or "". The target is the task's current column (a stage when it sits in one); hook = the task's `hook` view.
+export function heldNotice(task, hook, stages) {
+  if (!hook?.heldColumn) return "";
+  const stage = task.stageId && task.status !== "review" && task.status !== "done" ? (stages || []).find((s) => s.id === task.stageId) : null;
+  const std = { queued: "Queued", in_progress: "In progress", review: "Review", blocked: "Review", done: "Done" };
+  const target = stage ? stage.name : std[task.status] || task.status;
+  const what = hook.running ? `hook ${hook.running.name}` : "hooks";
+  return `Moving to ${target} \u2014 waiting for ${what}`;
+}

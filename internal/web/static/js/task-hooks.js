@@ -4,22 +4,6 @@ import { api } from "./api.js";
 import { el, toast } from "./ui.js";
 import { formatDuration, runTitle, runStatusText } from "./hooks-logic.js";
 
-// The output of a running hook is not stored until it ends; it only comes as "hook" stream events (deltas).
-// The workspace adds them here (also while the modal is closed); a running row shows what arrived, a finished
-// run shows the stored output. At most LIVE_MAX characters per run are kept (the tail).
-const LIVE_MAX = 64 * 1024;
-const live = new Map();
-export const hookLive = {
-  add(runId, chunk) {
-    const t = (live.get(runId) || "") + chunk;
-    live.set(runId, t.length > LIVE_MAX ? t.slice(-LIVE_MAX) : t);
-  },
-  get: (runId) => live.get(runId) || "",
-  drop: (runId) => live.delete(runId),
-};
-// outputOf: the text of a run's output block (live buffer while it runs, stored text otherwise)
-export const outputOf = (run) => (run.status === "running" ? hookLive.get(run.id) || run.output : run.output);
-
 // hooksView: show(runs, stages) redraws the list; open output blocks stay open between redraws.
 export function hooksView() {
   const root = el("div", { class: "task-hooks" });
@@ -32,8 +16,7 @@ export function hooksView() {
 
   function row(run, stages) {
     const isLive = run.status === "running";
-    const text = outputOf(run);
-    if (!isLive) hookLive.drop(run.id);
+    const text = run.output; // a running run's output is its live tail (the server fills it in)
     const out = el("details", { class: "hook-output" },
       el("summary", {}, text ? "Output" : "No output"),
       el("pre", {}, text));
@@ -46,7 +29,7 @@ export function hooksView() {
         el("span", { class: "hook-run-status " + run.status }, runStatusText(run)),
         el("span", { class: "grow" }),
         el("span", { class: "hook-run-time", title: new Date(run.startedAt).toLocaleString() }, formatDuration(run.startedAt, run.endedAt)),
-        isLive ? el("button", { type: "button", class: "btn ghost small danger", onclick: () => stop(run) }, "Stop hook") : null),
+        isLive || run.status === "waiting" ? el("button", { type: "button", class: "btn ghost small danger", onclick: () => stop(run) }, "Stop hook") : null),
       el("div", { class: "hook-run-event" }, runTitle(run, stages)),
       out);
   }

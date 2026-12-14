@@ -13,7 +13,8 @@ import { onPasteFiles } from "./paste.js";
 import { questionBox } from "./questions.js";
 import { taskSummary } from "./task-summary.js";
 import { hasSummary } from "./task-summary-logic.js";
-import { hooksView, outputOf } from "./task-hooks.js";
+import { hooksView } from "./task-hooks.js";
+import { heldNotice } from "./hooks-logic.js";
 
 // Labels for task states (the pill in the modal header).
 const STATUS = {
@@ -109,6 +110,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
   const modTabs = modTaskTabs((name) => setTab(name));
   // the Hooks tab: only while the task has hook runs (syncHooks)
   const hooks = hooksView();
+  const hookNote = el("p", { class: "hook-note", hidden: true }); // "Moving to Review - waiting for hook x"
   const hooksPane = el("div", { id: `hooks-${taskId}`, role: "tabpanel", hidden: true }, hooks.el);
   const tabHooks = el("button", { type: "button", class: "tab", role: "tab", "aria-controls": hooksPane.id, hidden: true, onclick: () => setTab("hooks") }, "Hooks");
   const tabsSection = el("section", { class: "modal-section", hidden: true },
@@ -291,7 +293,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
     renderSide(t, agent, who, waiting, stuck, queuedInStage);
 
     // first we remove "Loading..." and put in the stable nodes
-    if (!body.contains(tabsSection)) body.replaceChildren(summaryBox, decideSlot, questionSlot, topBox, reportBox, filesBox, tabsSection, typingBox, commentForm);
+    if (!body.contains(tabsSection)) body.replaceChildren(summaryBox, hookNote, decideSlot, questionSlot, topBox, reportBox, filesBox, tabsSection, typingBox, commentForm);
     const openQ = t.status === "archived" ? null : (project.questions || []).find((q) => q.taskId === t.id) || null;
     if ((openQ ? openQ.id : null) !== questionKey) {
       questionKey = openQ ? openQ.id : null;
@@ -314,6 +316,10 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
       summaryKey = sumNow;
       summaryBox.replaceChildren(taskSummary(t, data.statusLine, STATUS[t.status] || t.status, todoBox));
     }
+
+    const note = heldNotice(t, data.hook, project.stages || []);
+    hookNote.hidden = !note;
+    hookNote.replaceChildren(...(note ? [el("span", { class: "hook-spin", "aria-hidden": "true" }), note] : []));
 
     const folded = hasSummary(t);
     const topNow = JSON.stringify([t.description, t.feedback, folded]);
@@ -539,7 +545,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
       const runs = await api(`/api/tasks/${taskId}/hooks`);
       if (destroyed || my !== hooksSeq) return;
       hooksLoaded = true;
-      const key = JSON.stringify(runs.map((r) => [r.id, r.status, r.exitCode, outputOf(r).length, r.endedAt]));
+      const key = JSON.stringify(runs.map((r) => [r.id, r.status, r.exitCode, r.output.length, r.endedAt]));
       tabHooks.hidden = !runs.length;
       const running = runs.some((r) => r.status === "running");
       tabHooks.replaceChildren("Hooks", runs.length ? el("span", { class: "tab-count" }, ` (${runs.length})`) : "",

@@ -328,3 +328,46 @@ func TestShareHasNoHooks(t *testing.T) {
 		}
 	}
 }
+
+// writeExec: a command that prints a line and then runs until Kill.
+type writeExec struct{ started chan struct{} }
+
+func (b writeExec) Start(dir string, env []string, command string, out io.Writer) (hooks.Proc, error) {
+	out.Write([]byte("step 1\n"))
+	b.started <- struct{}{}
+	return &blockProc{done: make(chan struct{})}, nil
+}
+
+// The runs list carries the live output of a running run (the store only has it when the run ends).
+func TestTaskHookRunsLiveOutput(t *testing.T) {
+	e := setup(t)
+	p := e.createProject(t, t.TempDir())
+	started := make(chan struct{}, 2)
+	mgr := hooks.New(e.st, e.tm.HookNotifier(), func(int64, string, any) {}, writeExec{started})
+	t.Cleanup(mgr.KillAll)
+	e.srv.SetHooks(mgr)
+	h := store.Hook{ProjectID: p.ID, Name: "lint", Event: store.HookBeforeMove, Action: store.HookActionCommand, Text: "make lint", Enabled: true}
+	if err := e.st.CreateHook(&h); err != nil {
+		t.Fatal(err)
+	}
+	w := e.addWorker(t, p.ID, "Rook")
+	task := store.Task{ProjectID: p.ID, Title: "held", Status: store.StatusReview, AssigneeID: w.ID}
+	if err := e.st.CreateTask(&task); err != nil {
+		t.Fatal(err)
+	}
+	mgr.Moved(task, "in_progress", "review")
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the command did not start")
+	}
+	_, raw := e.do(t, "GET", "/api/tasks/"+itoa(task.ID)+"/hooks", nil)
+	var runs []struct {
+		Status string `json:"status"`
+		Output string `json:"output"`
+	}
+	json.Unmarshal(raw, &runs)
+	if len(runs) != 1 || runs[0].Status != "running" || runs[0].Output != "step 1\n" {
+		t.Fatalf("runs: %s", raw)
+	}
+}

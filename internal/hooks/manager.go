@@ -294,3 +294,19 @@ func (m *Manager) View(taskID int64) TaskHooks {
 	}
 	return v
 }
+
+// LiveOutput is the output so far of a run that is starting or running now; false for any other run
+// (a finished run's output is in the store). The task's runs list uses it for the runs the store has no output for yet.
+func (m *Manager) LiveOutput(runID int64) (string, bool) {
+	m.mu.Lock()
+	r := m.runs[runID]
+	var out *output
+	if r != nil && (r.state == stateStarting || r.state == stateRunning) {
+		out = r.out
+	}
+	m.mu.Unlock()
+	if out == nil {
+		return "", false
+	}
+	return out.text(), true // output has its own lock
+}

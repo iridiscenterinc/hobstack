@@ -116,3 +116,14 @@ test("runTitle and runStatusText", () => {
   assert.equal(runStatusText({ status: "failed", exitCode: 3 }), "Failed (exit 3)");
   assert.equal(runStatusText({ status: "done" }), "OK");
 });
+
+import { heldNotice } from "../../internal/web/static/js/hooks-logic.js";
+
+test("heldNotice", () => {
+  const h = { heldColumn: "queued", running: { runId: 1, name: "lint" }, waiting: [] };
+  assert.equal(heldNotice({ status: "done" }, h, []), "Moving to Done \u2014 waiting for hook lint");
+  assert.equal(heldNotice({ status: "queued", stageId: 7 }, { heldColumn: "review", running: null, waiting: ["a"] }, [{ id: 7, name: "QA" }]),
+    "Moving to QA \u2014 waiting for hooks");
+  assert.equal(heldNotice({ status: "done" }, null, []), "");
+  assert.equal(heldNotice({ status: "done" }, { heldColumn: "", running: null, waiting: [] }, []), "");
+});

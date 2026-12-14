@@ -226,6 +226,16 @@ func (s *Server) taskHookRuns(w http.ResponseWriter, r *http.Request) {
 	if runs == nil {
 		runs = []store.HookRun{}
 	}
+	// a running run's output is not in the store until it ends: the live tail comes from the manager
+	if s.hooks != nil {
+		for i := range runs {
+			if runs[i].Status == store.HookStatusRunning {
+				if out, ok := s.hooks.LiveOutput(runs[i].ID); ok {
+					runs[i].Output = out
+				}
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, runs)
 }
 
