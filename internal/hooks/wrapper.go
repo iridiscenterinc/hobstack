@@ -62,7 +62,7 @@ func runInstruction(rule ruleData, stdin io.Reader, stdout io.Writer) int {
 // runCommand runs the rule's command through the shell with claude's stdin and environment
 // (which already carries the HOBSTACK_* variables), copies stderr and filters stdout.
 func runCommand(command string, stdin io.Reader, stdout, stderr io.Writer, env []string) int {
-	cmd := shellCommand(command)
+	cmd := wrapperCommand(command) // in claude's process group: it dies with the run
 	cmd.Env = env
 	cmd.Stdin = stdin
 	var out bytes.Buffer

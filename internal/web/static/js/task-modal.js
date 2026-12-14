@@ -545,7 +545,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
       const runs = await api(`/api/tasks/${taskId}/hooks`);
       if (destroyed || my !== hooksSeq) return;
       hooksLoaded = true;
-      const key = JSON.stringify(runs.map((r) => [r.id, r.status, r.exitCode, r.output.length, r.endedAt]));
+      const key = JSON.stringify(runs.map((r) => [r.id, r.status, r.exitCode, r.output.length, r.endedAt, r.command]));
       tabHooks.hidden = !runs.length;
       const running = runs.some((r) => r.status === "running");
       tabHooks.replaceChildren("Hooks", runs.length ? el("span", { class: "tab-count" }, ` (${runs.length})`) : "",
@@ -557,6 +557,25 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
       hooksKey = null;
       hooks.error(err.message);
     }
+  }
+
+  // refreshHooks: the "hook" events of the task (one per output chunk) re-read /hooks at most one request at a
+  // time and at least HOOKS_GAP ms apart; the events that come meanwhile make one more read at the end.
+  const HOOKS_GAP = 500;
+  let hooksBusy = false, hooksAgain = false, hooksTimer = null, hooksAt = 0;
+  function refreshHooks() {
+    if (destroyed || hooksTimer) return; // a read is already planned: it will see this change too
+    if (hooksBusy) { hooksAgain = true; return; }
+    hooksTimer = setTimeout(async () => {
+      hooksTimer = null;
+      if (destroyed) return;
+      hooksBusy = true;
+      hooksAt = Date.now();
+      try { await syncHooks(); } finally {
+        hooksBusy = false;
+        if (hooksAgain) { hooksAgain = false; refreshHooks(); }
+      }
+    }, Math.max(0, hooksAt + HOOKS_GAP - Date.now()));
   }
 
   // syncModified: /modified (files of the task and of its sub-tasks) is requested when the task's
@@ -889,7 +908,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
     taskId,
     tab: () => tab,
     flowOpen: flow.open,
-    refreshHooks: () => syncHooks(),
+    refreshHooks,
     // refresh: after a project reload (SSE) we reload the task
     refresh(p) {
       if (destroyed) return;

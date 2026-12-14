@@ -380,6 +380,50 @@ func (t *Team) Reconcile(projectID int64) error {
 		return nil
 	}
 
+	// 1b. tasks whose hold ended after they were set In progress: the run starts now, before step 1, so
+	// the late task goes ahead of its agent's other queued tasks. While the hold lasts, its agent is
+	// reserved for it (reserved): step 1 gives it no other task.
+	reserved := map[int64]bool{}
+	t.mu.Lock()
+	var late []int64
+	for id, pid := range t.lateStart {
+		if pid == projectID {
+			late = append(late, id)
+		}
+	}
+	t.mu.Unlock()
+	slices.Sort(late)
+	for _, id := range late {
+		i := slices.IndexFunc(tasks, func(x store.Task) bool { return x.ID == id })
+		forget := i < 0 || tasks[i].Status != store.StatusInProgress
+		if !forget {
+			reserved[tasks[i].AssigneeID] = true
+		}
+		if !forget && !t.isHeld(id) {
+			task := &tasks[i]
+			a, ok := byID[task.AssigneeID]
+			if ok && !a.Detached && !t.isActive(a.ID) && !full(a) {
+				msgs, err := t.st.Undelivered(a.ID)
+				if err != nil {
+					return err
+				}
+				msgs = unheld(msgs)
+				if p.TaskSessions {
+					msgs = notesOf(msgs, task.ID)
+				}
+				if err := begin(task, a, msgs); err != nil || failed {
+					return err
+				}
+				forget = true
+			}
+		}
+		if forget {
+			t.mu.Lock()
+			delete(t.lateStart, id)
+			t.mu.Unlock()
+		}
+	}
+
 	// 1. the tasks in Queued
 	hasQueued := map[int64]bool{}
 	for i := range tasks {
@@ -402,7 +446,7 @@ func (t *Team) Reconcile(projectID int64) error {
 			for _, id := range ids {
 				cand, ok := byID[id]
 				// an unlinked agent does not work, even if it is ticked in the stage
-				if ok && !cand.Detached && slices.Contains(stages[i].AgentIDs, id) && !t.isActive(id) && !full(cand) {
+				if ok && !cand.Detached && !reserved[id] && slices.Contains(stages[i].AgentIDs, id) && !t.isActive(id) && !full(cand) {
 					a, found = cand, true
 					break
 				}
@@ -415,7 +459,8 @@ func (t *Team) Reconcile(projectID int64) error {
 			hasQueued[task.AssigneeID] = true
 			var ok bool
 			a, ok = byID[task.AssigneeID]
-			if !ok || t.isActive(a.ID) || full(a) {
+			// reserved: the agent waits for its held task (1b), it does not take another one
+			if !ok || reserved[a.ID] || t.isActive(a.ID) || full(a) {
 				continue
 			}
 		}
@@ -459,49 +504,12 @@ func (t *Team) Reconcile(projectID int64) error {
 			t.mu.Lock()
 			t.lateStart[task.ID] = p.ID
 			t.mu.Unlock()
+			reserved[a.ID] = true
 			t.emit(p.ID, "task", *task)
 			continue
 		}
 		if err := begin(task, a, msgs); err != nil || failed {
 			return err
-		}
-	}
-
-	// 1b. tasks whose hold ended after they were set In progress: the run starts now, as in step 1
-	t.mu.Lock()
-	var late []int64
-	for id, pid := range t.lateStart {
-		if pid == projectID {
-			late = append(late, id)
-		}
-	}
-	t.mu.Unlock()
-	slices.Sort(late)
-	for _, id := range late {
-		i := slices.IndexFunc(tasks, func(x store.Task) bool { return x.ID == id })
-		forget := i < 0 || tasks[i].Status != store.StatusInProgress
-		if !forget && !t.isHeld(id) {
-			task := &tasks[i]
-			a, ok := byID[task.AssigneeID]
-			if ok && !a.Detached && !t.isActive(a.ID) && !full(a) {
-				msgs, err := t.st.Undelivered(a.ID)
-				if err != nil {
-					return err
-				}
-				msgs = unheld(msgs)
-				if p.TaskSessions {
-					msgs = notesOf(msgs, task.ID)
-				}
-				if err := begin(task, a, msgs); err != nil || failed {
-					return err
-				}
-				forget = true
-			}
-		}
-		if forget {
-			t.mu.Lock()
-			delete(t.lateStart, id)
-			t.mu.Unlock()
 		}
 	}
 

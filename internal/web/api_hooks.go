@@ -223,20 +223,38 @@ func (s *Server) taskHookRuns(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if runs == nil {
-		runs = []store.HookRun{}
-	}
-	// a running run's output is not in the store until it ends: the live tail comes from the manager
-	if s.hooks != nil {
-		for i := range runs {
-			if runs[i].Status == store.HookStatusRunning {
-				if out, ok := s.hooks.LiveOutput(runs[i].ID); ok {
-					runs[i].Output = out
-				}
+	// the command of each run's rule as it is now (hook_runs keep no copy of it): "" when the rule
+	// was deleted; a rule edited since then shows its new text
+	commands := map[int64]string{}
+	if len(runs) > 0 {
+		rules, err := s.st.ListHooks(runs[0].ProjectID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		for _, h := range rules {
+			if h.Action == store.HookActionCommand {
+				commands[h.ID] = h.Text
 			}
 		}
 	}
-	writeJSON(w, http.StatusOK, runs)
+	out := make([]hookRunView, 0, len(runs))
+	for _, run := range runs {
+		// a running run's output is not in the store until it ends: the live tail comes from the manager
+		if s.hooks != nil && run.Status == store.HookStatusRunning {
+			if live, ok := s.hooks.LiveOutput(run.ID); ok {
+				run.Output = live
+			}
+		}
+		out = append(out, hookRunView{HookRun: run, Command: commands[run.HookID]})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// hookRunView is a run in GET /api/tasks/{id}/hooks: the row plus its rule's current command.
+type hookRunView struct {
+	store.HookRun
+	Command string `json:"command"`
 }
 
 // POST /api/hook-runs/{id}/stop: ends a running or waiting command.

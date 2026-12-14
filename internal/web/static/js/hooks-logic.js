@@ -137,10 +137,11 @@ export function heldKey(task, stages) {
 }
 
 // hookLabel: the short card label of a task's hook state, or null. kind: "running" | "waiting" | "failed".
-// A failure shows only while nothing runs (the next move clears it on the server).
+// A failure shows only while nothing runs (the next move clears it on the server). A running one carries
+// its runId and name (the card's Stop hook).
 export function hookLabel(task) {
   const h = task?.hook;
-  if (h?.running) return { kind: "running", text: `Hook: ${h.running.name}` };
+  if (h?.running) return { kind: "running", text: `Hook: ${h.running.name} running…`, runId: h.running.runId, name: h.running.name };
   if (h?.waiting?.length) return { kind: "waiting", text: "Hook waiting" };
   if (task?.hookFailed) return { kind: "failed", text: `Hook failed: ${task.hookFailed}` };
   return null;

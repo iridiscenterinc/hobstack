@@ -57,6 +57,27 @@ func TestDefaultExecKillsGroup(t *testing.T) {
 	}
 }
 
+// TestWrapperStaysInCallersGroup: the command of a Claude Code hook runs in the wrapper's own
+// process group (claude's), so killing claude's group ends it too. B commands get their own group.
+func TestWrapperStaysInCallersGroup(t *testing.T) {
+	var out, errb strings.Builder
+	code := runCommand("ps -o pgid= -p $$", strings.NewReader(""), &out, &errb, os.Environ())
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	got, err := strconv.Atoi(strings.TrimSpace(out.String()))
+	if err != nil {
+		t.Fatalf("pgid %q: %v", out.String(), err)
+	}
+	if want := syscall.Getpgrp(); got != want {
+		t.Fatalf("the hook command is in group %d, want the caller's %d", got, want)
+	}
+	cmd := shellCommand("true")
+	if cmd.SysProcAttr == nil || !cmd.SysProcAttr.Setpgid {
+		t.Fatal("group B commands must keep their own process group")
+	}
+}
+
 func TestDefaultExecExitCodeAndOutput(t *testing.T) {
 	var out strings.Builder
 	p, err := DefaultExec().Start(t.TempDir(), append(os.Environ(), "HOBSTACK_X=yes"), "echo $HOBSTACK_X; exit 3", &out)

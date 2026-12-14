@@ -4,6 +4,7 @@ package hooks
 // process and recording its end. All of it runs in the chain goroutines started by startChain.
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -13,8 +14,12 @@ import (
 	"hobstack/internal/store"
 )
 
+// errNoFolder: the run fails with "could not start: project folder not found" (commandEnv gave no folder).
+var errNoFolder = errors.New("project folder not found")
+
 // commandEnv returns the folder a command of the task runs in and its environment: the process
-// environment plus the HOBSTACK_* variables (FROM / TO only for move events).
+// environment plus the HOBSTACK_* variables (FROM / TO only for move events). The folder is ""
+// when the project cannot be read or has no folders; execute then fails the run.
 func (m *Manager) commandEnv(task store.Task, event, from, to string) (string, []string) {
 	p, err := m.st.GetProject(task.ProjectID)
 	if err != nil {
@@ -154,6 +159,9 @@ func (m *Manager) execute(r *liveRun) (code int, startErr, waitErr error) {
 		return -1, nil, nil
 	}
 
+	if r.dir == "" { // the project or its folders could not be read: never run in HobStack's own folder
+		return -1, errNoFolder, nil
+	}
 	p, err := m.ex.Start(r.dir, r.env, r.command, r.out)
 	if err != nil {
 		return -1, err, nil

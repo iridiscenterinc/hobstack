@@ -38,6 +38,19 @@ func (t *Team) StopTask(taskID int64) error {
 	if err != nil {
 		return err
 	}
+	// Set In progress while a before-move hook held it (lateStart): there is no run yet, and
+	// the hook was just stopped. It goes back to Queued, stopped, like a stopped run's task.
+	t.mu.Lock()
+	_, late := t.lateStart[taskID]
+	delete(t.lateStart, taskID)
+	t.mu.Unlock()
+	if late && task.Status == store.StatusInProgress {
+		return t.stopLate(task)
+	}
+	// a Reconcile between stopHooks and the lock may have just started the run
+	if task.Status == store.StatusInProgress && t.stopRun(func(_ int64, ar activeRun) bool { return ar.taskID == taskID }) {
+		return nil
+	}
 	if task.Status != store.StatusQueued {
 		return StopError(task.Ref() + " is not being worked on right now.")
 	}
@@ -50,6 +63,21 @@ func (t *Team) StopTask(taskID int64) error {
 	}
 	t.taskEvent(task, "stopped", actorUser, "You stopped it; it waits in Queued until you resume it")
 	t.emit(task.ProjectID, "task", task)
+	return nil
+}
+
+// stopLate is Stop on a task waiting for its late start (step 1b): saved Queued and stopped through
+// saveTask, so the In progress -> Queued move fires its hooks like the end of a stopped run does
+// (a before-move hook may hold it again; it stays stopped either way, so nothing starts). t.work held.
+func (t *Team) stopLate(task store.Task) error {
+	task.Status = store.StatusQueued
+	task.Stopped = true
+	if err := t.saveTask(&task); err != nil {
+		return err
+	}
+	t.taskEvent(task, "stopped", actorUser, "You stopped it; it waits in Queued until you resume it")
+	t.emit(task.ProjectID, "task", task)
+	t.Kick(task.ProjectID) // the agent is free for its next task
 	return nil
 }
 

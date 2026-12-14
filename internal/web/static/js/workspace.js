@@ -1680,7 +1680,33 @@ export async function workspaceView(root, projectId, route) {
     const title = h.kind === "failed" ? "A hook command failed on this task. It clears on the next move."
       : h.kind === "running" ? "A project hook is running on this task" : "A project hook is queued for this task";
     return el("span", { class: "label-tag hook " + h.kind, title },
-      h.kind === "failed" ? null : el("span", { class: "hook-spin", "aria-hidden": "true" }), h.text);
+      h.kind === "failed" ? null : el("span", { class: "hook-spin", "aria-hidden": "true" }), h.text,
+      h.kind === "running" && h.runId ? hookStopControl(h) : null);
+  }
+
+  // hookStopControl: the "Stop" on a running hook's card label. The card is a draggable <button>, so this is a
+  // span with role=button: its click must not open the modal, and pressing on it must not start a drag.
+  function hookStopControl(h) {
+    const stop = async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!confirm(`Stop hook "${h.name}"?`)) return;
+      try { await api(`/api/hook-runs/${h.runId}/stop`, { method: "POST" }); } catch (err) { toast(err.message); }
+    };
+    // the card would start a drag from this press: turn it off until the press ends
+    const noDrag = (e) => {
+      e.stopPropagation();
+      const card = e.currentTarget.closest(".task");
+      if (!card) return;
+      card.draggable = false;
+      const back = () => { card.draggable = true; window.removeEventListener("pointerup", back, true); };
+      window.addEventListener("pointerup", back, true);
+    };
+    return el("span", {
+      class: "hook-stop", role: "button", tabindex: "0", title: "Stop this hook",
+      onclick: stop, onpointerdown: noDrag,
+      onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") stop(e); },
+    }, "Stop");
   }
 
   function taskCard(t, who, byId, members) {
@@ -2344,9 +2370,9 @@ export async function workspaceView(root, projectId, route) {
       // Run history: only on task changes (a new run, a status, attached files), not on every message
       if (ev.type === "task") runHistory?.refresh();
       // a hook run's output chunk only touches the open task's Hooks tab, not the whole board
-      // (each chunk re-reads the runs list, which carries the live output)
+      // (the modal re-reads the runs list, which carries the live output, throttled); other tasks' events skip it
       if (ev.type === "hook") {
-        modal?.refreshHooks?.();
+        if (modal && Number(ev.data?.taskId) === Number(modal.taskId)) modal.refreshHooks?.();
         if (ev.data?.chunk) return;
       }
       scheduleReload();

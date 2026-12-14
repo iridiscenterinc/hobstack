@@ -115,7 +115,7 @@ func (m *Manager) complete(tr *transition) {
 	if err := m.st.SetTaskHookFailed(taskID, failed); err != nil {
 		log.Printf("hooks: task %d: %v", taskID, err)
 	}
-	if !closed {
+	if !closed && m.stillIn(tr, last) {
 		task := tr.task
 		if fresh, err := m.st.GetTask(taskID); err == nil {
 			task = fresh // the assignee once the task is in its new column
@@ -131,6 +131,26 @@ func (m *Manager) complete(tr *transition) {
 	if kick && !closed {
 		m.n.Kick(tr.task.ProjectID)
 	}
+}
+
+// stillIn: the task is still in the column the transition moved it to, so its entered-column hooks
+// and the instruction notes may fire. With later moves queued the stored row is already ahead (each
+// queued move started from tr.to), so it counts as entered. As the last one, the stored row must be in
+// tr.to: a save that bypasses the hooks (Stop team's requeue, a restart) may have moved it meanwhile.
+func (m *Manager) stillIn(tr *transition, last bool) bool {
+	if !last {
+		return true
+	}
+	fresh, err := m.st.GetTask(tr.task.ID)
+	if err != nil {
+		return false // deleted
+	}
+	stages, err := m.st.ListStages(fresh.ProjectID)
+	if err != nil {
+		log.Printf("hooks: task %d: %v", fresh.ID, err)
+		return false
+	}
+	return store.BoardColumn(fresh, stages) == tr.to
 }
 
 // Held: a before-move hook is holding the task (the team starts nothing on it).

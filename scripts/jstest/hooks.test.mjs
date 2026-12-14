@@ -90,7 +90,7 @@ test("heldKey maps the held column to the board column key", () => {
 });
 
 test("hookLabel: running, waiting, failed", () => {
-  assert.deepEqual(hookLabel({ hook: { running: { runId: 1, name: "lint" }, waiting: [] } }), { kind: "running", text: "Hook: lint" });
+  assert.deepEqual(hookLabel({ hook: { running: { runId: 1, name: "lint" }, waiting: [] } }), { kind: "running", text: "Hook: lint running…", runId: 1, name: "lint" });
   assert.deepEqual(hookLabel({ hook: { running: null, waiting: ["a"] } }), { kind: "waiting", text: "Hook waiting" });
   assert.deepEqual(hookLabel({ hook: null, hookFailed: "tests" }), { kind: "failed", text: "Hook failed: tests" });
   assert.equal(hookLabel({ hook: null, hookFailed: "" }), null);

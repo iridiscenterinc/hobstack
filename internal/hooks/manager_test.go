@@ -70,11 +70,13 @@ type env struct {
 	n       *fakeNotifier
 	project store.Project
 	lead    store.Agent
+	dbPath  string
 }
 
 func setup(t *testing.T) *env {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	dbPath := filepath.Join(t.TempDir(), "t.db")
+	st, err := store.Open(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +89,7 @@ func setup(t *testing.T) *env {
 	}
 	p, _ = st.GetProject(p.ID)
 	e := &env{st: st, ex: &fakeExec{started: make(chan *fakeProc, 100)},
-		n: &fakeNotifier{notes: make(chan note, 100), kicks: make(chan int64, 100)}, project: p, lead: lead}
+		n: &fakeNotifier{notes: make(chan note, 100), kicks: make(chan int64, 100)}, project: p, lead: lead, dbPath: dbPath}
 	e.m = New(st, e.n, func(int64, string, any) {}, e.ex)
 	e.m.finished = make(chan int64, 100)
 	t.Cleanup(e.m.KillAll)
@@ -113,6 +115,25 @@ func (e *env) rule(t *testing.T, h store.Hook) store.Hook {
 		t.Fatal(err)
 	}
 	return h
+}
+
+// moved saves the task in column to (as the team does before telling the hooks), then calls Moved.
+func (e *env) moved(t *testing.T, tk store.Task, from, to string) {
+	t.Helper()
+	status := map[string]string{"queued": store.StatusQueued, "in_progress": store.StatusInProgress,
+		"review": store.StatusReview, "done": store.StatusDone}[to]
+	if status == "" {
+		t.Fatalf("moved: column %q", to)
+	}
+	got, err := e.st.GetTask(tk.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got.Status = status
+	if err := e.st.SaveTask(&got); err != nil {
+		t.Fatal(err)
+	}
+	e.m.Moved(got, from, to)
 }
 
 const wait = 5 * time.Second
@@ -187,7 +208,7 @@ func TestBeforeMoveHoldsUntilCommandsEnd(t *testing.T) {
 	e.rule(t, store.Hook{Name: "review-tip", Event: store.HookEnteredColumn, Column: "review", Action: store.HookActionInstruction, Text: "list the risks"})
 	tk := e.task(t, e.lead.ID)
 
-	e.m.Moved(tk, "in_progress", "review")
+	e.moved(t, tk, "in_progress", "review")
 	p := e.next(t)
 	if p.command != "make check" {
 		t.Fatalf("first command: %q", p.command)
@@ -248,7 +269,7 @@ func TestStopHookKillsAndReleases(t *testing.T) {
 	e.rule(t, store.Hook{Name: "after", Event: store.HookEnteredColumn, Column: "done", Text: "after.sh"})
 	tk := e.task(t, e.lead.ID)
 
-	e.m.Moved(tk, "review", "done")
+	e.moved(t, tk, "review", "done")
 	p := e.next(t)
 	v := e.m.View(tk.ID)
 	if v.Running == nil {
@@ -285,7 +306,7 @@ func TestHookFailedLabelSetAndCleared(t *testing.T) {
 	e.rule(t, store.Hook{Name: "announce", Event: store.HookTaskCreated, Text: "announce"})
 	tk := e.task(t, e.lead.ID)
 
-	e.m.Moved(tk, "in_progress", "review")
+	e.moved(t, tk, "in_progress", "review")
 	p := e.next(t)
 	p.done <- 2
 	e.kick(t)
@@ -299,7 +320,7 @@ func TestHookFailedLabelSetAndCleared(t *testing.T) {
 	}
 
 	// A new move (no hook matches review -> done) clears it at once.
-	e.m.Moved(got, "review", "done")
+	e.moved(t, got, "review", "done")
 	got, _ = e.st.GetTask(tk.ID)
 	if got.HookFailed != "" {
 		t.Fatalf("label after a new move: %q", got.HookFailed)
@@ -325,8 +346,8 @@ func TestTwoTransitionsQueue(t *testing.T) {
 	tk := e.task(t, e.lead.ID)
 
 	// One operation: the report is accepted at once (In progress -> Review -> Done).
-	e.m.Moved(tk, "in_progress", "review")
-	e.m.Moved(tk, "review", "done")
+	e.moved(t, tk, "in_progress", "review")
+	e.moved(t, tk, "review", "done")
 	first := e.next(t)
 	if first.command != "gate" || !hasEnv(first.env, "HOBSTACK_TO=Review") {
 		t.Fatalf("first: %q %v", first.command, first.env)
@@ -412,7 +433,7 @@ func TestInstructionOnlyDoesNotHold(t *testing.T) {
 	e.rule(t, store.Hook{Name: "remind", Event: store.HookBeforeMove, Action: store.HookActionInstruction, Text: "write the summary"})
 	tk := e.task(t, e.lead.ID)
 
-	e.m.Moved(tk, "in_progress", "review")
+	e.moved(t, tk, "in_progress", "review")
 	if e.m.Held(tk.ID) {
 		t.Fatal("an instruction-only before-move must not hold")
 	}
@@ -483,7 +504,7 @@ func TestEnvVariables(t *testing.T) {
 	e.rule(t, store.Hook{Name: "made", Event: store.HookTaskCreated, Text: "made"})
 	tk := e.task(t, dev.ID)
 
-	e.m.Moved(tk, "in_progress", "review")
+	e.moved(t, tk, "in_progress", "review")
 	p := e.next(t)
 	if p.dir != second {
 		t.Fatalf("dir: %q, want %q", p.dir, second)
@@ -531,8 +552,8 @@ func TestStopTaskEndsHold(t *testing.T) {
 	e.rule(t, store.Hook{Name: "after", Event: store.HookEnteredColumn, Column: "done", Text: "after"})
 	tk := e.task(t, e.lead.ID)
 
-	e.m.Moved(tk, "in_progress", "review")
-	e.m.Moved(tk, "review", "done")
+	e.moved(t, tk, "in_progress", "review")
+	e.moved(t, tk, "review", "done")
 	p := e.next(t)
 	e.m.StopTask(tk.ID)
 	select {
@@ -556,8 +577,8 @@ func TestKillAllInterrupts(t *testing.T) {
 	e := setup(t)
 	e.rule(t, store.Hook{Name: "gate", Event: store.HookBeforeMove, Text: "gate"})
 	tk := e.task(t, e.lead.ID)
-	e.m.Moved(tk, "in_progress", "review")
-	e.m.Moved(tk, "review", "done") // queued behind the first
+	e.moved(t, tk, "in_progress", "review")
+	e.moved(t, tk, "review", "done") // queued behind the first
 	e.next(t)
 	e.m.KillAll()
 	if e.m.Held(tk.ID) || e.m.Busy() != 0 {
@@ -571,7 +592,7 @@ func TestKillAllInterrupts(t *testing.T) {
 		t.Fatalf("label after KillAll: %q", got.HookFailed)
 	}
 	// After KillAll nothing new starts.
-	e.m.Moved(tk, "review", "done")
+	e.moved(t, tk, "review", "done")
 	e.noStart(t)
 }
 

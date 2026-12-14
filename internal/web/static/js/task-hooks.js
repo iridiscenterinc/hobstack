@@ -31,6 +31,8 @@ export function hooksView() {
         el("span", { class: "hook-run-time", title: new Date(run.startedAt).toLocaleString() }, formatDuration(run.startedAt, run.endedAt)),
         isLive || run.status === "waiting" ? el("button", { type: "button", class: "btn ghost small danger", onclick: () => stop(run) }, "Stop hook") : null),
       el("div", { class: "hook-run-event" }, runTitle(run, stages)),
+      // the rule's command as it is now (not kept per run; gone when the rule was deleted)
+      run.command ? el("code", { class: "hook-run-command", title: "The rule's current command" }, run.command) : null,
       out);
   }
 

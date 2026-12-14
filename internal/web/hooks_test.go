@@ -363,11 +363,26 @@ func TestTaskHookRunsLiveOutput(t *testing.T) {
 	}
 	_, raw := e.do(t, "GET", "/api/tasks/"+itoa(task.ID)+"/hooks", nil)
 	var runs []struct {
-		Status string `json:"status"`
-		Output string `json:"output"`
+		Status  string `json:"status"`
+		Output  string `json:"output"`
+		Command string `json:"command"`
+		HookID  int64  `json:"hookId"`
 	}
 	json.Unmarshal(raw, &runs)
-	if len(runs) != 1 || runs[0].Status != "running" || runs[0].Output != "step 1\n" {
+	if len(runs) != 1 || runs[0].Status != "running" || runs[0].Output != "step 1\n" || runs[0].HookID != h.ID {
 		t.Fatalf("runs: %s", raw)
+	}
+	if runs[0].Command != "make lint" {
+		t.Fatalf("command: %q", runs[0].Command)
+	}
+	// the rule deleted: no command
+	if err := e.st.DeleteHook(h.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, raw = e.do(t, "GET", "/api/tasks/"+itoa(task.ID)+"/hooks", nil)
+	runs = nil
+	json.Unmarshal(raw, &runs)
+	if len(runs) != 1 || runs[0].Command != "" {
+		t.Fatalf("after delete: %s", raw)
 	}
 }
