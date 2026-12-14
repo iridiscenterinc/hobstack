@@ -316,7 +316,7 @@ export async function mcpAddView(root, projectId) {
       } else {
         envBox.replaceChildren(el("span", { class: "label" }, "Environment variables"),
           ...(stored.length ? [el("ul", { class: "mcp-env-list" }, stored.map(listItem)),
-            el("p", { class: "hint" }, "Set the values per project in Instructions > Library after installing.")] : []),
+            el("p", { class: "hint" }, "Set the values per project in Settings > Library after installing.")] : []),
           ...optionalBlock());
       }
     }

@@ -21,6 +21,7 @@ import { agentRequestBox } from "./agent-requests.js";
 import { taskModal } from "./task-modal.js";
 import { statsView } from "./stats.js";
 import { memoryView } from "./memory.js";
+import { hooksPane } from "./hooks.js";
 import { mapView } from "./map.js";
 import { brainstormView } from "./brainstorm.js";
 import { renderMarkdown, userText, collapsible, setAgentNames, agentText } from "./md.js";
@@ -80,6 +81,7 @@ const ALL_TABS = [
   { id: "team", label: "Team" },
   { id: "files", label: "Files" },
   { id: "memory", label: "Memory" },
+  { id: "hooks", label: "Hooks" },
   { id: "map", label: "Map" },
   { id: "brainstorm", label: "Brainstorm" },
   { id: "stats", label: "Stats" },
@@ -355,6 +357,14 @@ export async function workspaceView(root, projectId, route) {
   const memory = memoryView(projectId, { onCode: (start) => toggleExplorer(start) });
   // the Map tab: the project map's diagrams; a node with a file opens the code explorer (toggleExplorer is hoisted)
   const map = mapView(projectId, { onCode: (start) => toggleExplorer(start) });
+  // the Hooks tab: the project's hook rules; built (and loaded) on first entry, then re-read on "hooks" events
+  let hooks = null;
+  const hooksBody = el("div", { class: "tab-body hooks-body" });
+  const enterHooks = () => {
+    if (hooks) return;
+    hooks = hooksPane(projectId, () => state.project.stages || []);
+    hooksBody.append(hooks);
+  };
   // a mod's project tab (mods.js): drawn while it is the open tab
   const modTab = projectTabView(projectId, () => state.project);
   const bodies = {
@@ -366,6 +376,7 @@ export async function workspaceView(root, projectId, route) {
       boardHint),
     "files": el("div", { class: "tab-body files-body" }, filesSection),
     "memory": memory.el,
+    "hooks": hooksBody,
     "map": map.el,
     "brainstorm": brainstorm.el,
     "stats": stats.el,
@@ -782,6 +793,7 @@ export async function workspaceView(root, projectId, route) {
     if (enteringStats) stats.load();
     if (r.tab === "memory") memory.enter(r.memoryId); else memory.destroy(); // the modal does not stay over another tab
     if (r.tab === "map") map.enter(r.mapKey); else map.destroy();
+    if (r.tab === "hooks") enterHooks();
     if (r.tab === "mod") modTab.show(r.mod); else modTab.hide();
     if (r.tab === "brainstorm") brainstorm.open(r.topicId);
     syncHash();
@@ -812,7 +824,7 @@ export async function workspaceView(root, projectId, route) {
         teamActions,
         omni: () => (gone() ? null : omniCtx),
         right: [openMenu,
-          el("a", { class: "btn ghost", href: `#/p/${projectId}/edit`, title: "Goal, shared context, folders, linked projects" }, "Instructions"),
+          el("a", { class: "btn ghost", href: `#/p/${projectId}/edit`, title: "Goal, shared context, folders, linked projects" }, "Settings"),
           el("button", { type: "button", class: "btn primary", onclick: newTaskFromTop }, "+ Task")],
       }));
     }
@@ -2349,6 +2361,7 @@ export async function workspaceView(root, projectId, route) {
     await reload();
     loadFiles();
     brainstorm.refresh(0);
+    hooks?.refresh();
     await loadThread();
     syncLive();
   }
@@ -2362,6 +2375,7 @@ export async function workspaceView(root, projectId, route) {
       // Brainstorm: the open topic reloads, for the others only the list (badge); it does not touch the rest of the page
       if (ev.type === "brainstorm") { brainstorm.refresh(ev.data?.topicId || 0); return; }
       if (ev.type === "memory") { memory.refresh(); return; }
+      if (ev.type === "hooks") { hooks?.refresh(); return; }
       if (ev.type === "map") { map.refresh(); return; }
       // the theme or the layout changed (Settings > Appearance, here or in another window)
       if (ev.type === "appearance") { loadAppearance(); return; }
@@ -2411,6 +2425,7 @@ export async function workspaceView(root, projectId, route) {
   else brainstorm.refresh(0); // only for the badge
   if (state.tab === "memory") memory.enter(route.memoryId); // or directly on #/p/3/memory/5
   if (state.tab === "map") map.enter(route.mapKey); // or directly on #/p/3/map/overview
+  if (state.tab === "hooks") enterHooks(); // or directly on #/p/3/hooks
   if (state.tab === "mod") modTab.show(route.mod); // or directly on a mod's tab
   return { cleanup, update };
 }

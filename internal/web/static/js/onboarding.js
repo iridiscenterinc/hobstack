@@ -24,24 +24,25 @@ const INTRO = [
       "That is the one place to check. HobStack can also send a system notification."] },
   { title: "Moving around",
     text: [`${mod}K jumps to any project or task, or sends a message to the lead when nothing matches.`,
-      "Each project you open gets a tab at the top. Instructions holds the project's brief, folders and settings."] },
+      "Each project you open gets a tab at the top. Settings holds the project's brief, folders and how the team works."] },
 ];
 
 const TIPS = {
   projects: ["Your projects", "Each row is a project with its team. Set up a new one with AI: it reads your folder and proposes the team. The dot shows which projects are working; the amber number, what needs you."],
   new: ["New project", "Pick the folders and write a short brief. You can add agents after, or let AI propose the team from the folder instead."],
   setup: ["Set up with AI", "An analyst reads the folder (read-only) and proposes the project, its context and the team. Change anything before you create it; the HobStack panel changes the proposal on request."],
-  "project-edit": ["Instructions", "The brief and the folders every agent sees, how the team works (autonomy, sessions), linked projects, command rules and what this project takes from the Library. Save sends all the form tabs."],
+  "project-edit": ["Settings", "The brief and the folders every agent sees, how the team works (autonomy, sessions), linked projects, command rules and what this project takes from the Library. Save sends all the form tabs."],
   "new-agent": ["New agent", "Describe the role and AI drafts the rest. The lead decides what goes to this agent; its tools decide what it may do (write files, run commands, install packages)."],
   tasks: ["The board", "Tasks move from Queued to Done by themselves. Needs you, on the left, is where agents wait for you. Drag a card to move it; click it for the whole story."],
   team: ["The team", "The lead at the top talks to you and splits the work. Drag between agents to change who reports to whom; click an agent for its chat and settings."],
   files: ["Files", "Files you keep for the whole project; every agent can read them. Task deliverables stay on their task, in its Files tab."],
   memory: ["Memory", "Facts and decisions the agents saved, so a new session does not start from zero. Lock an entry to stop agents from changing it."],
+  hooks: ["Hooks", "Rules for this project: when something happens (an agent edits a file, a task moves to a column), run a command or tell the agent what to do."],
   map: ["Map", "Diagrams of how the project works, drawn by AI from the code. Click a box with a file to open the code; Refresh when the code has moved on."],
   // hidden with the tab (workspace.js BRAINSTORM); put it back when Brainstorm ships:
   // brainstorm: ["Brainstorm", "Ask a question and each agent answers with an idea, a wild one or a question back. Combine two ideas, then send the one you pick to the lead."],
   stats: ["Stats", "What the team spent, how long tasks take, how often work is sent back, and how much of your Claude limit is left."],
-  library: ["Library", "Tools, skills and MCP servers you reuse across projects. Turn them on per project in its Instructions, or make one a default for all."],
+  library: ["Library", "Tools, skills and MCP servers you reuse across projects. Turn them on per project in its Settings, or make one a default for all."],
   gallery: ["Gallery", "Teams and workflows other people shared. Opening one installs nothing; Use on a project shows exactly what it adds, with anything risky in amber, before you apply it."],
   "library-item": ["Library item", "Its versions, where it is used and its keys. A published version is fixed; a new one goes to the projects that take the latest."],
   settings: ["Settings", "Pick a section on the left: how the app starts and looks, notifications, the Claude accounts your projects run on, command rules for all projects and updates."],

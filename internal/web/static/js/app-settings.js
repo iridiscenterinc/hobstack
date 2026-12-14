@@ -156,7 +156,7 @@ export function notificationSettings() {
     const row = (key, checked, title, hint) => settingRow(title, hint,
       toggle(checked, title, (on) => s.put("/api/app/notify", { [key]: on }), s.busy));
     fill(box,
-      sectionHead("Notifications", "System notifications while you are not looking at the project. A project can turn them off in its Instructions."),
+      sectionHead("Notifications", "System notifications while you are not looking at the project. A project can turn them off in its Settings."),
       el("div", { class: "set-group" },
         row("done", st.notifyDone !== false, "When a project finishes", "A project that was working has stopped for a minute."),
         row("needs", st.notifyNeeds !== false, "When something needs me", "New questions, approvals and blocked tasks in Needs you.")));

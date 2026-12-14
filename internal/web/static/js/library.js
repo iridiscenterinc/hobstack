@@ -385,7 +385,7 @@ export async function libraryItemView(root, id, tab) {
       const cmd = (d.secrets || []).length ? "run" : d.entry;
       box.append(el("h3", { class: "lib-h" }, "How agents call it"),
         el("pre", { class: "md-pre lib-call" }, `.../bin/${d.name}/${cmd} <arguments>`),
-        el("p", { class: "hint" }, "Agents get the full path in their turn message; tools with secrets run through a wrapper that adds them. Install it in a project under Instructions \u203a Library."));
+        el("p", { class: "hint" }, "Agents get the full path in their turn message; tools with secrets run through a wrapper that adds them. Install it in a project under Settings \u203a Library."));
     } else if (d.kind === "skill") {
       box.append(el("h3", { class: "lib-h" }, "How agents use it"),
         el("p", { class: "lib-text" }, d.alwaysLoad ? "Agents in projects that have this skill load SKILL.md at the start of every run (unless a project turned Always load off)."
@@ -520,7 +520,7 @@ export async function libraryItemView(root, id, tab) {
       ? "Sign in once for a Claude account and every project on it uses it; a project can also have its own sign-in, which wins. Agents in a project that is not connected run without this server."
       : "This server did not ask for a sign-in when it was added. If its agents report that it needs one, connect it here.");
     if (!projects.length) {
-      signinBox.replaceChildren(head, el("p", { class: "hint lib-signin-try" }, "Turn it on in a project (Instructions \u203a MCP servers) to connect it there."));
+      signinBox.replaceChildren(head, el("p", { class: "hint lib-signin-try" }, "Turn it on in a project (Settings \u203a MCP servers) to connect it there."));
       return;
     }
     signinBox.replaceChildren(head, hint,
@@ -602,7 +602,7 @@ export async function libraryItemView(root, id, tab) {
     const on = el("input", { type: "checkbox", checked: !!d.isDefault });
     on.addEventListener("change", () => {
       // removing the flag removes it from all projects, including those that had installed it before it became default
-      if (!on.checked && !confirm(`Turn off ${d.name} in every project? Projects that had it before it became a default lose it too; turn it on again in a project's Instructions › Library.`)) {
+      if (!on.checked && !confirm(`Turn off ${d.name} in every project? Projects that had it before it became a default lose it too; turn it on again in a project's Settings › Library.`)) {
         on.checked = true;
         return;
       }
@@ -635,7 +635,7 @@ export async function libraryItemView(root, id, tab) {
       d.isDefault && d.offIn ? el("p", { class: "hint" }, `Off in ${d.offIn} ${d.offIn === 1 ? "project" : "projects"}.`) : null,
       always ? el("label", { class: "check toggle-row" }, always,
         el("span", { class: "grow" }, el("strong", {}, "Always load"),
-          el("span", { class: "hint" }, "Agents load this skill at the start of every run, not only when its description fits. A project can change this in Instructions › Skills."))) : null,
+          el("span", { class: "hint" }, "Agents load this skill at the start of every run, not only when its description fits. A project can change this in Settings › Skills."))) : null,
       keys.length ? el("span", { class: "side-label" }, "Global keys") : null,
       keys.length ? el("p", { class: "hint" }, "Used by every project that has no own value.") : null,
       ...keys].filter(Boolean));

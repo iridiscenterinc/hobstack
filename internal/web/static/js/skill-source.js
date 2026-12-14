@@ -305,7 +305,7 @@ export async function updateDialog(item, button, onDone) {
       secrets ? el("p", { class: "skill-warn", role: "note" },
         "This skill includes files that may hold secrets (.env, keys). Check them before updating.") : null,
       diffNode,
-      el("p", { class: "hint" }, "Projects that installed it can move to the new version in Instructions › Library, like with any new Library version."));
+      el("p", { class: "hint" }, "Projects that installed it can move to the new version in Settings › Library, like with any new Library version."));
     const go = btn(goLabel, "primary", () => { if (scripts.length) confirmStep(); else send(go); });
     go.disabled = !token;
     foot.replaceChildren(btn("Cancel", "ghost", close), el("span", { class: "grow" }), go);

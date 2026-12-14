@@ -112,7 +112,7 @@ export function accountsSettings() {
   function draw() {
     box.replaceChildren(
       el("h2", {}, "Claude accounts"),
-      el("p", { class: "hint" }, "Each project runs on Default or on one of these accounts (pick it in the project's Instructions). Use this to keep work projects on the company subscription."),
+      el("p", { class: "hint" }, "Each project runs on Default or on one of these accounts (pick it in the project's Settings). Use this to keep work projects on the company subscription."),
       el("div", { class: "acct-table" }, defaultRow(), list.map(row)),
       adding ? addForm() : el("div", { class: "cmd-add" },
         el("button", { type: "button", class: "btn small", disabled: !!busy, onclick: () => { adding = true; draw(); } }, "+ Add account")));

@@ -1,7 +1,7 @@
 // onboarding-logic.js: the pure part of the intro and the page tips (onboarding.js).
 // No DOM and no imports, so it runs under `node --test scripts/jstest/*.test.mjs`.
 
-const SECTIONS = ["tasks", "team", "files", "memory", "map", "brainstorm", "stats"];
+const SECTIONS = ["tasks", "team", "files", "memory", "hooks", "map", "brainstorm", "stats"];
 const LEGACY = { "task-uri": "tasks", "echipa": "team", "fisiere": "files", "agent": "team" };
 
 // pageKey: the tip key of a page from its hash, or null for pages with no tip (add MCP / skill, a package, unknown).

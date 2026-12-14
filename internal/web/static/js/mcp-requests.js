@@ -3,7 +3,7 @@ import { el, toast, avatar, kindOf } from "./ui.js";
 import { api } from "./api.js";
 
 // mcpRequestBox: an agent's install_mcp request, in "Needs you". The user sees the exact command, enters
-// the key values (or later, in Instructions > Library) and installs; a failed probe offers "Install without test".
+// the key values (or later, in Settings > Library) and installs; a failed probe offers "Install without test".
 export function mcpRequestBox(r, { agent, onDone }) {
   const local = r.transport !== "remote";
   const inputs = (r.secrets || []).map((name) => ({
@@ -52,7 +52,7 @@ export function mcpRequestBox(r, { agent, onDone }) {
     r.existing ? el("p", { class: "question-text hint" }, "Already in your library: installing turns it on in this project.") : null,
     inputs.length ? el("div", { class: "mcp-request-secrets" }, inputs.map((i) =>
       el("label", { class: "field" }, el("span", { class: "label" }, i.name), i.input)),
-    el("span", { class: "hint" }, "Leave a key empty to add it later in Instructions > Library.")) : null,
+    el("span", { class: "hint" }, "Leave a key empty to add it later in Settings > Library.")) : null,
     el("p", { class: "question-text hint" }, local
       ? "Installing runs this command on your computer for this project's agents. HobStack first checks that the server starts."
       : "This project's agents will connect to this address."),

@@ -137,7 +137,7 @@ func (t *Team) prepareMCPRequest(c mcp.Caller, v mcp.LibraryInput, reason string
 			// a default turned off in the project was turned off by the user: the request reaches them in Needs you
 			if in.ItemID == it.ID && (in.Enabled || !it.IsDefault) {
 				return r, fmt.Sprintf("The MCP server %q is already installed in this project. If its tools are missing, "+
-					"it may be turned off in Instructions > Library; ask the user.", v.Name), false, nil
+					"it may be turned off in Settings > Library; ask the user.", v.Name), false, nil
 			}
 		}
 		id := it.ID

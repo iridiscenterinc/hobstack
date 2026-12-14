@@ -2790,7 +2790,8 @@ textarea.sh-readme { font: 12.5px/1.55 var(--mono); min-height: 360px; }
   .mod-row { flex-wrap: wrap; }
 }
 
-/* Instructions > Hooks */
+/* The project's Hooks tab (next to Memory) */
+.hooks-body { width: 100%; max-width: 880px; margin: 0 auto; }
 .hooks-pane { display: grid; gap: 14px; }
 .hooks-empty { padding: 16px 0; }
 .hook-group { display: grid; gap: 8px; }

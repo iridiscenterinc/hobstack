@@ -272,7 +272,7 @@ function sectionOf(hash) {
   if (hash === "#/new") return "New project";
   const m = hash.match(/^#\/p\/\d+(\/.*)?$/);
   if (!m) return "";
-  if (/^\/edit/.test(m[1] || "")) return "Edit";
+  if (/^\/edit/.test(m[1] || "")) return "Settings";
   if (/^\/agents\/new/.test(m[1] || "")) return "New agent";
   if (/^\/apply\//.test(m[1] || "")) return "Use a package";
   if (/^\/share$/.test(m[1] || "")) return "Share as template";

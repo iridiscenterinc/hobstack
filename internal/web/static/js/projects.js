@@ -4,7 +4,6 @@ import { projectMark } from "./project-mark.js";
 import { avatarField } from "./avatar-field.js";
 import { projectCommands } from "./commands.js";
 import { libraryInstalls } from "./library-cards.js";
-import { hooksPane } from "./hooks.js";
 import { ALL, savedCategory, saveCategory, loadCategories, categoryInput } from "./category.js";
 import { rememberProjects } from "./project-cache.js";
 
@@ -345,15 +344,14 @@ function projectListRow(p, peak, onCategory) {
     el("div", { class: "pr-cost" }, costBlock(p)));
 }
 
-// formTabs: the Instructions tabs. General / Team / Linked projects / Commands are panes inside the form (attached
+// formTabs: the project Settings tabs. General / Team / Linked projects / Commands are panes inside the form (attached
 // with t.attach; Save sends the fields of all of them), Skills / MCP servers / Tools are one Library list each, next
 // to the form. The panes stay in the page (hidden), so an unsaved field is not lost when switching tabs; the address
 // changes through replaceState (without hashchange, so without redrawing the page). Tools appears only if the project has tools.
-function formTabs(id, form, stages) {
+function formTabs(id, form) {
   const panes = new Map(); // tab -> its pane (the form's panes are attached after the form is built)
   const buttons = new Map();
   const counts = new Map();
-  let hooksNode = null;
   const t = { bar: el("div", { class: "modal-tabs form-tabs", role: "tablist" }), panes, current: "general" };
   for (const [key, label, kind] of FORM_TABS) {
     const count = el("span", { class: "count" });
@@ -362,12 +360,8 @@ function formTabs(id, form, stages) {
     buttons.set(key, b);
     counts.set(key, count);
     t.bar.append(b);
-    // Hooks saves each rule on its own, like the Library tabs
-    if (key === "hooks") hooksNode = hooksPane(id, stages, (n) => { count.textContent = n ? String(n) : ""; });
-    panes.set(key, key === "hooks"
-      ? el("div", { role: "tabpanel", class: "form-tab-pane", hidden: true }, hooksNode)
-      : kind ? el("div", { role: "tabpanel", class: "form-tab-pane", hidden: true },
-        libraryInstalls(id, kind, paintCounts)) : null);
+    panes.set(key, kind ? el("div", { role: "tabpanel", class: "form-tab-pane", hidden: true },
+      libraryInstalls(id, kind, paintCounts)) : null);
   }
   t.panels = [...panes.values()].filter(Boolean);
   t.attach = (key, pane) => { pane.setAttribute("role", "tabpanel"); panes.set(key, pane); };
@@ -382,7 +376,6 @@ function formTabs(id, form, stages) {
   }
   t.select = (key, push) => {
     t.current = key;
-    if (key === "hooks") hooksNode?.activate(); // its stream opens only now
     if (key === "tools") buttons.get(key).hidden = false;
     for (const [k, b] of buttons) b.setAttribute("aria-selected", String(k === key));
     for (const [k, p] of panes) if (p) p.hidden = k !== key;
@@ -412,12 +405,14 @@ function compact(n) {
   return String(n);
 }
 
-// the Instructions tabs (existing project): the form's panes, then the Library items by type
+// the project Settings tabs (existing project): the form's panes, then the Library items by type
 const FORM_TABS = [["general", "General"], ["team", "Team"], ["links", "Linked projects"], ["commands", "Commands"],
-  ["hooks", "Hooks"], ["skills", "Skills", "skill"], ["mcp", "MCP servers", "mcp"], ["tools", "Tools", "tool"]];
+  ["skills", "Skills", "skill"], ["mcp", "MCP servers", "mcp"], ["tools", "Tools", "tool"]];
 const FORM_PANES = ["general", "team", "links", "commands"];
 
 export async function projectFormView(root, id, startTab) {
+  // Hooks moved from these tabs to the project page (next to Memory): old links go there
+  if (id && startTab === "hooks") { location.replace(`#/p/${id}/hooks`); return; }
   const p = id
     ? await api(`/api/projects/${id}`)
     : { name: "", goal: "", context: "", folders: [], maxParallel: 0, budgetUsd: 0 };
@@ -455,7 +450,7 @@ export async function projectFormView(root, id, startTab) {
     "Agents start new Claude sessions on the new account. Earlier messages stay saved. Stop the team first if it is working.");
   account.addEventListener("change", () => { accountNote.hidden = !id || account.value === currentAccount; });
   const formId = `project-form-${id || "new"}`;
-  const tabs = id ? formTabs(id, () => document.getElementById(formId), p.stages || []) : null;
+  const tabs = id ? formTabs(id, () => document.getElementById(formId)) : null;
   // the form's panes: on an existing project each one is a tab, on a new project they are all shown one under the other
   const generalPane = el("div", { class: "form-pane two-col" },
     el("section", { class: "section" },
@@ -502,7 +497,7 @@ export async function projectFormView(root, id, startTab) {
     tabs.attach("commands", commandsPane);
   }
   root.append(
-    topbar([["Projects", "#/"], ...(id ? [[p.name, `#/p/${id}`]] : []), [id ? "Instructions" : "New project", null]],
+    topbar([["Projects", "#/"], ...(id ? [[p.name, `#/p/${id}`]] : []), [id ? "Settings" : "New project", null]],
       el("span", { class: "grow" }),
       id && el("a", { class: "btn ghost", href: `#/p/${id}/share`, title: "Share this project's team and workflow as a package" }, "Share as template"),
       id && el("button", { type: "button", class: "btn ghost danger", onclick: remove }, "Delete project"),

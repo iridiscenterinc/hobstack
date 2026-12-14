@@ -1,18 +1,18 @@
-// Instructions > Hooks: a project's hook rules ("on event X, run a command or tell the agent"). Each change is saved
-// at once (like the Library tabs), not through the Instructions form's Save.
+// The Hooks section of a project (#/p/<id>/hooks, next to Memory): the project's hook rules ("on event X, run a
+// command or tell the agent"). Each change is saved at once. The project page's own stream calls refresh() on
+// "hooks" events, so the pane opens no stream of its own.
 // Spec: docs/superpowers/specs/2026-12-14-hobstack-project-hooks-design.md
 import { api } from "./api.js";
 import { el, toast } from "./ui.js";
-import { openStream } from "./sse.js";
 import {
   EVENTS, MAX_HOOKS, MAX_NAME, MAX_TEXT, groups, eventOf, columnOptions, ruleSummary, validate, normalize,
-  groupByEvent, enabledCount, reorderIds,
+  groupByEvent, reorderIds,
 } from "./hooks-logic.js";
 
 const EMPTY = { name: "", event: "PostToolUse", matcher: "", from: "", to: "", column: "", action: "command", text: "", enabled: true };
 
-// hooksPane(projectId, stages, onCount): the tab's content. onCount(n) gets the number of enabled rules.
-export function hooksPane(projectId, stages, onCount) {
+// hooksPane(projectId, getStages): the section's content. getStages() returns the project's current stages.
+export function hooksPane(projectId, getStages) {
   const root = el("div", { class: "hooks-pane" });
   let rules = [];
   let editing = null; // a rule id, "new" or null
@@ -21,32 +21,13 @@ export function hooksPane(projectId, stages, onCount) {
   async function load() {
     try {
       rules = await api(`/api/projects/${projectId}/hooks`);
-      onCount?.(enabledCount(rules));
       draw();
     } catch (err) { toast(err.message); }
   }
 
-  // The project's stream opens only when the tab is first shown (root.activate) and closes as soon as the pane
-  // leaves the DOM (checked every 3 s: the page is replaced on a route change).
-  let stream = null;
   let dirty = false; // a hooks event arrived while the form was open: re-read after it closes
-  function activate() {
-    if (stream) return;
-    stream = openStream(`/api/projects/${projectId}/events`, {
-      onEvent: (ev) => {
-        if (ev.type !== "hooks") return;
-        if (editing) dirty = true; else load();
-      },
-      onResync: () => { if (editing) dirty = true; else load(); },
-    });
-    const watch = setInterval(() => {
-      if (root.isConnected) return;
-      clearInterval(watch);
-      stream.close();
-      stream = null;
-    }, 3000);
-  }
-  root.activate = activate;
+  // refresh: a "hooks" event or a resync of the project page
+  root.refresh = () => { if (editing) dirty = true; else load(); };
 
   // leaveForm: the form is closed; catch up with what changed meanwhile
   function leaveForm() {
@@ -104,7 +85,7 @@ export function hooksPane(projectId, stages, onCount) {
         el("span", { class: "switch-track", "aria-hidden": "true" })),
       el("div", { class: "hook-main" },
         el("div", { class: "hook-name" }, r.name),
-        el("div", { class: "hint" }, ruleSummary(r, stages)),
+        el("div", { class: "hint" }, ruleSummary(r, getStages())),
         el("code", { class: "hook-text" }, r.text.length > 140 ? r.text.slice(0, 140) + "…" : r.text)),
       el("button", { type: "button", class: "btn small ghost", onclick: () => startEdit(r) }, "Edit"),
       el("button", { type: "button", class: "btn small ghost danger", onclick: () => remove(r) }, "Delete"));
@@ -147,9 +128,9 @@ export function hooksPane(projectId, stages, onCount) {
         any ? el("option", { value: "", selected: !d[key] }, "Any column") : el("option", { value: "", selected: !d[key], disabled: true }, "Choose a column…"),
         // a removed stage: show the truth, selected and not choosable
         gone(key) ? el("option", { value: d[key], selected: true, disabled: true }, "Removed column") : null,
-        columnOptions(stages).map((c) => el("option", { value: c.key, selected: c.key === d[key] }, c.label)));
+        columnOptions(getStages()).map((c) => el("option", { value: c.key, selected: c.key === d[key] }, c.label)));
       // the stage a rule points at may have been removed: keep it visible so saving does not silently change it
-      const gone = (key) => d[key] && !columnOptions(stages).some((c) => c.key === d[key]);
+      const gone = (key) => d[key] && !columnOptions(getStages()).some((c) => c.key === d[key]);
 
       const counter = el("span", { class: "hint hook-count" });
       const text = el("textarea", { rows: 5, value: d.text, maxlength: MAX_TEXT, spellcheck: "false",

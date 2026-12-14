@@ -519,7 +519,7 @@ source project) no longer turns a turned-off row back on and does nothing on a d
 PUT /api/library/{id}/default {default?, secrets?, clear?} (on turn-on: SkillAvailable in the projects that get it);
 itemView.defaultSecretsSet / offIn, projectLibraryView.fromDefault, secretView.global. UI: the toggle and "Global keys" on
 the item's page (removing the flag asks for confirmation), the Default label in the lists and in Instructions > Library ("Latest vX", "global").
-Done (tabs in Instructions): the page #/p/<id>/edit has the tabs General (Brief, Folders) | Team (How the team works, Agent
+Done (tabs in Instructions, shown as "Settings" in the UI since the hooks work: the button on the project's top bar, the breadcrumb, the tab title and the hints say Settings; code and docs still call it Instructions): the page #/p/<id>/edit has the tabs General (Brief, Folders) | Team (How the team works, Agent
 sessions) | Linked projects | Commands | Skills | MCP servers | Tools (Tools only when the project has tools), centered, no side column;
 General and Team in two columns from 1200 px, the other tabs one column (max 880 px). The first four are panes of the one form (Save sends them all; an invalid field shows its tab first), the Library ones
 show the number turned on; ?tab=team|links|commands|skills|mcp|tools in the address (changed through replaceState, the panes stay in
@@ -859,7 +859,7 @@ ownRootTask closes it after the root's run; Reconcile's pendingNotes keeps a not
 progress) for that task's run also without a session per task, so a chat run started first (a decision, Run now) no longer takes the
 answer; on pause, without a session per task, the answer still wakes the agent at once.
 Done (project hooks, spec in docs/superpowers/specs/2026-12-14-hobstack-project-hooks-design.md): per-project rules "on event X, do Y",
-managed only from Instructions > Hooks (no MCP tool reads or writes them; max 50 per project, name 1-60, text 4000; project_hooks +
+managed only from the project's Hooks tab, next to Memory (#/p/<id>/hooks; no MCP tool reads or writes them; max 50 per project, name 1-60, text 4000; project_hooks +
 hook_runs, migration 056, tasks.hook_failed; store/hooks.go, store.CheckHook returns every problem in one error). Action = command (a
 shell command) or instruction (a text for the agent). Events A (Claude Code, in every run of the project's agents, chat included, and in
 no other run: PreToolUse, PostToolUse with a tool matcher; Stop, SessionStart, UserPromptSubmit; PreCompact command only, unverified)
@@ -896,7 +896,7 @@ Manager.Busy() > 0 keeps the automatic update waiting (cmd/hobstack autoUpdate),
 (interrupted). Every run is in hook_runs and in the task history (task_events kind hook, "Hook <name> · exit 0 · 3m 12s"). API: GET/POST
 /api/projects/{id}/hooks, PUT /api/projects/{id}/hooks/order {ids}, PUT/DELETE /api/hooks/{id} (PUT = full replace), GET
 /api/tasks/{id}/hooks (the runs, with the live tail of running ones and `command` = the rule's current command, "" if deleted), POST /api/hook-runs/{id}/stop; the tasks carry `hook` {heldColumn,
-running, waiting} and `hookFailed`; the SSE event `hooks` {projectId} on rule changes. UI: the Hooks tab in Instructions (hooks.js,
+running, waiting} and `hookFailed`; the SSE event `hooks` {projectId} on rule changes. UI: the Hooks tab of the project page (hooks.js, refreshed by the page's own stream on "hooks" events; old #/p/<id>/edit?tab=hooks links redirect there;
 hooks-logic.js tested: grouped by event, on / off, add / edit, drag to reorder within an event, a warning on commands), the card labels
 (teal "Hook: <name> running…" with a spinner and a Stop (confirm, POST stop; no modal, no drag), "Hook waiting", red "Hook failed") and
 the Hooks tab of the task modal (task-hooks.js: output, the command, Stop hook; /hooks re-read only for the open task's events, one request
