@@ -64,6 +64,9 @@ func (t *Team) ArchiveTask(taskID int64) (int, error) {
 			log.Printf("stopping run %s: %v", id, err)
 		}
 	}
+	for _, id := range ids {
+		t.stopHooks(id)
+	}
 	if err := t.st.ArchiveTasks(ids, taskID); err != nil {
 		return 0, err
 	}

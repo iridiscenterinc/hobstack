@@ -44,6 +44,9 @@ func (t *Team) Now() time.Time { return t.now() }
 // who has to decide, or "orphan" with the assignee. In autonomous mode (autonomous)
 // the decider can be the root. Called with t.work held.
 func (t *Team) stuckKind(task store.Task, agents []store.Agent, tasks []store.Task, open []store.Question, autonomous bool) (string, store.Agent, bool) {
+	if t.isHeld(task.ID) {
+		return "", store.Agent{}, false // a before-move hook is running: nothing is stuck yet
+	}
 	switch task.Status {
 	case store.StatusReview, store.StatusBlocked:
 		// a blocked task is a decision only in autonomous mode (the root takes it);

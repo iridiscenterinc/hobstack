@@ -259,6 +259,9 @@ func (t *Team) AssignTask(taskID, agentID int64) error {
 	if err != nil {
 		return err
 	}
+	if err := t.holdError(task); err != nil {
+		return err
+	}
 	if task.Status == store.StatusInProgress {
 		return ErrTaskBusy
 	}
@@ -386,6 +389,9 @@ func (t *Team) UserDecide(taskID int64, accept bool, feedback string, answers []
 	defer t.work.Unlock()
 	task, err := t.st.GetTask(taskID)
 	if err != nil {
+		return err
+	}
+	if err := t.holdError(task); err != nil {
 		return err
 	}
 	agents, err := t.st.ListAgents(task.ProjectID)

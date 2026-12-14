@@ -29,6 +29,7 @@ import (
 	"hobstack/internal/config"
 	"hobstack/internal/draft"
 	"hobstack/internal/events"
+	"hobstack/internal/hooks"
 	"hobstack/internal/library"
 	"hobstack/internal/mcp"
 	"hobstack/internal/mcpauth"
@@ -306,6 +307,12 @@ func start(args []string) error {
 		tm.Hold(true) // until the user installs it (web.SetClaude releases)
 	}
 	tm.SetFilesRoot(paths.Projects)
+	// project hooks: their runs from before the restart become interrupted first, then the team starts
+	hookMgr := hooks.New(st, tm.HookNotifier(), hub.Publish, hooks.DefaultExec())
+	if err := hookMgr.Recover(); err != nil {
+		return fmt.Errorf("recovering hooks: %w", err)
+	}
+	tm.SetHooks(hookMgr)
 	lib := library.New(filepath.Join(paths.Root, "library"), st)
 	// sign-in (OAuth) for remote MCP servers: runs reach them through the local proxy, with a fresh token
 	ma := mcpauth.New(st, url)
@@ -403,7 +410,8 @@ func start(args []string) error {
 		webSrv.SetUpdater(upd, ctx, autoOK)
 		go checkUpdates(ctx, upd)
 		if autoOK {
-			go autoUpdate(ctx, upd, paths.Root, active)
+			// a hook command that is running counts as work: the update waits for it
+			go autoUpdate(ctx, upd, paths.Root, func() int { return active() + hookMgr.Busy() })
 		}
 		// this version has started: the binary from before the update (.prev) is no longer needed, only the current one stays.
 		// Only for release versions: local builds keep the .prev made by hand.
@@ -478,6 +486,9 @@ func start(args []string) error {
 	}
 
 	wasOpen := windowOpen() // before shutdown: after the update the window reopens
+	// every way out of here ends the process (quit) or re-executes it (update, after all its checks);
+	// KillAll is permanent, so it must not come earlier
+	hookMgr.KillAll()
 	log.Println("stopping active agents...")
 	mgr.Shutdown()
 	shCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

@@ -130,6 +130,31 @@ func (t *Team) Reconcile(projectID int64) error {
 			running++
 		}
 	}
+	// Tasks held by a before-move hook: nothing starts on them, and the notes tied to them wait.
+	// The decider / reviewer of a held task waits too (its note is not tied to the task), unless it
+	// also has a decision on a task that is not held.
+	heldTask := map[int64]bool{}
+	decides := map[int64]bool{}   // has something to decide on a task that is not held
+	heldOwner := map[int64]bool{} // is the decider of a held task
+	for _, task := range tasks {
+		id := decisionOwnerIn(task, agents, p.Autonomy)
+		switch {
+		case t.isHeld(task.ID):
+			heldTask[task.ID] = true
+			if id != 0 {
+				heldOwner[id] = true
+			}
+		case id != 0:
+			decides[id] = true
+		}
+	}
+	// unheld drops the notes tied to a held task: they stay undelivered (never chat notes)
+	unheld := func(msgs []store.Message) []store.Message {
+		if len(heldTask) == 0 {
+			return msgs
+		}
+		return slices.DeleteFunc(slices.Clone(msgs), func(m store.Message) bool { return m.TaskID != nil && heldTask[*m.TaskID] })
+	}
 	notify := agents[0] // first root: start errors show up here
 	// ctxFor: the turn context; leads and roots of a project with stages also see the stages
 	ctxFor := func(a store.Agent, currentTaskID int64) prompt.TurnContext {
@@ -180,10 +205,10 @@ func (t *Team) Reconcile(projectID int64) error {
 		if err != nil {
 			return nil, err
 		}
-		return chatNotes(notes, tasks, a.ID), nil
+		return chatNotes(unheld(notes), tasks, a.ID), nil
 	}
 	notifyRun := func(a store.Agent) error {
-		if t.isActive(a.ID) || full(a) {
+		if t.isActive(a.ID) || full(a) || heldOwner[a.ID] && !decides[a.ID] {
 			return nil
 		}
 		notes, err := pendingNotes(a)
@@ -249,6 +274,7 @@ func (t *Team) Reconcile(projectID int64) error {
 				// without a session per task, on pause the answer on a task still wakes the agent at once
 				// (tasks do not start on pause, so its run would wait for Start team)
 				notes, err = t.st.Undelivered(a.ID)
+				notes = unheld(notes)
 			}
 			if err != nil {
 				return err
@@ -299,12 +325,6 @@ func (t *Team) Reconcile(projectID int64) error {
 	}
 
 	// 0. whoever has to decide starts first
-	decides := map[int64]bool{}
-	for _, task := range tasks {
-		if id := decisionOwnerIn(task, agents, p.Autonomy); id != 0 {
-			decides[id] = true
-		}
-	}
 	for _, a := range agents {
 		if !decides[a.ID] {
 			continue
@@ -346,7 +366,7 @@ func (t *Team) Reconcile(projectID int64) error {
 	for i := range tasks {
 		task := &tasks[i]
 		// stopped by the user: waits for Resume (it does not hold back the agent's notifications either)
-		if task.Status != store.StatusQueued || task.Stopped {
+		if task.Status != store.StatusQueued || task.Stopped || heldTask[task.ID] {
 			continue
 		}
 		var a store.Agent
@@ -385,6 +405,7 @@ func (t *Team) Reconcile(projectID int64) error {
 		if err != nil {
 			return err
 		}
+		msgs = unheld(msgs)
 		// with a new session per task, the notes without a task (chat, comments, notifications) stay in the
 		// agent's session: first a run without a task delivers them, the task waits for the next turn (it stays Queued).
 		// Only the notes tied to the task (answers, approvals) go into the task's turn; those for other

@@ -7,6 +7,49 @@ type HookSink interface {
 	Moved(task store.Task, from, to string) // board column keys; called after the save, under t.work
 	Event(task store.Task, event string)    // task_created, report_sent, sent_back, needs_you, run_failed
 	Held(taskID int64) bool                 // a before-move hook is holding the task
+	StopTask(taskID int64)                  // Stop task / Delete: the task's hooks stop, its queued moves are dropped
+}
+
+// HookNotifier is what the hooks manager gets as its Notifier (hooks.Notifier). It never takes t.work:
+// the manager calls it from inside Moved / Event (which run under t.work) and from its goroutines.
+type HookNotifier struct{ t *Team }
+
+// HookNotifier returns the adapter for hooks.New.
+func (t *Team) HookNotifier() *HookNotifier { return &HookNotifier{t} }
+
+// NoteOnTask leaves the task's current assignee a note on the task and wakes it.
+func (n *HookNotifier) NoteOnTask(task store.Task, text string) error {
+	cur, err := n.t.st.GetTask(task.ID) // the assignee may have changed since the hook fired
+	if err != nil {
+		return err
+	}
+	if err := n.t.noteOnTask(cur, cur.AssigneeID, text); err != nil {
+		return err
+	}
+	n.t.Kick(cur.ProjectID)
+	return nil
+}
+
+// Kick asks the team to look at the project again (a hold ended).
+func (n *HookNotifier) Kick(projectID int64) { n.t.Kick(projectID) }
+
+// isHeld: a before-move hook holds the task; the team starts nothing on it.
+func (t *Team) isHeld(taskID int64) bool { return t.hooks != nil && t.hooks.Held(taskID) }
+
+// holdError refuses a new move on a held task (the entry points of moves check it, not the
+// follow-ups inside one operation).
+func (t *Team) holdError(task store.Task) error {
+	if t.isHeld(task.ID) {
+		return MoveError("a hook is running on " + task.Ref())
+	}
+	return nil
+}
+
+// stopHooks stops the task's hooks (Stop task, Delete), before the task's own save.
+func (t *Team) stopHooks(taskID int64) {
+	if t.hooks != nil {
+		t.hooks.StopTask(taskID)
+	}
 }
 
 // SetHooks plugs the hooks manager in (nil = none).

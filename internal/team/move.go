@@ -29,6 +29,9 @@ func (t *Team) MoveTask(taskID int64, to, reason string) error {
 	if task.Status == store.StatusArchived {
 		return MoveError(task.Ref() + " was deleted.")
 	}
+	if err := t.holdError(task); err != nil {
+		return err
+	}
 	if task.Status == store.StatusInProgress {
 		return MoveError(fmt.Sprintf("An agent is working on %s; wait for it to finish.", task.Ref()))
 	}

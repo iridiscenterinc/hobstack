@@ -1,10 +1,12 @@
 package team
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"hobstack/internal/mcp"
 	"hobstack/internal/runner"
@@ -13,17 +15,30 @@ import (
 
 // sink records what the Team tells the hooks.
 type sink struct {
-	moves  []string // "<task id>:<from>><to>"
-	events []string // "<task id>:<event>"
+	moves   []string // "<task id>:<from>><to>"
+	events  []string // "<task id>:<event>"
+	holdAll bool     // every Moved holds the task until release
+	held    map[int64]bool
+	stopped []int64 // StopTask calls
 }
+
+// release ends the hold of the task.
+func (s *sink) release(id int64) { delete(s.held, id) }
 
 func (s *sink) Moved(task store.Task, from, to string) {
 	s.moves = append(s.moves, itoa(task.ID)+":"+from+">"+to)
+	if s.holdAll {
+		if s.held == nil {
+			s.held = map[int64]bool{}
+		}
+		s.held[task.ID] = true
+	}
 }
 func (s *sink) Event(task store.Task, event string) {
 	s.events = append(s.events, itoa(task.ID)+":"+event)
 }
-func (s *sink) Held(int64) bool { return false }
+func (s *sink) Held(id int64) bool { return s.held[id] }
+func (s *sink) StopTask(id int64)  { s.stopped = append(s.stopped, id); delete(s.held, id) }
 
 // wantMoves checks the recorded moves and clears them.
 func wantMoves(t *testing.T, s *sink, what string, want ...string) {
@@ -314,4 +329,156 @@ func containsEvent(events []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// Review Focus 1: a task held by a before-move hook starts nothing, and the notes about it wait.
+func TestHeldTaskNotStarted(t *testing.T) {
+	f := setup(t)
+	s := &sink{}
+	f.tm.SetHooks(s)
+	rev := f.agent(t, "Rev", &f.lead, nil)
+	wes := f.agent(t, "Wes", &f.lead, &rev)
+	f.tm.CreateTask(f.leadCaller(), "A", "", "Wes", "", "", mcp.TaskBrief{})
+	task := inProgress(t, f, f.wantStatus(t, 1, store.StatusQueued))
+	s.holdAll = true
+	if _, err := f.tm.ReportDone(f.workerCaller(wes, task.ID), "", mcp.Report{Summary: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	s.holdAll = false
+	if !s.held[task.ID] {
+		t.Fatal("the task should be held")
+	}
+	n := f.fs.count()
+	mustReconcile(t, f)
+	if f.fs.count() != n {
+		t.Fatal("a run started while the task was held")
+	}
+	if len(undelivered(t, f, rev)) == 0 {
+		t.Fatal("the reviewer's note must stay undelivered")
+	}
+	// the hold ends: the reviewer starts
+	s.release(task.ID)
+	mustReconcile(t, f)
+	if f.fs.count() != n+1 {
+		t.Fatalf("the reviewer did not start: %d runs, want %d", f.fs.count(), n+1)
+	}
+
+	// a held queued task is not picked, and its notes do not become chat notes
+	q := f.task(t, "Queued", f.rook, store.StatusQueued)
+	s.held = map[int64]bool{q.ID: true}
+	if err := f.tm.noteOnTask(q, f.rook.ID, "answer"); err != nil {
+		t.Fatal(err)
+	}
+	n = f.fs.count()
+	mustReconcile(t, f)
+	if f.fs.count() != n {
+		t.Fatal("a held queued task (or its note) started a run")
+	}
+	if len(undelivered(t, f, f.rook)) != 1 {
+		t.Fatal("the note on the held task was delivered")
+	}
+	s.release(q.ID)
+	mustReconcile(t, f)
+	if got, _ := f.st.GetTask(q.ID); got.Status != store.StatusInProgress {
+		t.Fatalf("after the hold: %s", got.Status)
+	}
+}
+
+func TestHeldTaskRefusesNewMove(t *testing.T) {
+	f := setup(t)
+	s := &sink{held: map[int64]bool{}}
+	f.tm.SetHooks(s)
+	want := "a hook is running on "
+	check := func(what string, err error) {
+		t.Helper()
+		var me MoveError
+		if !errors.As(err, &me) || !strings.HasPrefix(string(me), want) {
+			t.Fatalf("%s: %v", what, err)
+		}
+	}
+	// the user's moves
+	q := f.task(t, "Q", f.rook, store.StatusQueued)
+	s.held[q.ID] = true
+	check("MoveTask", f.tm.MoveTask(q.ID, "done", ""))
+	if err := f.tm.MoveTask(q.ID, "done", ""); err.Error() != "a hook is running on "+q.Ref() {
+		t.Fatalf("text: %v", err)
+	}
+	rv := f.task(t, "R", f.rook, store.StatusReview)
+	s.held[rv.ID] = true
+	check("UserDecide", f.tm.UserDecide(rv.ID, true, "", nil))
+	// the agents' tools
+	_, err := f.tm.AcceptTask(f.leadCaller(), rv.Ref(), "")
+	check("accept_task", err)
+	_, err = f.tm.SendBack(f.leadCaller(), rv.Ref(), "redo")
+	check("send_back", err)
+	ip := f.task(t, "I", f.rook, store.StatusInProgress)
+	s.held[ip.ID] = true
+	_, err = f.tm.ReportDone(f.workerCaller(f.rook, ip.ID), "", mcp.Report{Summary: "done"})
+	check("report_done", err)
+	rc := mcp.Caller{ProjectID: f.p.ID, AgentID: f.vera.ID, HasParent: true, IsReviewer: true}
+	_, err = f.tm.ReviewApprove(rc, rv.Ref(), "")
+	check("review_approve", err)
+	_, err = f.tm.ReviewReject(rc, rv.Ref(), "no")
+	check("review_reject", err)
+	// nothing changed
+	if got, _ := f.st.GetTask(rv.ID); got.Status != store.StatusReview {
+		t.Fatalf("held task moved: %s", got.Status)
+	}
+	if got, _ := f.st.GetTask(ip.ID); got.Status != store.StatusInProgress {
+		t.Fatalf("held task moved: %s", got.Status)
+	}
+	// released: the move goes through
+	s.release(q.ID)
+	if err := f.tm.MoveTask(q.ID, "done", ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStopTaskStopsHooks(t *testing.T) {
+	f, s := hookFixture(t)
+	q := f.task(t, "Q", f.rook, store.StatusQueued)
+	if err := f.tm.StopTask(q.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.stopped) != 1 || s.stopped[0] != q.ID {
+		t.Fatalf("StopTask: %v", s.stopped)
+	}
+	s.stopped = nil
+	d := f.task(t, "D", f.rook, store.StatusQueued)
+	if _, err := f.tm.ArchiveTask(d.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.stopped) != 1 || s.stopped[0] != d.ID {
+		t.Fatalf("Delete: %v", s.stopped)
+	}
+}
+
+func TestStuckSkipsHeld(t *testing.T) {
+	f := setup(t)
+	s := &sink{held: map[int64]bool{}}
+	f.tm.SetHooks(s)
+	f.st.SetPaused(f.p.ID, false)
+	task := f.task(t, "A", f.rook, store.StatusReview)
+	s.held[task.ID] = true
+	markDelivered(t, f, f.lead)
+	t0 := task.UpdatedAt.Add(6 * time.Minute)
+	if err := f.tm.CheckStuck(t0); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.st.GetTask(task.ID); got.NudgedAt != nil {
+		t.Fatal("a held task was nudged")
+	}
+	if len(undelivered(t, f, f.lead)) != 0 {
+		t.Fatal("the lead was woken for a held task")
+	}
+	if err := f.tm.Nudge(task.ID, t0); !errors.Is(err, ErrNotStuck) {
+		t.Fatalf("Nudge: %v", err)
+	}
+	s.release(task.ID)
+	if err := f.tm.CheckStuck(t0); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.st.GetTask(task.ID); got.NudgedAt == nil {
+		t.Fatal("not nudged after the hold")
+	}
 }

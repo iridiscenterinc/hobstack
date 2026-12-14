@@ -28,6 +28,7 @@ func (t *Team) StopAgent(agentID int64) error {
 // StopTask stops the work on a task: the active run on it (anyone's) stops and the task waits
 // in Queued until Resume. A queued task that has not started yet is just stopped.
 func (t *Team) StopTask(taskID int64) error {
+	t.stopHooks(taskID) // before the task's own save, so its move to Queued still gets its hooks
 	if t.stopRun(func(_ int64, ar activeRun) bool { return ar.taskID == taskID }) {
 		return nil
 	}

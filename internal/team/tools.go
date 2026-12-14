@@ -781,6 +781,9 @@ func (t *Team) AcceptTask(c mcp.Caller, ref, note string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if err := t.holdError(task); err != nil {
+		return "", err
+	}
 	if !canDecide(c.AgentID, task, agents, t.autonomyOf(c.ProjectID)) {
 		return "", fmt.Errorf("only the lead who created %s (or one of their bosses) decides", task.Ref())
 	}
@@ -842,6 +845,9 @@ func (t *Team) SendBack(c mcp.Caller, ref, feedback string) (string, error) {
 	}
 	task, err := t.findTask(c.ProjectID, ref)
 	if err != nil {
+		return "", err
+	}
+	if err := t.holdError(task); err != nil {
 		return "", err
 	}
 	autonomous := t.autonomyOf(c.ProjectID)
@@ -949,6 +955,9 @@ func (t *Team) ReportDone(c mcp.Caller, ref string, r mcp.Report) (msg string, r
 	}
 	if task.Status == store.StatusArchived {
 		return "", fmt.Errorf("%s was deleted by the user", task.Ref())
+	}
+	if err := t.holdError(task); err != nil {
+		return "", err
 	}
 	if task.Status != store.StatusInProgress {
 		return "", fmt.Errorf("%s is no longer in progress (status %s)", task.Ref(), task.Status)
@@ -1092,6 +1101,9 @@ func (t *Team) ReviewApprove(c mcp.Caller, ref, note string) (string, error) {
 	t.work.Lock()
 	defer t.work.Unlock()
 
+	if task, err := t.findTask(c.ProjectID, ref); err == nil && t.isHeld(task.ID) {
+		return "", t.holdError(task)
+	}
 	if task, err := t.findTask(c.ProjectID, ref); err == nil && task.StageID != nil {
 		stages, agents, err := t.stageCheckTarget(c, task)
 		if err != nil {
@@ -1197,6 +1209,9 @@ func (t *Team) ReviewReject(c mcp.Caller, ref, feedback string) (string, error) 
 	t.work.Lock()
 	defer t.work.Unlock()
 
+	if task, err := t.findTask(c.ProjectID, ref); err == nil && t.isHeld(task.ID) {
+		return "", t.holdError(task)
+	}
 	if task, err := t.findTask(c.ProjectID, ref); err == nil && task.StageID != nil {
 		stages, agents, err := t.stageCheckTarget(c, task)
 		if err != nil {
