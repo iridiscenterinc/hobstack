@@ -224,7 +224,7 @@ func (t *Team) nudgeLocked(projectID int64, kind string, a store.Agent, tasks []
 			// first SaveTask (clears nudged_at), then SetTaskNudged: otherwise
 			// the detector would see it as not nudged and nudge it again
 			task.Status = store.StatusQueued
-			if err := t.st.SaveTask(&task); err != nil {
+			if err := t.saveTask(&task); err != nil {
 				return err
 			}
 			if err := t.st.SetTaskNudged(task.ID, now); err != nil {

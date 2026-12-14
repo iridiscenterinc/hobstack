@@ -44,7 +44,7 @@ func (t *Team) StopTask(taskID int64) error {
 		return nil
 	}
 	task.Stopped = true
-	if err := t.st.SaveTask(&task); err != nil {
+	if err := t.saveTask(&task); err != nil {
 		return err
 	}
 	t.taskEvent(task, "stopped", actorUser, "You stopped it; it waits in Queued until you resume it")
@@ -112,7 +112,7 @@ func (t *Team) resumeLocked(task store.Task, note string) error {
 	if note != "" {
 		task.Feedback = note
 	}
-	if err := t.st.SaveTask(&task); err != nil {
+	if err := t.saveTask(&task); err != nil {
 		return err
 	}
 	if note != "" {

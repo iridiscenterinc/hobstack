@@ -287,7 +287,7 @@ func (t *Team) AssignTask(taskID, agentID int64) error {
 		// unblocked by the user: fresh attempts, as with Unblock
 		task.Status, task.SendBacks, task.Escalated = store.StatusQueued, 0, false
 	}
-	if err := t.st.SaveTask(&task); err != nil {
+	if err := t.saveTask(&task); err != nil {
 		return err
 	}
 	t.taskEvent(task, "assigned", actorUser, "Assigned to "+a.Name)
@@ -313,7 +313,7 @@ func (t *Team) advance(task *store.Task, stages []store.Stage, agents []store.Ag
 		task.StageID = &next.ID
 		task.Status = store.StatusQueued
 		task.AssigneeID = placeholder(next, task.AssigneeID)
-		if err := t.st.SaveTask(task); err != nil {
+		if err := t.saveTask(task); err != nil {
 			return "", err
 		}
 		ev.to = "" // in the next stage's queue: no specific recipient
@@ -327,7 +327,7 @@ func (t *Team) advance(task *store.Task, stages []store.Stage, agents []store.Ag
 	ev.to = whoName(boss, ok) // after the last stage: the decider, otherwise the user
 	if !ok && autoDone(*task, autonomous) {
 		markDone(task)
-		if err := t.st.SaveTask(task); err != nil {
+		if err := t.saveTask(task); err != nil {
 			return "", err
 		}
 		t.record(*task, ev)
@@ -339,7 +339,7 @@ func (t *Team) advance(task *store.Task, stages []store.Stage, agents []store.Ag
 	}
 	task.StageID = nil
 	task.Status, task.ReviewStage = store.StatusReview, store.StageLead
-	if err := t.st.SaveTask(task); err != nil {
+	if err := t.saveTask(task); err != nil {
 		return "", err
 	}
 	t.record(*task, ev)
@@ -419,7 +419,7 @@ func (t *Team) decideAsUser(task store.Task, agents []store.Agent, accept bool, 
 	}
 	if accept {
 		task.Status, task.ReviewStage, task.StageID = store.StatusDone, store.StageNone, nil
-		if err := t.st.SaveTask(&task); err != nil {
+		if err := t.saveTask(&task); err != nil {
 			return err
 		}
 		t.taskMsg(task, "user_accepted", actorUser, agentName(agents, task.AssigneeID), "You accepted"+instead, "Accepted")

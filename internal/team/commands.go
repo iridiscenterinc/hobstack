@@ -323,7 +323,7 @@ func (t *Team) requeueTaskFor(taskID int64, a store.Agent) error {
 		return err
 	}
 	task.Status = store.StatusQueued
-	if err := t.st.SaveTask(&task); err != nil {
+	if err := t.saveTask(&task); err != nil {
 		return err
 	}
 	t.emit(task.ProjectID, "task", task)

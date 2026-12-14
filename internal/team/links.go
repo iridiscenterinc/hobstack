@@ -478,7 +478,7 @@ func (t *Team) finishRequestedTask(task *store.Task, root store.Agent, agents []
 		}
 	}
 	markDone(task)
-	if err := t.st.SaveTask(task); err != nil {
+	if err := t.saveTask(task); err != nil {
 		return "", err
 	}
 	t.taskMsg(*task, "reported", root.Name, from, root.Name+" reported it done", summary)

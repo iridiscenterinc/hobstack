@@ -594,7 +594,7 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 		if !hasBoss && task.StageID == nil && !task.ByUser {
 			task.Status, task.ReviewStage = store.StatusBlocked, store.StageNone
 		}
-		if err := t.st.SaveTask(&task); err != nil {
+		if err := t.saveTask(&task); err != nil {
 			return err
 		}
 		t.taskEvent(task, "failed", a.Name, fmt.Sprintf("%s's run failed: %s", a.Name, o.Error))
@@ -651,7 +651,7 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 		_, err = t.toReview(&task, a, agents, fmt.Sprintf("%s finished %s without report_done", a.Name, task.Ref()), ev, reported)
 		return err
 	}
-	if err := t.st.SaveTask(&task); err != nil {
+	if err := t.saveTask(&task); err != nil {
 		return err
 	}
 	switch {

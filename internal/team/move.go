@@ -98,7 +98,7 @@ func (t *Team) leaveStages(task store.Task, agents []store.Agent, reason string)
 	if reason != "" {
 		task.Feedback = reason
 	}
-	if err := t.st.SaveTask(&task); err != nil {
+	if err := t.saveTask(&task); err != nil {
 		return err
 	}
 	name := agentName(agents, task.AssigneeID)
@@ -151,7 +151,7 @@ func (t *Team) moveToStage(task store.Task, agents []store.Agent, stageID int64,
 	if reason != "" {
 		task.Feedback = reason
 	}
-	if err := t.st.SaveTask(&task); err != nil {
+	if err := t.saveTask(&task); err != nil {
 		return err
 	}
 	t.taskEvent(task, "stage", actorUser, "You moved it to "+st.Name)
@@ -170,7 +170,7 @@ func (t *Team) closeTask(task store.Task, agents []store.Agent, reason string) e
 	if reason != "" {
 		task.Result += " " + reason
 	}
-	if err := t.st.SaveTask(&task); err != nil {
+	if err := t.saveTask(&task); err != nil {
 		return err
 	}
 	t.taskMsg(task, "closed", actorUser, agentName(agents, task.AssigneeID), "You closed it", task.Result)
@@ -194,7 +194,7 @@ func (t *Team) reopenTask(task store.Task, agents []store.Agent, st *store.Stage
 		// the agent that made it was deleted: the task waits for you to give it to someone (Assign works on Blocked)
 		task.Status = store.StatusBlocked
 		task.StageID, task.ViaStages = nil, false
-		if err := t.st.SaveTask(&task); err != nil {
+		if err := t.saveTask(&task); err != nil {
 			return err
 		}
 		t.taskEvent(task, "reopened", actorUser, "You reopened it: "+reason+". Its agent was deleted; assign it to an agent.")
@@ -207,7 +207,7 @@ func (t *Team) reopenTask(task store.Task, agents []store.Agent, st *store.Stage
 	} else {
 		task.StageID, task.ViaStages = nil, false // reopened on Queued: the standard path, to the assignee
 	}
-	if err := t.st.SaveTask(&task); err != nil {
+	if err := t.saveTask(&task); err != nil {
 		return err
 	}
 	t.taskMsg(task, "reopened", actorUser, agentName(agents, task.AssigneeID), "You reopened it: "+reason, reason)

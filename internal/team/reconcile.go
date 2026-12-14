@@ -405,7 +405,7 @@ func (t *Team) Reconcile(projectID int64) error {
 		// (review, done etc.) clears it through SaveTask.
 		nudgedAt := task.NudgedAt
 		task.Status = store.StatusInProgress
-		if err := t.st.SaveTask(task); err != nil {
+		if err := t.saveTask(task); err != nil {
 			return err
 		}
 		if nudgedAt != nil {
@@ -421,7 +421,7 @@ func (t *Team) Reconcile(projectID int64) error {
 		turn := prompt.TaskTurn(ctx, *task, subtaskLines(task.ID, tasks, byID), t.texts(p.ID, msgs), t.userFileRefs(*task))
 		if err := t.startRunOpts(p, a, agents, runOpts{TaskID: task.ID, Turn: turn, Asks: userAsks(msgs)}); err != nil {
 			task.Status = store.StatusQueued
-			if err := t.st.SaveTask(task); err != nil {
+			if err := t.saveTask(task); err != nil {
 				return err
 			}
 			return t.startFailed(p, notify, a, err)
@@ -717,7 +717,7 @@ func (t *Team) relinkReviews(projectID int64) error {
 			// autonomous mode (or recurring task with auto-accept) and the assignee is a root,
 			// or the root's own task: automatically Done
 			markDone(task)
-			if err := t.st.SaveTask(task); err != nil {
+			if err := t.saveTask(task); err != nil {
 				return err
 			}
 			t.autoAccepted(*task, accept)
@@ -726,7 +726,7 @@ func (t *Team) relinkReviews(projectID int64) error {
 		if !hasBoss {
 			task.Status, task.ReviewStage = store.StatusBlocked, store.StageNone
 		}
-		if err := t.st.SaveTask(task); err != nil {
+		if err := t.saveTask(task); err != nil {
 			return err
 		}
 		if !hasBoss {
@@ -990,7 +990,7 @@ func (t *Team) resolveBlockedLocked(task store.Task, agents []store.Agent, accep
 			text = "The user unblocked " + task.Ref() + ": " + note + "\nThe assignee resumes it with this as feedback."
 		}
 	}
-	if err := t.st.SaveTask(&task); err != nil {
+	if err := t.saveTask(&task); err != nil {
 		return err
 	}
 	if accept {

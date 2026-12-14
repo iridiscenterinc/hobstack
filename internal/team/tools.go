@@ -546,7 +546,7 @@ func (t *Team) toReview(task *store.Task, assignee store.Agent, agents []store.A
 		if !ok && auto {
 			markDone(task) // autonomous mode (or auto-accept), nobody above: automatic Done
 		}
-		if err := t.st.SaveTask(task); err != nil {
+		if err := t.saveTask(task); err != nil {
 			return store.Agent{}, err
 		}
 		ev.to = whoName(boss, ok) // the report goes to the decider (or the user)
@@ -583,7 +583,7 @@ func (t *Team) toReview(task *store.Task, assignee store.Agent, agents []store.A
 		task.Status = store.StatusBlocked
 		task.ReviewStage = store.StageNone
 	}
-	if err := t.st.SaveTask(task); err != nil {
+	if err := t.saveTask(task); err != nil {
 		return store.Agent{}, err
 	}
 	ev.to = whoName(who, hasWho) // the reviewer or the decider; without them, the user
@@ -645,7 +645,7 @@ func (t *Team) afterDone(task store.Task) error {
 		return nil
 	}
 	parent.Status = store.StatusQueued
-	if err := t.st.SaveTask(&parent); err != nil {
+	if err := t.saveTask(&parent); err != nil {
 		return err
 	}
 	t.taskEvent(parent, "requeued", actorHobStack, "All subtasks are done; back in the queue")
@@ -685,7 +685,7 @@ func (t *Team) rejectTask(task *store.Task, feedback string, agents []store.Agen
 	default:
 		task.Status = store.StatusQueued
 	}
-	if err := t.st.SaveTask(task); err != nil {
+	if err := t.saveTask(task); err != nil {
 		return false, err
 	}
 	t.record(*task, ev)
@@ -791,7 +791,7 @@ func (t *Team) AcceptTask(c mcp.Caller, ref, note string) (string, error) {
 	task.Status = store.StatusDone
 	task.ReviewStage = store.StageNone
 	task.StageID = nil
-	if err := t.st.SaveTask(&task); err != nil {
+	if err := t.saveTask(&task); err != nil {
 		return "", err
 	}
 	if lead, ok := store.FindAgent(agents, c.AgentID); ok {
@@ -1105,7 +1105,7 @@ func (t *Team) ReviewApprove(c mcp.Caller, ref, note string) (string, error) {
 	if task.ByUser && task.AutoAccept && !autonomous {
 		// recurring task with auto-accept: after the reviewer it goes straight to Done
 		markDone(&task)
-		if err := t.st.SaveTask(&task); err != nil {
+		if err := t.saveTask(&task); err != nil {
 			return "", err
 		}
 		t.record(task, approved)
@@ -1118,7 +1118,7 @@ func (t *Team) ReviewApprove(c mcp.Caller, ref, note string) (string, error) {
 		// created by the user: after verification they decide (also in autonomous mode,
 		// when no root decides it, i.e. the assignee is the root itself)
 		task.ReviewStage = store.StageLead
-		if err := t.st.SaveTask(&task); err != nil {
+		if err := t.saveTask(&task); err != nil {
 			return "", err
 		}
 		t.record(task, approved)
@@ -1130,7 +1130,7 @@ func (t *Team) ReviewApprove(c mcp.Caller, ref, note string) (string, error) {
 		// autonomous mode and the assignee is the root, or the root's own task:
 		// nobody decides, automatic Done
 		markDone(&task)
-		if err := t.st.SaveTask(&task); err != nil {
+		if err := t.saveTask(&task); err != nil {
 			return "", err
 		}
 		t.record(task, approved)
@@ -1143,7 +1143,7 @@ func (t *Team) ReviewApprove(c mcp.Caller, ref, note string) (string, error) {
 	}
 	if !ok {
 		task.Status, task.ReviewStage = store.StatusBlocked, store.StageNone
-		if err := t.st.SaveTask(&task); err != nil {
+		if err := t.saveTask(&task); err != nil {
 			return "", err
 		}
 		t.record(task, approved)
@@ -1153,7 +1153,7 @@ func (t *Team) ReviewApprove(c mcp.Caller, ref, note string) (string, error) {
 		return fmt.Sprintf("%s is blocked: no one can decide. The user decides.", task.Ref()), nil
 	}
 	task.ReviewStage = store.StageLead
-	if err := t.st.SaveTask(&task); err != nil {
+	if err := t.saveTask(&task); err != nil {
 		return "", err
 	}
 	approved.to = boss.Name

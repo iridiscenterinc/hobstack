@@ -52,6 +52,8 @@ type Team struct {
 	installMCP MCPInstaller
 	// stageMod: checks an agent's mod folder for propose_mod (web); nil = no mods, propose_mod fails.
 	stageMod ModStager
+	// hooks gets the board-column changes of tasks (project hooks); nil = no hooks.
+	hooks HookSink
 
 	// now gives the current time (time.Now); the stuck-task detector's ticker
 	// and the web use it through Now.

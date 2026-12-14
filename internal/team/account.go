@@ -33,7 +33,7 @@ func (t *Team) authFailed(ar activeRun, a store.Agent, msg string) error {
 		}
 		if task.Status == store.StatusInProgress && task.AssigneeID == a.ID {
 			task.Status = store.StatusQueued
-			if err := t.st.SaveTask(&task); err != nil {
+			if err := t.saveTask(&task); err != nil {
 				return err
 			}
 			t.taskEvent(task, "requeued", actorHobStack, fmt.Sprintf("%s failed to sign in; back in the queue until you fix it", label))
