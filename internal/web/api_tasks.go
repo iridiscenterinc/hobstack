@@ -150,7 +150,8 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 		statusLine = l
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"statusLine": statusLine, // where the task stands and why (team.Status)
+		"hook":       s.hookOf(task.ID), // hook commands now (nil = none); hookFailed is in task
+		"statusLine": statusLine,        // where the task stands and why (team.Status)
 		"context":    map[string]int64{"tokens": ctxTokens, "window": ctxWindow},
 		"todos":      todos, // items left for the user
 		"decisions":  decisions,

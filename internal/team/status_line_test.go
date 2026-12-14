@@ -43,6 +43,9 @@ func TestStatusRules(t *testing.T) {
 		{"done", StatusFacts{Status: "done", AcceptedBy: "Atlas", SendBacks: 1}, StatusLine{"done", "Done · accepted by Atlas"}},
 		{"done, automatic", StatusFacts{Status: "done", AutoAccepted: true}, StatusLine{"done", "Done · accepted automatically"}},
 		{"done, unknown", StatusFacts{Status: "done"}, StatusLine{"done", "Done"}},
+		{"hook failed", StatusFacts{Status: "queued", Assignee: "Rook", SendBacks: 1, HookFailed: "lint"},
+			StatusLine{"neutral", "Queued for Rook · sent back 1× · hook lint failed"}},
+		{"hook failed, done", StatusFacts{Status: "done", HookFailed: "lint"}, StatusLine{"done", "Done · hook lint failed"}},
 	}
 	for _, c := range cases {
 		if got := Status(c.f); got != c.want {

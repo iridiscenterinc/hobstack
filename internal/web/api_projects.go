@@ -238,9 +238,10 @@ type agentView struct {
 // taskView: the task plus the number of files modified by agents on it.
 type taskView struct {
 	store.Task
-	FilesChanged int    `json:"filesChanged"`
-	Attachments  int    `json:"attachments"` // distinct paths handed over on the task (report_done files)
-	FromProject  string `json:"fromProject"` // the project that requested the task ("" = nobody)
+	FilesChanged int       `json:"filesChanged"`
+	Attachments  int       `json:"attachments"` // distinct paths handed over on the task (report_done files)
+	FromProject  string    `json:"fromProject"` // the project that requested the task ("" = nobody)
+	Hook         *hookView `json:"hook"`        // held column / running / waiting hook commands; nil = none
 }
 
 type projectDetail struct {
@@ -458,7 +459,7 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 		t.Description, t.Result, t.Feedback = "", "", ""
 		t.Goal, t.Outcome = "", "" // the summary too: only the modal shows it
 		t.DoneWhen, t.Verified, t.NotDone, t.DoneMet = []string{}, []string{}, []string{}, []int{}
-		views[i] = taskView{Task: t, FilesChanged: changed[t.ID], Attachments: attached[t.ID]}
+		views[i] = taskView{Task: t, FilesChanged: changed[t.ID], Attachments: attached[t.ID], Hook: s.hookOf(t.ID)}
 		if t.RequestID == nil {
 			continue
 		}

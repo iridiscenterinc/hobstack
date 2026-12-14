@@ -28,6 +28,7 @@ import (
 	"hobstack/internal/config"
 	"hobstack/internal/draft"
 	"hobstack/internal/events"
+	"hobstack/internal/hooks"
 	"hobstack/internal/library"
 	"hobstack/internal/mcpauth"
 	"hobstack/internal/mcpregistry"
@@ -81,6 +82,7 @@ type Server struct {
 	catalogCtx context.Context
 	home       func() (string, error) // the user's folder for Claude configs (tests give a temporary one)
 
+	hooks     *hooks.Manager   // project hooks (nil = none, as in tests)
 	codeCache *codefiles.Cache // the code files for @ in chat (a few seconds in memory)
 
 	skills *skillsrc.Remote // skills.sh and GitHub (Library -> Add skill)
@@ -203,6 +205,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/events", s.appEvents)
 	mux.HandleFunc("POST /api/projects/{id}/open", s.openProject)
 	mux.HandleFunc("GET /api/projects/{id}/stats", s.getProjectStats)
+	mux.HandleFunc("GET /api/projects/{id}/hooks", s.listHooks)
+	mux.HandleFunc("POST /api/projects/{id}/hooks", s.createHook)
+	mux.HandleFunc("PUT /api/projects/{id}/hooks/order", s.reorderHooks)
+	mux.HandleFunc("PUT /api/hooks/{id}", s.updateHook)
+	mux.HandleFunc("DELETE /api/hooks/{id}", s.deleteHook)
+	mux.HandleFunc("GET /api/tasks/{id}/hooks", s.taskHookRuns)
+	mux.HandleFunc("POST /api/hook-runs/{id}/stop", s.stopHookRun)
 	mux.HandleFunc("GET /api/projects/{id}/memory", s.listMemory)
 	mux.HandleFunc("POST /api/projects/{id}/memory", s.createMemory)
 	mux.HandleFunc("GET /api/projects/{id}/memory/map", s.getMemoryMap)

@@ -32,6 +32,7 @@ type StatusFacts struct {
 	WaitingProjects     []string // linked projects that still owe work asked for from this task
 	BusyOn              string   // queued: the task the assignee is working on now (T-N)
 	AcceptedBy          string   // done: "you", an agent's name or "" when unknown
+	HookFailed          string   // the name of the project hook whose command failed on the task ("" = none)
 	AutoAccepted        bool     // done: HobStack accepted it by itself (a root's own task, auto-accept)
 }
 
@@ -97,6 +98,9 @@ func Status(f StatusFacts) StatusLine {
 	if f.SendBacks > 0 && !done {
 		l.Text += fmt.Sprintf(" · sent back %d×", f.SendBacks)
 	}
+	if f.HookFailed != "" {
+		l.Text += " · hook " + f.HookFailed + " failed"
+	}
 	return l
 }
 
@@ -127,7 +131,7 @@ func (t *Team) TaskStatus(task store.Task, events []store.TaskEvent) (StatusLine
 		return StatusLine{}, err
 	}
 	f := StatusFacts{Status: task.Status, ReviewStage: task.ReviewStage, Stopped: task.Stopped,
-		Archived: task.Status == store.StatusArchived, SendBacks: task.SendBacks,
+		Archived: task.Status == store.StatusArchived, SendBacks: task.SendBacks, HookFailed: task.HookFailed,
 		Working: t.WorkingOn(task.ID, task.AssigneeID), UserDecides: t.UserDecides(task, agents, p.Autonomy)}
 	if a, ok := store.FindAgent(agents, task.AssigneeID); ok {
 		f.Assignee = a.Name

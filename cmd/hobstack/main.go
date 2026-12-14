@@ -352,6 +352,7 @@ func start(args []string) error {
 	webSrv.SetClaude(ctx, home, claudeBin == "")
 	webSrv.SetDraft(dm)
 	webSrv.SetMap(cm)
+	webSrv.SetHooks(hookMgr)
 	webSrv.SetCodeNotes(nm)
 	webSrv.SetLibrary(lib)
 	// one-time Library data for a new install (the Atlassian MCP server); a failure is retried at the next start
