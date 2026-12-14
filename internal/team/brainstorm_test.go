@@ -7,10 +7,14 @@ import (
 	"strings"
 	"testing"
 
+	"hobstack/internal/config"
 	"hobstack/internal/mcp"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
 )
+
+// the Brainstorm tests run with the feature on (it is off in releases until it is ready)
+func init() { config.Brainstorm = true }
 
 // topicWith creates a brainstorming topic with the given agents as participants.
 func topicWith(t *testing.T, f *fixture, agents ...store.Agent) store.BrainstormTopic {

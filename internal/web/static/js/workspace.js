@@ -69,8 +69,12 @@ function saveDrawer(on) {
   try { localStorage.setItem("hobstack-drawer", on ? "1" : "0"); } catch {}
 }
 
+// BRAINSTORM: the Brainstorm tab is hidden until it is ready for release (the server's config.Brainstorm is off too:
+// its routes answer 404). #/p/<id>/brainstorm falls back to the first tab.
+const BRAINSTORM = false;
+
 // The tabs of the project page; the first is the default. The mods' tabs come after them (tab "mod", see mods.js).
-const TABS = [
+const ALL_TABS = [
   { id: "tasks", label: "Tasks" },
   { id: "team", label: "Team" },
   { id: "files", label: "Files" },
@@ -79,6 +83,7 @@ const TABS = [
   { id: "brainstorm", label: "Brainstorm" },
   { id: "stats", label: "Stats" },
 ];
+const TABS = ALL_TABS.filter((t) => BRAINSTORM || t.id !== "brainstorm");
 
 // parseWorkspaceRoute: the rest of the hash after #/p/3 -> { tab, agentId, taskId, recurringId, topicId }.
 // #/p/3/brainstorm/4 opens topic 4 in Brainstorm.
@@ -341,10 +346,10 @@ export async function workspaceView(root, projectId, route) {
   });
   // the Brainstorm tab: the topic list loads from the start (badge with the open questions)
   let bsBadge = 0;
-  const brainstorm = brainstormView(projectId, {
+  const brainstorm = BRAINSTORM ? brainstormView(projectId, {
     agents: () => state.project.agents,
     onBadge: (n) => { if (n !== bsBadge) { bsBadge = n; renderTabs(); } },
-  });
+  }) : { el: el("div", { hidden: true }), open() {}, refresh() {}, destroy() {} }; // off: no requests, no badge
   // the Memory tab: loads on first entry, then on "memory" events
   const memory = memoryView(projectId, { onCode: (start) => toggleExplorer(start) });
   // the Map tab: the project map's diagrams; a node with a file opens the code explorer (toggleExplorer is hoisted)

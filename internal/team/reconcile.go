@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"hobstack/internal/config"
 	"hobstack/internal/prompt"
 	"hobstack/internal/store"
 )
@@ -198,6 +199,9 @@ func (t *Team) Reconcile(projectID int64) error {
 	held := t.cardHold[p.ID] // zero = no account error
 	t.mu.Unlock()
 	cardRun := func(a store.Agent, priorityOnly bool) error {
+		if !config.Brainstorm { // Brainstorm is off: waiting cards stay as they are
+			return nil
+		}
 		card, ok, err := t.st.NextCardAfter(a.ID, priorityOnly, held)
 		if err != nil || !ok {
 			return err

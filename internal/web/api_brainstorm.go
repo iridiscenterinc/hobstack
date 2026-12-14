@@ -657,3 +657,14 @@ func (s *Server) sendBrainstorm(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]int64{"messageId": m.ID})
 }
+
+// brainstormOn: the Brainstorm routes answer 404 while config.Brainstorm is off (not ready for release).
+func brainstormOn(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !config.Brainstorm {
+			http.NotFound(w, r)
+			return
+		}
+		h(w, r)
+	}
+}

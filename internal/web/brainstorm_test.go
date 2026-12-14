@@ -12,6 +12,9 @@ import (
 	"hobstack/internal/store"
 )
 
+// the Brainstorm tests run with the feature on (it is off in releases until it is ready)
+func init() { config.Brainstorm = true }
+
 // makeTopic: a topic created directly in the store, without the first round that POST /brainstorm starts (the tests
 // start their own rounds); creation through the API is in TestBrainstormTopicAPI and TestCreateTopicStartsFirstRound
 func (e *env) makeTopic(t *testing.T, pid int64, name string, agents ...int64) store.BrainstormTopic {
@@ -360,5 +363,19 @@ func TestCreateTopicStartsFirstRound(t *testing.T) {
 	json.Unmarshal(raw, &t2)
 	if rounds, _ = e.st.TopicRounds(t2.ID); len(rounds) != 1 || rounds[0].Text != `Share your first ideas on "Naming".` {
 		t.Fatalf("no description: %+v", rounds)
+	}
+}
+
+// with Brainstorm off (as in releases until it is ready) its routes answer 404
+func TestBrainstormOff(t *testing.T) {
+	config.Brainstorm = false
+	defer func() { config.Brainstorm = true }()
+	e := setup(t)
+	p := e.createProject(t, t.TempDir())
+	if code, raw := e.do(t, "GET", "/api/projects/"+itoa(p.ID)+"/brainstorm", nil); code != http.StatusNotFound {
+		t.Fatalf("list: %d %s", code, raw)
+	}
+	if code, raw := e.do(t, "POST", "/api/projects/"+itoa(p.ID)+"/brainstorm", map[string]any{"title": "x"}); code != http.StatusNotFound {
+		t.Fatalf("create: %d %s", code, raw)
 	}
 }

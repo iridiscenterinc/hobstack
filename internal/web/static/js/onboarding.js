@@ -38,7 +38,8 @@ const TIPS = {
   files: ["Files", "Files you keep for the whole project; every agent can read them. Task deliverables stay on their task, in its Files tab."],
   memory: ["Memory", "Facts and decisions the agents saved, so a new session does not start from zero. Lock an entry to stop agents from changing it."],
   map: ["Map", "Diagrams of how the project works, drawn by AI from the code. Click a box with a file to open the code; Refresh when the code has moved on."],
-  brainstorm: ["Brainstorm", "Ask a question and each agent answers with an idea, a wild one or a question back. Combine two ideas, then send the one you pick to the lead."],
+  // hidden with the tab (workspace.js BRAINSTORM); put it back when Brainstorm ships:
+  // brainstorm: ["Brainstorm", "Ask a question and each agent answers with an idea, a wild one or a question back. Combine two ideas, then send the one you pick to the lead."],
   stats: ["Stats", "What the team spent, how long tasks take, how often work is sent back, and how much of your Claude limit is left."],
   library: ["Library", "Tools, skills and MCP servers you reuse across projects. Turn them on per project in its Instructions, or make one a default for all."],
   gallery: ["Gallery", "Teams and workflows other people shared. Opening one installs nothing; Use on a project shows exactly what it adds, with anything risky in amber, before you apply it."],

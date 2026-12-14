@@ -17,6 +17,10 @@ const AppName = "hobstack"
 // DisplayName is the name displayed in the UI (the page title, the wizard panel).
 const DisplayName = "HobStack"
 
+// Brainstorm turns the Brainstorm tab on. Off until it is ready for release: the routes answer 404, Reconcile
+// starts no brainstorming card and the UI hides the tab (workspace.js BRAINSTORM). The code and the data stay.
+var Brainstorm = false
+
 // Version is the application's version (semver without "v"), set at build:
 //
 //	go build -ldflags "-X hobstack/internal/config.Version=1.0.0"
