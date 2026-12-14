@@ -101,3 +101,14 @@ test("command row shows the full command", () => {
   const [r] = needRows(proj(2, "Shop", { access: [{ id: 4, agentName: "Atlas", prefix: "rm", detail: "rm -rf build/", kind: "ask", hasShell: true }] }));
   assert.equal(r.code, "rm -rf build/");
 });
+
+test("hook request row: Approve / Decline and the exact command", () => {
+  const [a] = needRows(proj(2, "Shop", { hookRequests: [{ id: 5, agentId: 1, agentName: "Atlas", hookId: null, name: "Lint", text: "npm run lint" }] }));
+  assert.equal(a.key, "hk:5");
+  assert.equal(a.text, "Atlas wants a hook: Lint");
+  assert.equal(a.code, "npm run lint");
+  assert.deepEqual(paths(a), ["/api/hook-requests/5/approve", "/api/hook-requests/5/decline"]);
+  assert.equal(a.actions[0].primary, true);
+  const [b] = needRows(proj(2, "Shop", { hookRequests: [{ id: 6, agentId: 1, hookId: 3, name: "Lint", text: "x" }] }));
+  assert.equal(b.text, "Atlas wants to change the hook Lint");
+});

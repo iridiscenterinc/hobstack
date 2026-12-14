@@ -389,7 +389,7 @@ input:disabled, textarea:disabled, select:disabled { opacity: .55; }
 .needs-you h2.needs-head { justify-content: flex-start; gap: 10px; }
 .needs-you h2.needs-head .col-count { margin-left: auto; }
 /* the sub-containers are not boxes: their cards sit directly in the column's grid */
-.needs-questions, .needs-fill, .needs-stuck, .needs-access, .needs-agent-requests, .needs-mcp-requests, .needs-work-requests, .needs-library, .needs-account { display: contents; }
+.needs-questions, .needs-fill, .needs-stuck, .needs-access, .needs-agent-requests, .needs-mcp-requests, .needs-hook-requests, .needs-work-requests, .needs-library, .needs-account { display: contents; }
 .question { background: var(--card); border: var(--border-w) solid transparent; border-radius: var(--radius-sm); padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
 /* the options can be long sentences: they wrap onto several lines instead of leaving the card */
 .question .actions .btn { height: auto; min-height: 30px; padding-block: 6px; white-space: normal; text-align: left; justify-content: flex-start; max-width: 100%; line-height: 1.35; }
@@ -2814,3 +2814,6 @@ textarea.sh-readme { font: 12.5px/1.55 var(--mono); min-height: 360px; }
 .hook-count { margin-left: auto; }
 .hook-err { color: var(--amber); margin: 0; }
 .hook-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* an agent's command hook, in Needs you (hook-requests.js) */
+.hook-request-cmd { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow: auto; }

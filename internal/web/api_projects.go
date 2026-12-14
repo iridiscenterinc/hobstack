@@ -209,6 +209,8 @@ type projectCard struct {
 	MCPRequests int `json:"mcpRequests"`
 	// ModRequests: open propose_mod requests (the user installs or declines them)
 	ModRequests int `json:"modRequests"`
+	// HookRequests: open command hooks proposed by agents (the user approves them)
+	HookRequests int `json:"hookRequests"`
 	// LibraryProposals: items proposed by agents in the project, awaiting a decision (count in "N need you")
 	LibraryProposals int `json:"libraryProposals"`
 	// CostUSD / Tokens: the total of the project agents' runs ("Total cost" column)
@@ -267,6 +269,8 @@ type projectDetail struct {
 	MCPRequests []mcpRequestView `json:"mcpRequests"`
 	// ModRequests: the open propose_mod requests (always non-nil)
 	ModRequests []modRequestView `json:"modRequests"`
+	// HookRequests: the open hook requests (always non-nil)
+	HookRequests []hookRequestView `json:"hookRequests"`
 	// Recurring: the project's recurring tasks (always non-nil)
 	Recurring []recurringView `json:"recurring"`
 	// Links: the linked projects (always non-nil)
@@ -304,6 +308,9 @@ func (s *Server) card(p store.Project) (projectCard, []store.Agent, []store.Task
 		return projectCard{}, nil, nil, nil, err
 	}
 	if c.ModRequests, err = s.st.CountOpenModRequests(p.ID); err != nil {
+		return projectCard{}, nil, nil, nil, err
+	}
+	if c.HookRequests, err = s.st.CountOpenHookRequests(p.ID); err != nil {
 		return projectCard{}, nil, nil, nil, err
 	}
 	if c.AgentRequests, err = s.st.CountOpenAgentRequests(p.ID); err != nil {
@@ -477,7 +484,7 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 		}
 		views[i].FromProject = name
 	}
-	d := projectDetail{projectCard: c, Agents: []agentView{}, Tasks: views, Stages: stages, UserDecides: []int64{}, UserCanDecide: []int64{}, Questions: needs.Questions, Stuck: needs.Stuck, Access: needs.Access, AgentRequests: needs.AgentRequests, MCPRequests: needs.MCPRequests, ModRequests: needs.ModRequests, Recurring: recurring, Links: links, WorkRequests: needs.WorkRequests, FillIns: needs.FillIns, LibraryProposals: needs.LibraryProposals, Archived: archived}
+	d := projectDetail{projectCard: c, Agents: []agentView{}, Tasks: views, Stages: stages, UserDecides: []int64{}, UserCanDecide: []int64{}, Questions: needs.Questions, Stuck: needs.Stuck, Access: needs.Access, AgentRequests: needs.AgentRequests, MCPRequests: needs.MCPRequests, ModRequests: needs.ModRequests, HookRequests: needs.HookRequests, Recurring: recurring, Links: links, WorkRequests: needs.WorkRequests, FillIns: needs.FillIns, LibraryProposals: needs.LibraryProposals, Archived: archived}
 	for _, t := range tasks {
 		if s.team.UserDecides(t, agents, p.Autonomy) {
 			d.UserDecides = append(d.UserDecides, t.ID)

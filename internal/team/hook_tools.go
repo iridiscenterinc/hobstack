@@ -13,6 +13,11 @@ import (
 // The MCP tools for project hooks (list/create/update/delete_hook), for every agent of the project.
 // list works in any run; changes only in a run started from a user message in chat (like create_recurring),
 // even with Full autonomy. The same rules and validation as the Hooks tab (store.CheckHook).
+// Like the web hooks API, the tools do not take t.work (a rule is one row); only a hook request, which also leaves
+// a note, takes it for a moment.
+//
+// An agent can never make a command run that the user has not approved: a write that would leave an ENABLED command
+// rule with a new command (or a new trigger) becomes a hook request in Needs you (hook_requests.go).
 
 // hookAgentCheck: the caller must still exist; write also requires the user's message in chat.
 func (t *Team) hookAgentCheck(c mcp.Caller, write bool) error {
@@ -35,8 +40,16 @@ func (t *Team) hookAgentCheck(c mcp.Caller, write bool) error {
 // "" and "any" = any column ("").
 func columnKeyOf(name string, stages []store.Stage) (string, error) {
 	n := strings.ToLower(strings.TrimSpace(name))
-	switch n {
-	case "", "any":
+	if n == "" {
+		return "", nil
+	}
+	// a stage named like a standard column ("Done", "any") wins: the exact stage name first
+	for _, st := range stages {
+		if strings.EqualFold(st.Name, strings.TrimSpace(name)) {
+			return fmt.Sprintf("stage:%d", st.ID), nil
+		}
+	}
+	if n == "any" {
 		return "", nil
 	}
 	switch strings.NewReplacer("_", " ", "-", " ").Replace(n) {
@@ -50,7 +63,7 @@ func columnKeyOf(name string, stages []store.Stage) (string, error) {
 		return "done", nil
 	}
 	for _, st := range stages {
-		if strings.EqualFold(st.Name, strings.TrimSpace(name)) || n == fmt.Sprintf("stage:%d", st.ID) {
+		if n == fmt.Sprintf("stage:%d", st.ID) {
 			return fmt.Sprintf("stage:%d", st.ID), nil
 		}
 	}
@@ -58,7 +71,7 @@ func columnKeyOf(name string, stages []store.Stage) (string, error) {
 	for _, st := range stages {
 		names = append(names, st.Name)
 	}
-	return "", fmt.Errorf("%q is not a column of this project (columns: %s)", name, strings.Join(names, ", "))
+	return "", fmt.Errorf("%q is not a column of this project (columns: %s; a stage can also be given as stage:<id>)", name, strings.Join(names, ", "))
 }
 
 // columnText: a column key as a name for the agent ("any" when empty)
@@ -93,7 +106,11 @@ func (t *Team) hookOf(projectID int64, ref string) (store.Hook, error) {
 // hookDescription: the whole rule, as in list_hooks and in the answers of the changes
 func hookDescription(h store.Hook, stages []store.Stage, agents []store.Agent) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "H-%d %q: event %s", h.ID, h.Name, h.Event)
+	if h.ID == 0 {
+		fmt.Fprintf(&b, "new hook %q: event %s", h.Name, h.Event) // a request not saved yet
+	} else {
+		fmt.Fprintf(&b, "H-%d %q: event %s", h.ID, h.Name, h.Event)
+	}
 	if h.Matcher != "" {
 		fmt.Fprintf(&b, ", matcher %q", h.Matcher)
 	}
@@ -163,8 +180,18 @@ func (t *Team) hookApply(h *store.Hook, in mcp.HookFields) ([]store.Stage, error
 	if in.Name != nil {
 		h.Name = strings.TrimSpace(*in.Name)
 	}
-	if in.Event != nil {
+	if in.Event != nil && strings.TrimSpace(*in.Event) != h.Event {
 		h.Event = strings.TrimSpace(*in.Event)
+		// a new event: drop the filters it does not use (the ones given in this call are applied below and checked)
+		if h.Event != store.HookPreToolUse && h.Event != store.HookPostToolUse {
+			h.Matcher = ""
+		}
+		if h.Event != store.HookBeforeMove {
+			h.FromCol, h.ToCol = "", ""
+		}
+		if h.Event != store.HookEnteredColumn {
+			h.Column = ""
+		}
 	}
 	if in.Matcher != nil {
 		h.Matcher = strings.TrimSpace(*in.Matcher)
@@ -205,6 +232,9 @@ func (t *Team) CreateHookFor(c mcp.Caller, in mcp.HookFields) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if needsApproval(nil, h) {
+		return t.requestHook(c, h, stages)
+	}
 	if err := t.st.CreateHook(&h); err != nil {
 		return "", err // store.ErrHooksFull says why
 	}
@@ -224,9 +254,13 @@ func (t *Team) UpdateHookFor(c mcp.Caller, ref string, in mcp.HookFields) (strin
 	if in.Empty() {
 		return "", errors.New("nothing to change: pass at least one field besides id")
 	}
+	old := h
 	stages, err := t.hookApply(&h, in)
 	if err != nil {
 		return "", err
+	}
+	if needsApproval(&old, h) {
+		return t.requestHook(c, h, stages)
 	}
 	if err := t.st.UpdateHook(&h); err != nil {
 		return "", err

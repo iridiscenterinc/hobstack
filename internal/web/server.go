@@ -324,6 +324,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/agent-requests/{id}/dismiss", s.dismissAgentRequest)
 	mux.HandleFunc("POST /api/mcp-requests/{id}/install", s.installMCPRequest)
 	mux.HandleFunc("POST /api/mcp-requests/{id}/decline", s.declineMCPRequest)
+	mux.HandleFunc("POST /api/hook-requests/{id}/approve", s.approveHookRequest)
+	mux.HandleFunc("POST /api/hook-requests/{id}/decline", s.declineHookRequest)
 	mux.HandleFunc("POST /api/tasks/{id}/assign", s.assignTask)
 	mux.HandleFunc("POST /api/tasks/{id}/accept", s.acceptTask)
 	mux.HandleFunc("POST /api/tasks/{id}/move", s.moveTask)

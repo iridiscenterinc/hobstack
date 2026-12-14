@@ -583,12 +583,13 @@ var hookTools = []Tool{
 			"A command runs on the user's machine in the agent's folder (board events: the assignee's folder), with no command rules and no time limit; " +
 			"a Claude Code hook can block a tool but never approve one; a before_move command holds the task until it ends. " +
 			"An instruction becomes a note to the assignee (board events) or context for the agent (Claude Code events). " +
+			"A command hook is sent to the user for approval in Needs you and is not active until they approve; an instruction hook is saved at once. " +
 			"Check list_hooks first. Afterwards tell the user exactly what you saved.",
 		InputSchema: schema([]string{"name", "event", "action", "text"}, hookProps()),
 	},
 	{
 		Name:        "update_hook",
-		Description: "Changes a hook when the user asks for it in this chat. Pass only what changes (an empty string clears matcher / from / to / column). Afterwards tell the user exactly what it does now.",
+		Description: "Changes a hook when the user asks for it in this chat. Pass only what changes (an empty string clears matcher / from / to / column; when you change the event, the filters the new event does not use are dropped). A command that would run on a new trigger or with new text goes to the user for approval in Needs you and is not active until they approve. Afterwards tell the user exactly what it does now.",
 		InputSchema: schema([]string{"id"}, mergeProps(map[string]any{"id": hookIDArg}, hookProps())),
 	},
 	{

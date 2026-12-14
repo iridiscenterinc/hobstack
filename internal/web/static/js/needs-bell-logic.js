@@ -37,7 +37,7 @@ function accessText(r) {
 }
 
 // needRows: one project's rows, in the board's order: account, questions, fill-ins, stuck, access, agent requests,
-// MCP, mods, work, Library. Each row: { key, text, actions: [{label, path, primary?, body?}], answer?: {id, options}, code? }
+// MCP, hooks, mods, work, Library. Each row: { key, text, actions: [{label, path, primary?, body?}], answer?: {id, options}, code? }
 // (code: the exact command / URL the action allows or runs, shown under the text).
 export function needRows(p) {
   const names = new Map((p.agents || []).map((a) => [a.id, a.name]));
@@ -64,6 +64,11 @@ export function needRows(p) {
     add(`m:${r.id}`, `${r.agentName || "An agent"} wants the MCP server ${r.name}`, oneClick
       ? [post("Install", `/api/mcp-requests/${r.id}/install`, true, {}), post("Decline", `/api/mcp-requests/${r.id}/decline`)] : [],
     code ? { code } : {});
+  }
+  for (const r of p.hookRequests || []) {
+    // Approve makes the command run on this computer: the row shows exactly what runs, as the board's card does.
+    add(`hk:${r.id}`, `${r.agentName || who(r.agentId)} wants ${r.hookId ? "to change the hook" : "a hook:"} ${r.name}`,
+      [post("Approve", `/api/hook-requests/${r.id}/approve`, true), post("Decline", `/api/hook-requests/${r.id}/decline`)], { code: r.text });
   }
   for (const r of p.modRequests || []) add(`mod:${r.id}`, `${r.agentName || "An agent"} proposed the mod ${r.name}`);
   for (const r of p.workRequests || []) {

@@ -48,8 +48,8 @@ func TestHookToolsFromChat(t *testing.T) {
 	events, cancel := f.tm.hub.Subscribe(f.p.ID)
 	defer cancel()
 
-	text, err := f.tm.CreateHookFor(c, hookFields("Lint", "PostToolUse", "command", "npm run lint"))
-	if err != nil || !strings.Contains(text, "npm run lint") || !strings.Contains(text, "Tell the user") {
+	text, err := f.tm.CreateHookFor(c, hookFields("Lint", "PostToolUse", "instruction", "run npm run lint"))
+	if err != nil || !strings.Contains(text, "run npm run lint") || !strings.Contains(text, "Tell the user") {
 		t.Fatalf("%q %v", text, err)
 	}
 	list, _ := f.st.ListHooks(f.p.ID)
@@ -67,7 +67,7 @@ func TestHookToolsFromChat(t *testing.T) {
 	}
 
 	// column names: a stage by name, a standard one, "any"
-	in := hookFields("Gate", "before_move", "command", "make test")
+	in := hookFields("Gate", "before_move", "instruction", "make test first")
 	in.From, in.To = sp("in progress"), sp("qa check")
 	text, err = f.tm.CreateHookFor(c, in)
 	if err != nil || !strings.Contains(text, "from In progress to QA Check") {
@@ -76,6 +76,9 @@ func TestHookToolsFromChat(t *testing.T) {
 	list, _ = f.st.ListHooks(f.p.ID)
 	if list[1].FromCol != "in_progress" || list[1].ToCol != "stage:"+itoa(stages[0].ID) {
 		t.Fatalf("%+v", list[1])
+	}
+	if !strings.Contains(text, "instruction") {
+		t.Fatal(text)
 	}
 	in = hookFields("Entered", "entered_column", "instruction", "Tell the user")
 	in.Column = sp("Done")
@@ -99,7 +102,7 @@ func TestHookToolsFromChat(t *testing.T) {
 		t.Fatalf("%q %v", text, err)
 	}
 	h, _ := f.st.GetHook(list[1].ID)
-	if h.ToCol != "review" || h.FromCol != "in_progress" || h.Text != "make test" || h.Enabled || h.CreatedBy == nil || *h.CreatedBy != f.rook.ID {
+	if h.ToCol != "review" || h.FromCol != "in_progress" || h.Text != "make test first" || h.Enabled || h.CreatedBy == nil || *h.CreatedBy != f.rook.ID {
 		t.Fatalf("%+v", h)
 	}
 	if _, err := f.tm.UpdateHookFor(c, itoa(h.ID), mcp.HookFields{}); err == nil {
@@ -143,7 +146,7 @@ func TestHookToolsLimit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := f.tm.CreateHookFor(c, hookFields("One more", "Stop", "command", "ls")); !errors.Is(err, store.ErrHooksFull) {
+	if _, err := f.tm.CreateHookFor(c, hookFields("One more", "Stop", "instruction", "ls")); !errors.Is(err, store.ErrHooksFull) {
 		t.Fatalf("%v", err)
 	}
 }

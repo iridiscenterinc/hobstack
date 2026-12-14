@@ -196,6 +196,13 @@ func (s *Server) notifySnapshot(p store.Project) (notify.Snapshot, error) {
 	for _, r := range mcps {
 		add(fmt.Sprintf("m:%d", r.ID), name(r.AgentID)+" wants the MCP server "+r.Name)
 	}
+	hookReqs, err := s.st.ListOpenHookRequests(p.ID)
+	if err != nil {
+		return snap, err
+	}
+	for _, r := range hookReqs {
+		add(fmt.Sprintf("hk:%d", r.ID), name(r.AgentID)+" wants a hook: "+clip(r.Hook.Name, 60))
+	}
 	modReqs, err := s.st.OpenModRequests(p.ID)
 	if err != nil {
 		return snap, err
