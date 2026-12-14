@@ -858,6 +858,47 @@ a task made from the answer to a root's chat question is the root's own (taskFro
 ownRootTask closes it after the root's run; Reconcile's pendingNotes keeps a note tied to a task the agent still has (Queued / In
 progress) for that task's run also without a session per task, so a chat run started first (a decision, Run now) no longer takes the
 answer; on pause, without a session per task, the answer still wakes the agent at once.
+Done (project hooks, spec in docs/superpowers/specs/2026-12-14-hobstack-project-hooks-design.md): per-project rules "on event X, do Y",
+managed only from Instructions > Hooks (no MCP tool reads or writes them; max 50 per project, name 1-60, text 4000; project_hooks +
+hook_runs, migration 056, tasks.hook_failed; store/hooks.go, store.CheckHook returns every problem in one error). Action = command (a
+shell command) or instruction (a text for the agent). Events A (Claude Code, in every run of the project's agents, chat included, and in
+no other run: PreToolUse, PostToolUse with a tool matcher; Stop, SessionStart, UserPromptSubmit; PreCompact command only, unverified)
+are compiled into the `hooks` key of the inline --settings (prompt.HookCmd, team/claude_hooks.go); each goes through the wrapper
+`hobstack hook-run <file>` (cmd/hobstack, handled first in main: no server, no data dir), where the rule file is
+<data>/projects/<pid>/hooks/<rule id>.json written by hooks.ClaudeHooks (atomic, stale files of deleted rules removed). The wrapper
+runs a command through sh -c / cmd /C with stdin passed and strips every permissionDecision except deny (and the legacy approve), so
+a hook never widens permissions; an instruction prints the event's JSON (Stop prints nothing when stop_hook_active); a missing
+rule file = exit 0. The run gets the env through runner.Spec.HookEnv (appended to the inherited environment, never replaces it, unlike Env
+which carries the account): HOBSTACK_PROJECT, _PROJECT_NAME, _AGENT and, on a task, _TASK / _TASK_ID; changing A rules does not
+touch the system prompt, so sessions continue. Events B (on tasks, run by internal/hooks, Manager): task_created, report_sent,
+sent_back, needs_you (blocked, user decides, a task question, a new access request), run_failed (error or account error; not a user
+Stop, restart, or the unverified-command re-queue), before_move (from / to column, any or one) and entered_column; a move is a change
+of the board column (store.BoardColumn) from any path, through team.saveTask (the one place that calls SaveTask), which tells the
+Manager (team.HookSink). A command runs in the assignee's folder (the first folder when unassigned) with HOBSTACK_PROJECT / _PROJECT_NAME /
+_TASK / _TASK_ID / _TASK_TITLE / _AGENT / _EVENT and, on moves, _FROM / _TO; exit != 0 changes nothing but the label; no time limit; at most 4 B
+commands at once per project (more wait in order, "Hook waiting"), output tail 256 KB, SSE `hook` {taskId, runId, chunk} at most every
+250 ms. An instruction is a note on the task to the assignee (`Project hook "<name>": <text>`; no assignee = the event "instruction
+skipped"), sent after the move; a before_move rule with only instructions holds nothing. The hold: the task is saved at once, but
+while its before_move commands run the board draws it in the column it came from (Manager.Held / View.HeldColumn), Reconcile starts no
+run on it (a task that was saved Queued -> In progress while held gets its run once released: Team.lateStart) and delivers no note tied
+to it (report / review / decider notes carry the task id through noteOnTask), the stuck detector skips it, and new moves are
+refused with "a hook is running on T-N" (MoveTask, assign, decide, accept / send_back / report_done, review tools, AcceptBlocked /
+Unblock); further transitions of the task queue in order, then the entered_column hooks start and the project is kicked. A failed,
+stopped or interrupted B command sets tasks.hook_failed (red "Hook failed: <name>" on the card, " · hook <name> failed" in the status
+line) until the task's next move clears it. Stop task and Delete call Manager.StopTask (every live run, queued transitions dropped);
+Stop hook = POST /api/hook-runs/{id}/stop (process group kill); Stop team does not touch hooks. At restart Manager.Recover marks
+the runs interrupted (event "Hook <name> · interrupted", nothing fires, nothing held); KillAll runs only before exit / Reexec;
+Manager.Busy() > 0 keeps the automatic update waiting (cmd/hobstack autoUpdate), while a manual update or Quit kills the hooks
+(interrupted). Every run is in hook_runs and in the task history (task_events kind hook, "Hook <name> · exit 0 · 3m 12s"). API: GET/POST
+/api/projects/{id}/hooks, PUT /api/projects/{id}/hooks/order {ids}, PUT/DELETE /api/hooks/{id} (PUT = full replace), GET
+/api/tasks/{id}/hooks (the runs, with the live tail of running ones), POST /api/hook-runs/{id}/stop; the tasks carry `hook` {heldColumn,
+running, waiting} and `hookFailed`; the SSE event `hooks` {projectId} on rule changes. UI: the Hooks tab in Instructions (hooks.js,
+hooks-logic.js tested: grouped by event, on / off, add / edit, drag to reorder within an event, a warning on commands), the card labels
+(teal "Hook: <name>" with a spinner, "Hook waiting", red "Hook failed") and the Hooks tab of the task modal (task-hooks.js: output, Stop hook,
+the notice "Moving to <column> - waiting for hook <name>"); board-move.js refuses drags of a held task. Not in packages / Share as
+template. Verified with claude 2.1.345 (haiku, -p, dontAsk, --setting-sources user): PostToolUse command ran after Write with the env;
+SessionStart and UserPromptSubmit instructions reached the model; PreToolUse exit 2 denied an allowed `echo`; a PreToolUse command that
+printed allow (stripped) left a settings-denied `rm` denied; a Stop instruction made the agent continue once, no loop; an empty matcher is accepted.
 Next (separate sub-projects, each with spec + plan):
 2. Library of agents reused between projects (team templates are done through community packages)
 3. Live approvals (--permission-prompt-tool), global "Live activity" feed
