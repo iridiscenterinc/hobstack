@@ -112,6 +112,11 @@ func ProjectFilesDir(projectsRoot string, id int64) string {
 	return filepath.Join(projectsRoot, strconv.FormatInt(id, 10), "files")
 }
 
+// ProjectHooksDir: the rule files of the project's Claude Code hooks (<id>.json each, read by hobstack hook-run).
+func ProjectHooksDir(projectsRoot string, projectID int64) string {
+	return filepath.Join(projectsRoot, strconv.FormatInt(projectID, 10), "hooks")
+}
+
 // ProjectBrainstormDir: the folder with the project's brainstorming files (<dir>/<topicID>/ per topic).
 func ProjectBrainstormDir(projectsRoot string, projectID int64) string {
 	return filepath.Join(projectsRoot, strconv.FormatInt(projectID, 10), "brainstorm")

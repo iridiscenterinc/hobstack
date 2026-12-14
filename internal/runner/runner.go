@@ -27,12 +27,13 @@ var (
 
 // Spec describes a run: what arguments claude gets and where it runs.
 type Spec struct {
-	ID     string   // the run's id (NewID()); generated if empty
-	Key    string   // one active run per key (e.g. "agent-12")
-	Dir    string   // working directory
-	Args   []string // the arguments for claude, without the binary
-	Prompt string   // the turn message, only for the start event
-	Env    []string // K=V added to the environment; non-empty = the inherited account variables are removed (see procEnv)
+	ID      string   // the run's id (NewID()); generated if empty
+	Key     string   // one active run per key (e.g. "agent-12")
+	Dir     string   // working directory
+	Args    []string // the arguments for claude, without the binary
+	Prompt  string   // the turn message, only for the start event
+	Env     []string // K=V added to the environment; non-empty = the inherited account variables are removed (see procEnv)
+	HookEnv []string // K=V appended to the environment without removing anything (the HOBSTACK_* variables of project hooks)
 }
 
 // Command is a Bash command run by the agent; OK is false when the result was is_error (failed or blocked).
@@ -225,7 +226,7 @@ func (m *Manager) Start(spec Spec, onDone func(Outcome)) (*Run, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(ctx, bin, spec.Args...)
 	cmd.Dir = spec.Dir
-	cmd.Env = procEnv(spec.Env)
+	cmd.Env = procEnv(spec.Env, spec.HookEnv)
 	setProcessGroup(cmd)
 
 	stdout, err := cmd.StdoutPipe()

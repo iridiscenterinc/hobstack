@@ -280,16 +280,24 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	}
 	cmdDeny := prompt.DenyPrefixes(rules, granted)
 
+	// the project's Claude Code hooks (not for brainstorming): rule files + the wrapper's environment
+	var hookCmds []prompt.HookCmd
+	var hookEnv []string
+	if card == nil {
+		hookCmds, hookEnv = t.claudeHooks(p, a, taskID)
+	}
+
 	runAgent := a // the run's permissions; the system prompt above comes from the full tools
 	runAgent.Tools = runTools
 	runAgent.SessionID = sessionID // args puts --resume with it (in brainstorming, the topic's session)
 	spec := runner.Spec{
-		ID:     runID,
-		Key:    fmt.Sprintf("agent-%d", a.ID),
-		Dir:    home.Path,
-		Args:   append(t.args(p, runAgent, system, turn, mcpCfg, resume, fork, libBuild, cmdDeny, granted), extraArgs...),
-		Prompt: turn,
-		Env:    env,
+		ID:      runID,
+		Key:     fmt.Sprintf("agent-%d", a.ID),
+		Dir:     home.Path,
+		Args:    append(t.args(p, runAgent, system, turn, mcpCfg, resume, fork, libBuild, cmdDeny, granted, hookCmds), extraArgs...),
+		Prompt:  turn,
+		Env:     env,
+		HookEnv: hookEnv,
 	}
 	agentID := a.ID
 	if _, err := t.runs.Start(spec, func(o runner.Outcome) { t.finish(agentID, hash, o) }); err != nil {
@@ -324,7 +332,7 @@ func (t *Team) writeDirs(p store.Project, a store.Agent) []string {
 }
 
 // args builds the command line for claude.
-func (t *Team) args(p store.Project, a store.Agent, system, turn, mcpCfg string, resume, fork bool, lb library.Build, cmdDeny, granted []string) []string {
+func (t *Team) args(p store.Project, a store.Agent, system, turn, mcpCfg string, resume, fork bool, lb library.Build, cmdDeny, granted []string, hooks []prompt.HookCmd) []string {
 	args := []string{
 		"-p", turn,
 		"--output-format", "stream-json", "--verbose",
@@ -333,7 +341,7 @@ func (t *Team) args(p store.Project, a store.Agent, system, turn, mcpCfg string,
 		// the user's global settings stay; the project repo's
 		// .claude/settings.json is not loaded (permissions come only from us)
 		"--setting-sources", "user",
-		"--settings", prompt.Settings(a.Tools, t.writeDirs(p, a), lb.Allow, cmdDeny, granted),
+		"--settings", prompt.Settings(a.Tools, t.writeDirs(p, a), lb.Allow, cmdDeny, granted, hooks),
 		// without it, a disallowed tool blocks the run waiting for an approval
 		"--permission-mode", "dontAsk",
 		"--mcp-config", mcpCfg,

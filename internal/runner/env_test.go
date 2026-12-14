@@ -17,12 +17,28 @@ func TestCleanEnv(t *testing.T) {
 
 func TestProcEnv(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "inherited")
-	if procEnv(nil) != nil {
+	if procEnv(nil, nil) != nil {
 		t.Fatal("without its own env the process inherits everything (nil)")
 	}
-	env := procEnv([]string{"CLAUDE_CODE_OAUTH_TOKEN=work"})
+	env := procEnv([]string{"CLAUDE_CODE_OAUTH_TOKEN=work"}, nil)
 	if slices.Contains(env, "ANTHROPIC_API_KEY=inherited") || !slices.Contains(env, "CLAUDE_CODE_OAUTH_TOKEN=work") {
 		t.Fatalf("procEnv = %v", env)
+	}
+}
+
+func TestProcEnvHookEnv(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "inherited")
+	hook := []string{"HOBSTACK_PROJECT=3"}
+	// Default account: the whole environment is inherited, plus the hook variables
+	env := procEnv(nil, hook)
+	if !slices.Contains(env, "HOBSTACK_PROJECT=3") || !slices.Contains(env, "ANTHROPIC_API_KEY=inherited") {
+		t.Fatalf("Default: env lacks the hook variable or lost the inherited ones (%d entries)", len(env))
+	}
+	// own account: the account variables are still stripped, the hook ones stay
+	env = procEnv([]string{"CLAUDE_CODE_OAUTH_TOKEN=work"}, hook)
+	if slices.Contains(env, "ANTHROPIC_API_KEY=inherited") || !slices.Contains(env, "HOBSTACK_PROJECT=3") ||
+		!slices.Contains(env, "CLAUDE_CODE_OAUTH_TOKEN=work") {
+		t.Fatalf("account: env = %d entries", len(env))
 	}
 }
 

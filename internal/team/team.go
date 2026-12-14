@@ -54,6 +54,8 @@ type Team struct {
 	stageMod ModStager
 	// hooks gets the board-column changes of tasks (project hooks); nil = no hooks.
 	hooks HookSink
+	// hookExe is the hobstack binary the project's Claude Code hooks (group A) run; empty = none (tests).
+	hookExe string
 
 	// now gives the current time (time.Now); the stuck-task detector's ticker
 	// and the web use it through Now.
@@ -167,6 +169,9 @@ func (t *Team) SetLibrary(l *library.Lib) { t.lib = l }
 
 // SetFilesRoot sets the root with the projects' files.
 func (t *Team) SetFilesRoot(root string) { t.filesRoot = root }
+
+// SetHookExe sets the path of the hobstack binary that claude hooks call (hobstack hook-run); empty = no Claude Code hooks.
+func (t *Team) SetHookExe(path string) { t.hookExe = path }
 
 // filesDir returns a project's files folder, or "" without a root.
 func (t *Team) filesDir(projectID int64) string {

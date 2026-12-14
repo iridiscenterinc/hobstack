@@ -27,11 +27,18 @@ func cleanEnv(env []string) []string {
 
 // procEnv: the claude process's environment. Without its own env (Default) it inherits everything (nil);
 // with its own env it removes the inherited account variables and adds the given ones.
-func procEnv(extra []string) []string {
-	if len(extra) == 0 {
+// hook (the HOBSTACK_* variables for project hooks) is only appended, never strips anything:
+// with extra empty the process still inherits the full environment plus hook.
+func procEnv(extra, hook []string) []string {
+	var env []string
+	if len(extra) > 0 {
+		env = append(cleanEnv(os.Environ()), extra...)
+	} else if len(hook) > 0 {
+		env = os.Environ()
+	} else {
 		return nil
 	}
-	return append(cleanEnv(os.Environ()), extra...)
+	return append(env, hook...)
 }
 
 // authMarkers: fragments of claude's authentication errors (expired or

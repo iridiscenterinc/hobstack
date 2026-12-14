@@ -58,6 +58,11 @@ Usage:
 `
 
 func main() {
+	// claude runs this for a project's hooks: before anything else (no console setup, the inherited
+	// stdin / stdout stay as claude gave them), and it never starts the server
+	if len(os.Args) >= 2 && os.Args[1] == "hook-run" {
+		os.Exit(hookRun(os.Args[2:]))
+	}
 	// no command (double-click on Windows / macOS) or only flags: it is "start"
 	if len(os.Args) < 2 || strings.HasPrefix(os.Args[1], "-") && os.Args[1] != "--version" && os.Args[1] != "-v" {
 		os.Args = append([]string{os.Args[0], "start"}, os.Args[1:]...)
@@ -307,6 +312,12 @@ func start(args []string) error {
 		tm.Hold(true) // until the user installs it (web.SetClaude releases)
 	}
 	tm.SetFilesRoot(paths.Projects)
+	// the project's Claude Code hooks call this binary (hobstack hook-run); a failure only means no hooks
+	if exe, err := os.Executable(); err != nil {
+		log.Printf("project hooks need the binary's path: %v", err)
+	} else {
+		tm.SetHookExe(exe)
+	}
 	// project hooks: their runs from before the restart become interrupted first, then the team starts
 	hookMgr := hooks.New(st, tm.HookNotifier(), hub.Publish, hooks.DefaultExec())
 	if err := hookMgr.Recover(); err != nil {

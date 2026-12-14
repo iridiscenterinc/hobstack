@@ -123,7 +123,8 @@ func bashMatches(command string, rules []string) bool {
 // cmdDeny: the denied command prefixes (from DenyPrefixes), put in deny as Bash(prefix:*).
 // granted: the prefixes approved from "Needs you" for this run, put in allow as Bash(prefix:*)
 // (also for agents without Shell). A deny (Block, fixed denial) still wins.
-func Settings(tools []string, writeDirs []string, extraAllow, cmdDeny, granted []string) string {
+// hooks: the project's Claude Code hooks (group A rules), each pointing at the hobstack hook-run wrapper.
+func Settings(tools []string, writeDirs []string, extraAllow, cmdDeny, granted []string, hooks []HookCmd) string {
 	allow := slices.Clone(alwaysAllow)
 	for _, rule := range extraAllow {
 		if libraryServerRule.MatchString(rule) && rule != "mcp__team" {
@@ -154,10 +155,31 @@ func Settings(tools []string, writeDirs []string, extraAllow, cmdDeny, granted [
 	for _, p := range cmdDeny {
 		deny = append(deny, "Bash("+p+":*)")
 	}
-	b, _ := json.Marshal(map[string]any{
+	cfg := map[string]any{
 		"permissions": map[string]any{"allow": allow, "deny": deny},
-	})
+	}
+	if len(hooks) > 0 {
+		cfg["hooks"] = hooksJSON(hooks)
+	}
+	b, _ := json.Marshal(cfg)
 	return string(b)
+}
+
+// HookCmd is one Claude Code hook: the event, the tool matcher (PreToolUse / PostToolUse) and the
+// command claude runs.
+type HookCmd struct{ Event, Matcher, Command string }
+
+// hooksJSON builds the "hooks" key: {Event: [{"matcher": m, "hooks": [{"type": "command", "command": c}]}]}.
+// No "timeout": claude's default applies.
+func hooksJSON(hooks []HookCmd) map[string][]map[string]any {
+	out := map[string][]map[string]any{}
+	for _, h := range hooks {
+		out[h.Event] = append(out[h.Event], map[string]any{
+			"matcher": h.Matcher,
+			"hooks":   []map[string]any{{"type": "command", "command": h.Command}},
+		})
+	}
+	return out
 }
 
 // libraryServerRule: the server name has the safe Library form (without "__", so without a specific tool).

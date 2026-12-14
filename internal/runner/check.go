@@ -30,7 +30,7 @@ func (m *Manager) Check(ctx context.Context, env []string) error {
 		"--output-format", "json", "--setting-sources", "", "--strict-mcp-config",
 		"--disable-slash-commands", "--tools", "")
 	cmd.Dir = dir
-	cmd.Env = procEnv(env)
+	cmd.Env = procEnv(env, nil)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, runErr := cmd.Output()

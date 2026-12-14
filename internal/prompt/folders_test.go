@@ -54,7 +54,7 @@ func TestSettingsScopesWriteToHome(t *testing.T) {
 			Allow []string `json:"allow"`
 		} `json:"permissions"`
 	}
-	json.Unmarshal([]byte(Settings([]string{"write"}, []string{"/code/probe-landing", "/home/u/.hobstack/projects/5/files"}, nil, nil, nil)), &cfg)
+	json.Unmarshal([]byte(Settings([]string{"write"}, []string{"/code/probe-landing", "/home/u/.hobstack/projects/5/files"}, nil, nil, nil, nil)), &cfg)
 	for _, want := range []string{"Edit(//code/probe-landing/**)", "Write(//code/probe-landing/**)", "NotebookEdit(//code/probe-landing/**)",
 		"Write(//home/u/.hobstack/projects/5/files/**)", "Edit(//home/u/.hobstack/projects/5/files/**)"} {
 		if !slices.Contains(cfg.Permissions.Allow, want) {
