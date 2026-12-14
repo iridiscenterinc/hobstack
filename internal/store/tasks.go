@@ -76,12 +76,15 @@ type Task struct {
 	Verified []string `json:"verified"`
 	NotDone  []string `json:"notDone"`
 	DoneMet  []int    `json:"doneMet"` // 1-based numbers of the DoneWhen items the latest report says are met
+
+	// HookFailed: the name of the project hook whose command failed on this task; "" = none (hooks.go).
+	HookFailed string `json:"hookFailed"`
 }
 
 // Ref is the displayed form of the task: T-3.
 func (t Task) Ref() string { return fmt.Sprintf("T-%d", t.Number) }
 
-const taskCols = `id, project_id, number, title, description, assignee_id, status, result, feedback, send_backs, created_at, updated_at, creator_id, parent_task_id, review_stage, stage_id, by_user, nudged_at, escalated, recurring_id, auto_accept, request_id, thread_id, archived_from, archived_at, archived_root, via_stages, stopped, goal, done_when, outcome, verified, not_done, done_met`
+const taskCols = `id, project_id, number, title, description, assignee_id, status, result, feedback, send_backs, created_at, updated_at, creator_id, parent_task_id, review_stage, stage_id, by_user, nudged_at, escalated, recurring_id, auto_accept, request_id, thread_id, archived_from, archived_at, archived_root, via_stages, stopped, goal, done_when, outcome, verified, not_done, done_met, hook_failed`
 
 func scanTask(sc scanner) (Task, error) { return scanTaskWith(sc) }
 
@@ -96,7 +99,7 @@ func scanTaskWith(sc scanner, extra ...any) (Task, error) {
 		&t.CreatorID, &t.ParentTaskID, &t.ReviewStage, &t.StageID, &t.ByUser, &nudged, &t.Escalated,
 		&t.RecurringID, &t.AutoAccept, &t.RequestID, &t.ThreadID,
 		&t.ArchivedFrom, &archivedAt, &t.ArchivedRoot, &t.ViaStages, &t.Stopped,
-		&t.Goal, &doneWhen, &t.Outcome, &verified, &notDone, &doneMet}
+		&t.Goal, &doneWhen, &t.Outcome, &verified, &notDone, &doneMet, &t.HookFailed}
 	err := sc.Scan(append(dest, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Task{}, ErrNotFound
