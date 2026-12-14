@@ -19,7 +19,7 @@ import { updateRail } from "./recent-rail.js";
 import { openTab, refreshTabs } from "./project-tabs.js";
 import { modKey } from "./code-explorer.js";
 import { initUpdates } from "./update.js";
-import { initNeedsBell } from "./needs-bell.js";
+import { initNeedsBell, refreshNeedsBell } from "./needs-bell.js";
 import { initClaudeSetup, claudeChecked } from "./claude-setup.js";
 import { initViewing } from "./viewing.js";
 import { placeTip, maybeShowIntro } from "./onboarding.js";
@@ -221,9 +221,10 @@ function firstRouteDone() {
   openStream("/api/events", {
     onEvent: (ev) => {
       if (ev.type === "appearance") loadAppearance();
+      if (ev.type === "projects") refreshNeedsBell(); // something in a project changed: the bell's count may too
       modsEvent(ev.type, ev.data);
     },
-    onResync: () => { loadAppearance(); modsResync(); },
+    onResync: () => { loadAppearance(); modsResync(); refreshNeedsBell(); },
   });
   startMods();
   onPlacesChange(() => updateTitle(location.hash || "#/")); // a mod's tab / page gets its title once the mod loads

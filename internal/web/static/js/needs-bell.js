@@ -160,6 +160,15 @@ function close() {
   button.setAttribute("aria-expanded", "false");
 }
 
+// refreshNeedsBell: read the needs again now. Called on the app stream's "projects" event (any project's tasks,
+// questions or requests changed; coalesced to one per project per second by the server) and by the project page when
+// its own Needs you count changes, so the bell and the board move together. Calls during a read coalesce (load).
+let soon = null;
+export function refreshNeedsBell() {
+  if (soon) return;
+  soon = setTimeout(() => { soon = null; load(); }, 150);
+}
+
 // started once from app.js
 export function initNeedsBell() {
   setTopbarBell(() => { drawCount(); return button; });

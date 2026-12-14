@@ -22,6 +22,7 @@ import { taskModal } from "./task-modal.js";
 import { statsView } from "./stats.js";
 import { memoryView } from "./memory.js";
 import { hooksPane } from "./hooks.js";
+import { refreshNeedsBell } from "./needs-bell.js";
 import { mapView } from "./map.js";
 import { brainstormView } from "./brainstorm.js";
 import { renderMarkdown, userText, collapsible, setAgentNames, agentText } from "./md.js";
@@ -573,6 +574,7 @@ export async function workspaceView(root, projectId, route) {
   // renderNeeds: the "Needs you" strip. The title and visibility are updated
   // always; the questions and blocked tasks are each redrawn only when
   // their set changes: frequent reloads (SSE) would erase the answer you are typing.
+  let lastNeedsTotal = null; // the Needs you count last drawn (null before the first draw)
   function renderNeeds() {
     const questions = state.project.questions || [];
     const stuck = state.project.stuck || [];
@@ -585,6 +587,9 @@ export async function workspaceView(root, projectId, route) {
     const modReqs = state.project.modRequests || [];
     const total = modReqs.length + mcpReqs.length + proposals.length + questions.length + fills.length + stuck.length + access.length + agentReqs.length + workReqs.length + (state.project.accountError ? 1 : 0);
     needsTitle.replaceChildren(el("span", {}, "Needs you"), el("span", { class: "col-count" }, total));
+    // the bell on the top bar counts the same lists: re-read it now, not at its next 15 s tick
+    if (lastNeedsTotal !== null && total !== lastNeedsTotal) refreshNeedsBell();
+    lastNeedsTotal = total;
     needsBox.hidden = !total && !modNeeds.has();
     const qKey = questions.map((q) => q.id).join(",");
     if (qKey !== questionsKey) {
