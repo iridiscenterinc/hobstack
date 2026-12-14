@@ -2765,3 +2765,27 @@ textarea.sh-readme { font: 12.5px/1.55 var(--mono); min-height: 360px; }
   .mod-set-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .mod-row { flex-wrap: wrap; }
 }
+
+/* Instructions > Hooks */
+.hooks-pane { display: grid; gap: 14px; }
+.hooks-empty { padding: 16px 0; }
+.hook-group { display: grid; gap: 8px; }
+.hook-group h3 { margin: 6px 0 0; font-size: 14px; }
+.hook-group h3 .hint { font-weight: 400; }
+.hook-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm, 10px); background: var(--card); }
+.hook-row.off .hook-main { opacity: .55; }
+.hook-row.dragging { opacity: .5; }
+.hook-row.drop-target { border-color: var(--amber); }
+.hook-grip { color: var(--dim); cursor: grab; letter-spacing: -2px; user-select: none; }
+.hook-main { display: grid; gap: 3px; flex: 1; min-width: 0; }
+.hook-name { font-weight: 600; }
+.hook-text { font-family: var(--mono); font-size: 12px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hook-card { padding: 14px; border: 1px solid var(--line-2); border-radius: var(--radius-sm, 10px); background: var(--card); }
+.hook-form { display: grid; gap: 12px; }
+.hook-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.hook-action { display: flex; gap: 6px; }
+.hook-form textarea { font-family: var(--mono); font-size: 13px; }
+.hook-foot { display: flex; justify-content: space-between; gap: 10px; }
+.hook-count { margin-left: auto; }
+.hook-err { color: var(--amber); margin: 0; }
+.hook-buttons { display: flex; justify-content: flex-end; gap: 8px; }
