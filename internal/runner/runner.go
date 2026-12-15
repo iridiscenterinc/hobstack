@@ -15,6 +15,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -31,7 +33,7 @@ type Spec struct {
 	Key     string   // one active run per key (e.g. "agent-12")
 	Dir     string   // working directory
 	Args    []string // the arguments for claude, without the binary
-	Prompt  string   // the turn message, only for the start event
+	Prompt  string   // the turn message: sent to claude -p on stdin (not as an argument: Windows caps a command line at 32767 characters) and shown in the start event
 	Env     []string // K=V added to the environment; non-empty = the inherited account variables are removed (see procEnv)
 	HookEnv []string // K=V appended to the environment without removing anything (the HOBSTACK_* variables of project hooks)
 }
@@ -250,6 +252,9 @@ func (m *Manager) Start(spec Spec, onDone func(Outcome)) (*Run, error) {
 	cmd := exec.CommandContext(ctx, bin, spec.Args...)
 	cmd.Dir = spec.Dir
 	cmd.Env = procEnv(spec.Env, spec.HookEnv)
+	if spec.Prompt != "" {
+		cmd.Stdin = strings.NewReader(spec.Prompt) // claude -p without a text argument reads the turn from stdin
+	}
 	setProcessGroup(cmd)
 
 	stdout, err := cmd.StdoutPipe()
@@ -285,6 +290,9 @@ func (m *Manager) Start(spec Spec, onDone func(Outcome)) (*Run, error) {
 		logFile.Close()
 		cancel()
 		release()
+		if n := cmdLineLen(bin, spec.Args); runtime.GOOS == "windows" && n > winCmdLineMax {
+			return nil, fmt.Errorf("cannot start claude: the command line has %d characters, over the %d Windows allows; shorten the project's brief or context or the agent's instructions: %w", n, winCmdLineMax, err)
+		}
 		return nil, fmt.Errorf("cannot start claude: %w", err)
 	}
 
@@ -484,4 +492,16 @@ func eventKind(line []byte) string {
 		return "turn"
 	}
 	return ""
+}
+
+// winCmdLineMax: CreateProcess refuses a longer command line ("The filename or extension is too long").
+const winCmdLineMax = 32767
+
+// cmdLineLen: about the length of the command line Windows builds (each argument quoted, with a space).
+func cmdLineLen(bin string, args []string) int {
+	n := len(bin) + 2
+	for _, a := range args {
+		n += len(a) + 3
+	}
+	return n
 }

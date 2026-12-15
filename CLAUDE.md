@@ -7,6 +7,8 @@ The author is a senior PHP/Laravel developer, a beginner in Go: simple, idiomati
 ## Decisions made
 - Go instead of Laravel/FrankenPHP: a single binary, a natural daemon, goroutines for streaming.
 - Claude Code CLI headless (`claude -p --output-format stream-json --verbose --resume <sid>`), not the Agent SDK.
+  The turn goes to `claude -p` on stdin (runner.Spec.Prompt), never as an argument: Windows caps a command line at 32767 characters
+  (CreateProcess: "The filename or extension is too long"), and an agent with many queued notes went over it on every Start team. Verified with claude 2.1.345.
 - Agents live in SQLite (~/.hobstack/hobstack.db), per project. Each runs in its own folder (cwd) and writes only there.
 - The team is a hierarchy (a graph on the canvas): each agent has a lead (`parent_id`) or is a root (talks to the user).
   An agent with no lead can also be unlinked (`detached`): it does not work and gets no messages until you link it on the canvas.

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -155,8 +156,9 @@ func TestAddDirs(t *testing.T) {
 	if n := countFlag(f.specs[1].Args, "--add-dir"); n != 1 || !hasArgPair(f.specs[1].Args, "--add-dir", client) {
 		t.Fatalf("start folder: %v", f.specs[1].Args)
 	}
-	if argAfter(f.specs[1].Args, "-p") != f.specs[1].Prompt {
-		t.Fatal("-p should be the turn")
+	// the turn goes on stdin, never on the command line (Windows caps it at 32767 characters)
+	if f.specs[1].Prompt == "" || slices.Contains(f.specs[1].Args, f.specs[1].Prompt) {
+		t.Fatal("the turn should be the spec's Prompt, not an argument")
 	}
 }
 

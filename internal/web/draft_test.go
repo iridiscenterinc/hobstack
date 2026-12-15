@@ -32,7 +32,7 @@ func TestDraftAPI(t *testing.T) {
 	}
 	var d draft.Draft
 	json.Unmarshal(raw, &d)
-	if len(st.specs) != 1 || st.specs[0].Args[1] == "" {
+	if len(st.specs) != 1 || st.specs[0].Prompt == "" {
 		t.Fatal("the run did not start")
 	}
 	if code, _ := e.do(t, "POST", path, map[string]string{"ask": "again", "model": "sonnet"}); code != http.StatusConflict {

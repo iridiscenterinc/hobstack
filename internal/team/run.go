@@ -334,7 +334,7 @@ func (t *Team) writeDirs(p store.Project, a store.Agent) []string {
 // args builds the command line for claude.
 func (t *Team) args(p store.Project, a store.Agent, system, turn, mcpCfg string, resume, fork bool, lb library.Build, cmdDeny, granted []string, hooks []prompt.HookCmd) []string {
 	args := []string{
-		"-p", turn,
+		"-p", // the turn goes on stdin (runner.Spec.Prompt): Windows caps a command line at 32767 characters
 		"--output-format", "stream-json", "--verbose",
 		"--model", a.Model,
 		"--append-system-prompt", system,

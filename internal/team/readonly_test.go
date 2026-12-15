@@ -51,7 +51,7 @@ func TestChatRunIsReadOnly(t *testing.T) {
 	if !slices.Contains(allow, "mcp__team__*") || !slices.Contains(allow, "Bash") || !slices.Contains(allow, "Bash(git log:*)") {
 		t.Fatalf("%v", allow)
 	}
-	if !strings.Contains(argAfter(run.Args, "-p"), prompt.ReadOnlyTurn) {
+	if !strings.Contains(run.Prompt, prompt.ReadOnlyTurn) {
 		t.Fatal("the read-only line is missing from the turn")
 	}
 	f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone})
@@ -59,7 +59,7 @@ func TestChatRunIsReadOnly(t *testing.T) {
 	f.task(t, "Change", f.rook, store.StatusQueued)
 	mustReconcile(t, f)
 	work := f.fs.last(t, f.rook)
-	if !slices.Contains(allowOf(t, work), "Bash") || strings.Contains(argAfter(work.Args, "-p"), prompt.ReadOnlyTurn) {
+	if !slices.Contains(allowOf(t, work), "Bash") || strings.Contains(work.Prompt, prompt.ReadOnlyTurn) {
 		t.Fatalf("task run: %v", allowOf(t, work))
 	}
 }

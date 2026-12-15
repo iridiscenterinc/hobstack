@@ -92,7 +92,7 @@ func TestBrainstormRunIsReadOnlyAndSeparate(t *testing.T) {
 	if got := cardOf(t, f, card.ID); got.Status != store.CardRunning || got.RunID != run.ID {
 		t.Fatalf("card: %+v", got)
 	}
-	if !strings.Contains(argValue(run.Args, "-p"), "Netcode") {
+	if !strings.Contains(run.Prompt, "Netcode") {
 		t.Fatal("the turn does not have the topic")
 	}
 }
@@ -168,7 +168,7 @@ func TestBrainstormFallbackToResult(t *testing.T) {
 	if argValue(next.Args, "--resume") != "bs-1" {
 		t.Fatalf("resume: %q", argValue(next.Args, "--resume"))
 	}
-	if !strings.Contains(argValue(next.Args, "-p"), "Use rollback netcode") {
+	if !strings.Contains(next.Prompt, "Use rollback netcode") {
 		t.Fatal("the turn does not have the idea already given")
 	}
 }
@@ -765,7 +765,7 @@ func TestCombineRunNoSession(t *testing.T) {
 	if hasFlag(run.Args, "--resume") {
 		t.Fatalf("the combine resumes the session: %v", run.Args)
 	}
-	turn := argValue(run.Args, "-p")
+	turn := run.Prompt
 	if !strings.Contains(turn, "Combine these two ideas") || !strings.Contains(turn, "Lockstep replays") {
 		t.Fatalf("turn: %q", turn)
 	}
@@ -876,8 +876,8 @@ func TestContextShowsCombinedFrom(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := startCard(t, f, f.vera, cards[0])
-	if !strings.Contains(argValue(run.Args, "-p"), "(combined from "+from+")") {
-		t.Fatalf("turn: %q", argValue(run.Args, "-p"))
+	if !strings.Contains(run.Prompt, "(combined from "+from+")") {
+		t.Fatalf("turn: %q", run.Prompt)
 	}
 	_, body, err := f.tm.BrainstormMarkdown(tp.ID)
 	if err != nil || !strings.Contains(string(body), "Combined from: "+from) {
@@ -906,7 +906,7 @@ func TestCombinedCardNotAnotherIdea(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := startCard(t, f, f.rook, normal)
-	if turn := argValue(run.Args, "-p"); strings.Contains(turn, "Give a different idea") {
+	if turn := run.Prompt; strings.Contains(turn, "Give a different idea") {
 		t.Fatalf("the turn asks for another idea: %q", turn)
 	}
 }

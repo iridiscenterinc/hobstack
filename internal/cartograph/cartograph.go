@@ -213,7 +213,7 @@ func (m *Manager) args(r *run, in Input, turn string) []string {
 			"Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite"},
 	}})
 	out := []string{
-		"-p", turn,
+		"-p", // the turn goes on stdin (runner.Spec.Prompt): Windows caps a command line at 32767 characters
 		"--output-format", "stream-json", "--verbose",
 		"--model", in.Model,
 		"--append-system-prompt", systemPrompt,

@@ -18,7 +18,7 @@ func mustReconcile(t *testing.T, f *fixture) {
 	}
 }
 
-func turn(spec runner.Spec) string { return argValue(spec.Args, "-p") }
+func turn(spec runner.Spec) string { return spec.Prompt }
 
 func TestLeadWakesOnUserMessage(t *testing.T) {
 	f := setup(t)
