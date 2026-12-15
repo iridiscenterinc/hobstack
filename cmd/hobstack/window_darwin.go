@@ -4,8 +4,9 @@ package main
 
 // The app's own window on macOS: an NSWindow with a WKWebView that shows the UI from 127.0.0.1 (the same one as in the browser).
 // Everything runs on the main thread (dispatch_async on the main queue), in the [NSApp run] loop from menubar_darwin.go.
+// No browser navigation (Reload, Back / Forward, swipe): it is an app window.
 // What the browser gives for free and we do here: the confirm / alert / prompt dialogs, file picking, the Edit menu
-// (without it Cmd+C / Cmd+V do not work), Back / Forward / zoom, external links in the system browser.
+// (without it Cmd+C / Cmd+V do not work), zoom, external links in the system browser.
 // When closed, the window is only hidden (the page and the streams stay), and the app leaves the Dock.
 // The Objective-C code lives in the preamble (no //export here); the functions called from Objective-C are in
 // window_exports_darwin.go.
@@ -89,11 +90,7 @@ static NSMenuItem *hsItem(NSString *title, SEL action, NSString *key, id target)
 
 	NSMenuItem *viewItem = [NSMenuItem new];
 	NSMenu *view = [[NSMenu alloc] initWithTitle:@"View"];
-	[view addItem:hsItem(@"Reload", @selector(reloadPage:), @"r", self)];
-	[view addItem:[NSMenuItem separatorItem]];
-	[view addItem:hsItem(@"Back", @selector(goBackPage:), @"[", self)];
-	[view addItem:hsItem(@"Forward", @selector(goForwardPage:), @"]", self)];
-	[view addItem:[NSMenuItem separatorItem]];
+	// no Reload / Back / Forward: the window is an app, not a browser (the page reloads itself after an update)
 	[view addItem:hsItem(@"Zoom In", @selector(zoomIn:), @"=", self)];
 	[view addItem:hsItem(@"Zoom Out", @selector(zoomOut:), @"-", self)];
 	[view addItem:hsItem(@"Actual Size", @selector(zoomReset:), @"0", self)];
@@ -129,7 +126,7 @@ static NSMenuItem *hsItem(NSString *title, SEL action, NSString *key, id target)
 	self.web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
 	self.web.navigationDelegate = self;
 	self.web.UIDelegate = self;
-	self.web.allowsBackForwardNavigationGestures = YES;
+	self.web.allowsBackForwardNavigationGestures = NO; // no two-finger swipe back / forward
 	if (zoom > 0) self.web.pageZoom = zoom;
 	if (@available(macOS 13.3, *)) self.web.inspectable = YES; // Safari > Develop, for debugging
 	[self.web addObserver:self forKeyPath:@"title" options:NSKeyValueObservingOptionNew context:nil];
@@ -185,9 +182,6 @@ static NSMenuItem *hsItem(NSString *title, SEL action, NSString *key, id target)
 	[self.web evaluateJavaScript:@"location.hash='#/settings'" completionHandler:nil];
 }
 - (void)quitApp:(id)sender { goMenuQuit(); }
-- (void)reloadPage:(id)sender { [self.web reload]; }
-- (void)goBackPage:(id)sender { [self.web goBack]; }
-- (void)goForwardPage:(id)sender { [self.web goForward]; }
 - (void)zoomIn:(id)sender { self.web.pageZoom = MIN(3.0, self.web.pageZoom + 0.1); [self saveState]; }
 - (void)zoomOut:(id)sender { self.web.pageZoom = MAX(0.5, self.web.pageZoom - 0.1); [self saveState]; }
 - (void)zoomReset:(id)sender { self.web.pageZoom = 1.0; [self saveState]; }

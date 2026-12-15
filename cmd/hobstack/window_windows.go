@@ -333,6 +333,14 @@ func (t *winThread) run() {
 	}
 	if s, err := web.GetSettings(); err == nil {
 		_ = s.PutIsStatusBarEnabled(false) // no link address at the bottom, as in a browser
+		// an app window, not a browser: no F5 / Ctrl+R / Alt+Left / Ctrl+F / Ctrl+P / F12 (editing keys and zoom stay;
+		// the AcceleratorKeyCallback still gets every key, so Ctrl+W / Ctrl+, keep working) and no swipe back / forward
+		if s3 := s.GetICoreWebView2Settings3(); s3 != nil {
+			_ = s3.PutAreBrowserAcceleratorKeysEnabled(false)
+		}
+		if s6 := s.GetICoreWebView2Settings6(); s6 != nil {
+			_ = s6.PutIsSwipeNavigationEnabled(false)
+		}
 	}
 	web.Init(windowShim)
 	if ctl := web.GetController(); ctl != nil {
@@ -455,7 +463,7 @@ func (t *winThread) onMessage(raw string) {
 	}
 }
 
-// onKey: the window's shortcuts (WebView2 has the rest: Ctrl+C / V, F5, Alt+Left, zoom with Ctrl). The library
+// onKey: the window's shortcuts (WebView2 has the rest: Ctrl+C / V, zoom with Ctrl; its browser keys are off). The library
 // marks the key as unhandled anyway, so it also reaches the page; the page does not use Ctrl+W / Ctrl+,.
 func (t *winThread) onKey(vk uint) bool {
 	if !keyDown(vkControl) || keyDown(vkMenu) || keyDown(vkShift) {

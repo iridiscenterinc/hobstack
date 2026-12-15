@@ -6,6 +6,11 @@
   // only the main page: an iframe (the HTML preview from the explorer) does not talk to the window
   if (window.top !== window) return;
   window.hobstackApp = { platform: "windows" };
+
+  // the mouse's back / forward side buttons do not navigate the window (an app, not a browser)
+  for (const type of ["mouseup", "mousedown", "auxclick"]) {
+    window.addEventListener(type, (e) => { if (e.button === 3 || e.button === 4) e.preventDefault(); }, true);
+  }
   const post = (msg) => {
     try { window.chrome.webview.postMessage(JSON.stringify(msg)); } catch (_) { /* no bridge: nothing */ }
   };

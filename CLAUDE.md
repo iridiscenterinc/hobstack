@@ -473,15 +473,15 @@ The preference "Open HobStack in"
 delay on move / resize / zoom). main.openUI decides window or browser; a second start = POST
 /api/app/show (old version: browser); after an update --show-window only if the window was open (restartArgs). In the window:
 the Dock icon comes from Info.plist in HobStack.app, and outside the bundle (local build, tar.gz) from dockicon.png
-(NSApp.applicationIconImage, hsSetDockIcon); the menus HobStack / Edit / View (Back, Forward, zoom) / Window, confirm / alert / prompt as sheets, NSOpenPanel for
+(NSApp.applicationIconImage, hsSetDockIcon); the menus HobStack / Edit / View (zoom only: no Reload / Back / Forward, no swipe gestures) / Window, confirm / alert / prompt as sheets, NSOpenPanel for
 input file, other origins and target=_blank in the system browser; when closed it hides (the page stays), leaves the Dock; a click on the Dock
 reopens it; Quit from the Dock / logout = a clean stop (NSTerminateLater). The UI knows about the window through window.hobstackApp: a[download]
 goes through POST /api/app/download (the server calls its handler, ~/Downloads, "name (2).ext") + /api/app/reveal.
 Done (own window on Windows, plan in docs/superpowers/plans/2026-11-19-hobstack-app-window-windows.md): a Win32
 window + WebView2 through github.com/wailsapp/go-webview2 (pure Go, the release stays CGO_ENABLED=0; cmd/hobstack/window_windows.go),
 on its own thread (LockOSThread, COM STA, per-monitor DPI), the WebView2 data in <data>/webview2. Without the WebView2 Runtime
-(webviewloader) = browser and the reason in Settings. X / Alt+F4 / Ctrl+W hide the window, Ctrl+, = Settings; the rest of the
-shortcuts are WebView2's. External links, target=_blank, window.open and the title go through window_shim.js (injected,
+(webviewloader) = browser and the reason in Settings. X / Alt+F4 / Ctrl+W hide the window, Ctrl+, = Settings; WebView2's browser keys (F5, Ctrl+R, Alt+Left, Ctrl+F, F12...)
+and swipe navigation are off (Settings3 / Settings6), the shim cancels the mouse's back / forward buttons; editing keys and zoom stay. External links, target=_blank, window.open and the title go through window_shim.js (injected,
 JSON messages to Go, verified by parseBridge in window_logic.go: http/https to another origin, the /api/ files opened
 with target=_blank and mailto, re-escaped; only in the main page, after the page's handlers). A WebView2 that does not start
 (error / 20 s) = one more try after 2 s, then browser until restart; the library does os.Exit after the error callback,
