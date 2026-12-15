@@ -423,9 +423,8 @@ without MACOS_SIGN_IDENTITY stays ad-hoc (nothing is configured locally); with i
 error): notarized .dmg + staple, the binaries sent in a zip (the tar.gz files unchanged), at the end spctl. The `mac` job
 imports the certificate (the secrets MACOS_CERT_P12, MACOS_CERT_PASSWORD) into a temporary keychain with `security`, only if
 the secret exists; without it the build is ad-hoc. The in-app update re-signs ad-hoc (no quarantine, Gatekeeper does not check).
-Hidden (not ready for release): Brainstorm is off behind config.Brainstorm (Go: its routes answer 404 through web.brainstormOn,
-Reconcile starts no card) and workspace.js BRAINSTORM (no tab, no topic requests, #/p/<id>/brainstorm falls back to Tasks; its onboarding
-tip is commented out). The code, the tables and the data stay; the tests turn the flag on (init in brainstorm_test.go). Turn both on to ship it.
+Brainstorm is on again (since v1.6.0): config.Brainstorm and workspace.js BRAINSTORM are true, and the onboarding tip is back. Turning both off hides it
+(Go: its routes answer 404 through web.brainstormOn, Reconcile starts no card; no tab, #/p/<id>/brainstorm falls back to Tasks); the code, the tables and the data stay.
 Done (Brainstorm, spec in docs/superpowers/specs/2026-11-11-hobstack-brainstorm-design.md): the Brainstorm tab on the project (#/p/<pid>/brainstorm/<topic>,
 static/js/brainstorm.js; the topics appear like channels). The brainstorm_* tables (migration 038, internal/store/brainstorm.go): topics, participants,
 rounds (the user's message), cards (one card per agent per round, status waiting / running / done / stopped / failed / skipped), files, sessions.

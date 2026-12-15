@@ -73,9 +73,9 @@ function saveDrawer(on) {
   try { localStorage.setItem("hobstack-drawer", on ? "1" : "0"); } catch {}
 }
 
-// BRAINSTORM: the Brainstorm tab is hidden until it is ready for release (the server's config.Brainstorm is off too:
-// its routes answer 404). #/p/<id>/brainstorm falls back to the first tab.
-const BRAINSTORM = false;
+// BRAINSTORM: the Brainstorm tab; kept equal to the server's config.Brainstorm (off there, its routes answer 404).
+// Off, #/p/<id>/brainstorm falls back to the first tab.
+const BRAINSTORM = true;
 
 // The tabs of the project page; the first is the default. The mods' tabs come after them (tab "mod", see mods.js).
 const ALL_TABS = [
