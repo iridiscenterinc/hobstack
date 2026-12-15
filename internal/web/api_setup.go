@@ -9,9 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
-	"hobstack/internal/pkgs"
 	wizard "hobstack/internal/setup"
 	"hobstack/internal/store"
 )
@@ -80,112 +78,6 @@ func (s *Server) setupAccount(id int64) (wizard.Account, error) {
 	return wizard.Account{ID: a.ID, Env: a.Env()}, nil
 }
 
-// startSetupFromPackage: POST {packageId, workdirs, accountId, category} -> 201 {session}. A new project from a
-// community package: the session is Ready at once, with the package's team as the proposal (no analysis).
-// The category is only checked here; the page keeps it and sends it again when it creates the project.
-func (s *Server) startSetupFromPackage(w http.ResponseWriter, r *http.Request) {
-	if s.wizard == nil {
-		writeErr(w, http.StatusNotImplemented, "the wizard is not available")
-		return
-	}
-	var in struct {
-		PackageID int64    `json:"packageId"`
-		Workdirs  []string `json:"workdirs"`
-		AccountID int64    `json:"accountId"` // 0 = Default
-		Category  string   `json:"category"`
-	}
-	if err := decode(r, &in); err != nil {
-		fail(w, err)
-		return
-	}
-	if err := maxLen("category", strings.TrimSpace(in.Category), 40); err != nil {
-		fail(w, err)
-		return
-	}
-	pkg, m, ok := s.loadPackageByID(w, in.PackageID)
-	if !ok {
-		return
-	}
-	if m.Team == nil || len(m.Team.Agents) == 0 {
-		fail(w, badRequest("this package has no team; use it on an existing project"))
-		return
-	}
-	acct, err := s.setupAccount(in.AccountID)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	sess, err := s.wizard.StartFromPackage(acct, in.Workdirs, wizard.PackageRef{ID: pkg.ID, Name: m.Name}, packageProposal(m))
-	if err != nil {
-		setupFail(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, map[string]any{"session": sess})
-}
-
-// packageProposal: the wizard's proposal from a package: its name, the brief and the team.
-func packageProposal(m *pkgs.Manifest) wizard.Proposal {
-	p := wizard.Proposal{Name: m.Name, Rationale: m.Description, Agents: slices.Clone(m.Team.Agents)}
-	if m.Workflow != nil && m.Workflow.Brief != nil {
-		p.Goal, p.Context = m.Workflow.Brief.Goal, m.Workflow.Brief.Context
-	}
-	return p
-}
-
-// packageBundle builds the workflow of the session's package for the new project p. The team comes from the
-// page's proposal (edited by the user or the chat), not from the manifest: the manifest's agents are replaced
-// by it and Build checks the choices as on an existing project (a new project has no agents, so a role mapped
-// to an agent id is refused). An error is the user's (400).
-func (s *Server) packageBundle(ref wizard.PackageRef, p store.Project, prop wizard.Proposal, choices *pkgs.Choices) (store.PackageBundle, error) {
-	pkg, err := s.st.GetPackage(ref.ID)
-	if errors.Is(err, store.ErrNotFound) {
-		return store.PackageBundle{}, badRequest("the package was removed; start again from the gallery")
-	} else if err != nil {
-		return store.PackageBundle{}, err
-	}
-	m, err := pkgs.Parse(pkg.Manifest)
-	if err != nil {
-		return store.PackageBundle{}, badRequest(err.Error())
-	}
-	mc, t, c, err := s.newProjectPlan(m, p, prop.Agents, choices)
-	if err != nil {
-		return store.PackageBundle{}, err
-	}
-	b, err := pkgs.Build(mc, t, c, time.Now())
-	if err != nil {
-		return b, badRequest(err.Error())
-	}
-	b.Record.PackageID = pkg.ID
-	// Build puts every agent in one folder (packages carry none); keep the folders chosen in the proposal
-	members := prop.Members()
-	for i := range b.Agents {
-		b.Agents[i].Folder = members[i].Folder
-	}
-	return b, nil
-}
-
-// newProjectPlan: what the planner needs for a package on a new project p: a copy of the manifest whose team is
-// the wizard's (agents), the empty target (only the global rules apply) and the choices. The team always comes
-// with a new project, as roots, and the names are edited in the proposal, so the choices cannot change that.
-// The brief is never filled from the package either: the proposal's goal and context already come from it, and a
-// field the user emptied in the wizard must stay empty. Shared by the wizard's preview and the create.
-func (s *Server) newProjectPlan(m *pkgs.Manifest, p store.Project, agents []wizard.ProposedAgent, choices *pkgs.Choices) (*pkgs.Manifest, pkgs.Target, pkgs.Choices, error) {
-	mc := *m // copy: only the team changes
-	mc.Team = &pkgs.TeamPart{Agents: agents}
-	t := pkgs.Target{Project: p, NewProject: true, MemoryKeys: map[string]bool{}}
-	var err error
-	if t.GlobalRules, err = s.st.CommandRules(0); err != nil {
-		return nil, t, pkgs.Choices{}, err
-	}
-	c := pkgs.DefaultChoices(&mc, t)
-	if choices != nil {
-		c = *choices
-	}
-	// the folders come from the proposal (per agent), not from Choices.Folder
-	c.Team, c.Under, c.Renames, c.Brief, c.Folder = true, nil, map[string]string{}, false, 0
-	return &mc, t, c, nil
-}
-
 func (s *Server) getSetup(w http.ResponseWriter, r *http.Request) {
 	if s.wizard == nil {
 		writeErr(w, http.StatusNotFound, wizard.ErrNotFound.Error())
@@ -242,8 +134,6 @@ func (s *Server) createProjectFromSetup(w http.ResponseWriter, r *http.Request) 
 		Proposal  wizard.Proposal `json:"proposal"`
 		// Category: the category chosen at step 3 (not part of the analyst's proposal)
 		Category string `json:"category"`
-		// Choices: the workflow of the package, for a session made from a package (nil = the defaults)
-		Choices *pkgs.Choices `json:"choices"`
 	}
 	if err := decode(r, &in); err != nil {
 		fail(w, err)
@@ -259,11 +149,6 @@ func (s *Server) createProjectFromSetup(w http.ResponseWriter, r *http.Request) 
 	if s.wizard != nil && in.SetupID != "" {
 		sess, hasSession = s.wizard.Get(in.SetupID)
 	}
-	if in.Choices != nil && (!hasSession || sess.Package == nil) {
-		// without the session we do not know the package: refuse rather than drop the workflow silently
-		fail(w, badRequest("the setup session from the package is gone; open the package again"))
-		return
-	}
 	folders := slices.Clone(in.Proposal.Folders) // copy: we do not modify the proposal
 	if len(folders) == 0 {
 		folders = []wizard.ProposedFolder{{Path: in.Workdir}} // empty = new folder in ~/HobStack
@@ -274,16 +159,6 @@ func (s *Server) createProjectFromSetup(w http.ResponseWriter, r *http.Request) 
 	if err := maxLen("category", p.Category, 40); err != nil {
 		fail(w, err)
 		return
-	}
-	// a package's workflow: built (and its choices checked) before any folder is created
-	var bundle *store.PackageBundle
-	if hasSession && sess.Package != nil {
-		b, err := s.packageBundle(*sess.Package, p, in.Proposal, in.Choices)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		bundle = &b
 	}
 	seen := map[string]bool{}
 	for i, f := range folders {
@@ -323,21 +198,10 @@ func (s *Server) createProjectFromSetup(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	p.AccountID = ref
-	var agents []store.Agent
-	if bundle != nil {
-		// the project, the team and the package's workflow in one transaction
-		agents, err = s.st.CreateProjectWithBundle(&p, *bundle)
-		var bce store.BundleConflictError
-		if errors.As(err, &bce) || errors.Is(err, store.ErrConflict) {
-			writeErr(w, http.StatusBadRequest, err.Error())
-			return
-		}
-	} else {
-		_, err = s.st.CreateProjectWithTeam(&p, in.Proposal.Members())
-		if errors.Is(err, store.ErrConflict) {
-			writeErr(w, http.StatusBadRequest, "an agent with this name already exists in the project")
-			return
-		}
+	_, err = s.st.CreateProjectWithTeam(&p, in.Proposal.Members())
+	if errors.Is(err, store.ErrConflict) {
+		writeErr(w, http.StatusBadRequest, "an agent with this name already exists in the project")
+		return
 	}
 	if err != nil {
 		fail(w, err)
@@ -346,9 +210,6 @@ func (s *Server) createProjectFromSetup(w http.ResponseWriter, r *http.Request) 
 	// as in createProject: a folder left over from an old project with the same id
 	if err := os.RemoveAll(filepath.Join(s.dirs.Projects, strconv.FormatInt(p.ID, 10))); err != nil {
 		log.Printf("cleaning up old project folder %d: %v", p.ID, err)
-	}
-	if bundle != nil {
-		s.afterBundle(p.ID, agents, *bundle)
 	}
 	if s.wizard != nil && in.SetupID != "" {
 		s.wizard.Dismiss(in.SetupID) // the session may have expired; it does not matter

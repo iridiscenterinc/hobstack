@@ -1,5 +1,5 @@
 // Command hobstack-gallery builds the community gallery's index.json from the GitHub repos tagged
-// with the topic hobstack-package. It runs in the gallery repo's Action (scripts/gallery/index.yml).
+// with the topic hobstack-mod. It runs in the gallery repo's Action (scripts/gallery/index.yml).
 package main
 
 import (
@@ -12,26 +12,24 @@ import (
 	"os"
 	"time"
 
-	"hobstack/internal/pkgs"
+	"hobstack/internal/gallery"
 )
 
 func main() {
 	out := flag.String("out", "index.json", "where to write the index")
 	flag.Parse()
 
-	b := &pkgs.Builder{
+	b := &gallery.Builder{
 		APIURL: "https://api.github.com",
 		RawURL: "https://raw.githubusercontent.com",
 		Token:  os.Getenv("GITHUB_TOKEN"),
 		HTTP:   &http.Client{Timeout: 30 * time.Second},
 		Log:    log.Printf,
 	}
-	// The last index: its mods are kept if the mod search fails this time.
-	var old pkgs.Index
+	var old gallery.Index
 	haveOld := false
 	if data, err := os.ReadFile(*out); err == nil && json.Unmarshal(data, &old) == nil {
 		haveOld = true
-		b.PrevMods = old.Mods
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
@@ -41,9 +39,9 @@ func main() {
 		log.Fatalf("build: %v", err)
 	}
 
-	// Write only when the packages changed (or there is no file yet), so the Action has nothing to commit otherwise.
-	if haveOld && !pkgs.IndexChanged(old, idx) {
-		fmt.Printf("%d packages, %d mods, unchanged\n", len(idx.Packages), len(idx.Mods))
+	// Write only when the mods changed (or there is no file yet), so the Action has nothing to commit otherwise.
+	if haveOld && !gallery.IndexChanged(old, idx) {
+		fmt.Printf("%d mods, unchanged\n", len(idx.Mods))
 		return
 	}
 	data, err := json.MarshalIndent(idx, "", "  ")
@@ -53,5 +51,5 @@ func main() {
 	if err := os.WriteFile(*out, append(data, '\n'), 0o644); err != nil {
 		log.Fatal(err)
 	}
-	fmt.Printf("%d packages, %d mods, written to %s\n", len(idx.Packages), len(idx.Mods), *out)
+	fmt.Printf("%d mods, written to %s\n", len(idx.Mods), *out)
 }

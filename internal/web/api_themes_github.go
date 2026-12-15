@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"hobstack/internal/pkgs"
+	"hobstack/internal/gallery"
 	"hobstack/internal/skillsrc"
 	"hobstack/internal/themes"
 )
@@ -23,7 +23,7 @@ func (s *Server) importThemeURL(w http.ResponseWriter, r *http.Request, st *them
 		fail(w, err)
 		return
 	}
-	src, err := pkgs.ParseSource(in.URL)
+	src, err := gallery.ParseSource(in.URL)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return

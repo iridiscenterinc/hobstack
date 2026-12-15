@@ -110,19 +110,6 @@ func folderLine(workdirs []string) string {
 	return "There is no folder yet: the project is new."
 }
 
-// packageChatTurn: the first chat message of a session made from a package. The analyst has not read the
-// project yet (there was no analysis), so the turn says where the team comes from and asks it to read first.
-func packageChatTurn(pkg string, workdirs []string, current Proposal, message string) (string, error) {
-	base, err := chatTurn(current, message)
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("The proposal below is the team of the community package %q; nobody has read this project yet.\n", pkg) +
-		folderLine(workdirs) + "\n" +
-		"Adapt this team to the code in these folders: first read what you need (as in an analysis), then handle the user's message.\n\n" +
-		base, nil
-}
-
 // chatTurn: the message for a chat run (the current proposal + the user's request).
 func chatTurn(current Proposal, message string) (string, error) {
 	raw, err := json.MarshalIndent(current, "", "  ")

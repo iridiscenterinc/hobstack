@@ -1,4 +1,4 @@
-package pkgs
+package gallery
 
 import (
 	"fmt"
@@ -7,7 +7,7 @@ import (
 	"hobstack/internal/skillsrc"
 )
 
-// Source is where a package lives on GitHub: a repo and an optional folder in it.
+// Source is where a mod or a theme lives on GitHub: a repo and an optional folder in it.
 type Source struct {
 	Repo string // "owner/repo"
 	Path string // "" = the repo root
@@ -15,7 +15,7 @@ type Source struct {
 
 // ParseSource accepts "owner/repo", "owner/repo/sub/dir" and
 // "https://github.com/owner/repo[/tree/<ref>/sub/dir]". The ref in a tree URL is ignored:
-// packages are always read at the latest commit of the default branch.
+// the folder is always read at its latest commit.
 func ParseSource(s string) (Source, error) {
 	s = strings.TrimSpace(s)
 	rest, isURL := strings.CutPrefix(s, "https://github.com/")

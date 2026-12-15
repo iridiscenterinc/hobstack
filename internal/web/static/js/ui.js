@@ -135,7 +135,7 @@ function barRow1(team) {
 }
 
 // MAIN_NAV: the main menu's links, shared by row 2's nav (topbar) and the side menu (row 1): [id, label, href]
-const MAIN_NAV = [["projects", "Projects", "#/"], ["library", "Library", "#/library/tools"], ["gallery", "Gallery", "#/gallery"], ["settings", "Settings", "#/settings"]];
+const MAIN_NAV = [["projects", "Projects", "#/"], ["library", "Library", "#/library/tools"], ["gallery", "Mods", "#/mods"], ["settings", "Settings", "#/settings"]];
 
 // mainNav: MAIN_NAV plus "Mods" before Settings while a mod has a page (it opens the first one)
 function mainNav() {
@@ -201,12 +201,11 @@ function barRow2(nav, right, withField = true, omniCtx = () => null) {
 }
 
 // topbar: the bar of the pages outside a project (and the project's sub-pages). crumbs = "projects" | "library" |
-// "gallery" | "gallery-item" | "settings" (the main nav, with that link active; "gallery-item" = a package page, Gallery
-// active) or [[text, href|null], ...] (breadcrumbs); right = the page's buttons.
+// "gallery" | "settings" (the main nav, with that link active) or [[text, href|null], ...] (breadcrumbs); right = the
+// page's buttons.
 export function topbar(crumbs, ...right) {
   let nav;
   const page = crumbs;
-  if (crumbs === "gallery-item") crumbs = "gallery";
   if (typeof crumbs === "string") {
     nav = el("nav", { class: "mainnav", "aria-label": "Main" }, mainNavLinks(crumbs));
   } else {

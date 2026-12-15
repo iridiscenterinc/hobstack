@@ -38,7 +38,6 @@ import (
 	"hobstack/internal/mods"
 	"hobstack/internal/opener"
 	"hobstack/internal/picker"
-	"hobstack/internal/pkgs"
 	"hobstack/internal/runner"
 	"hobstack/internal/selfupdate"
 	"hobstack/internal/setup"
@@ -388,11 +387,10 @@ func start(args []string) error {
 	}
 	// the daily check of the Library skill sources (at startup and every hour)
 	go syncSkillSources(ctx, st, skillsrc.NewRemote(), home)
-	// the community packages: the gallery, install, apply (files in <data>/packages), and the check for a
-	// newer version at the source
-	pkgFetcher := &pkgs.Fetcher{Remote: skillsrc.NewRemote()}
-	webSrv.SetPackages(paths.Root, pkgFetcher)
-	go pkgs.SyncUpdates(ctx, st, pkgFetcher)
+	// the community gallery (the mods listed by the gallery repo; the last good copy in <data>/gallery.json).
+	// Community packages were removed: their old folder <data>/packages goes away (best effort).
+	webSrv.SetGallery(paths.Root)
+	os.RemoveAll(filepath.Join(paths.Root, "packages"))
 	// mods: folders of trusted JS that add features to the UI (<data>/mods); the linked ones reload live
 	modsDir := filepath.Join(paths.Root, "mods")
 	webSrv.SetMods(mods.New(modsDir, config.Version))

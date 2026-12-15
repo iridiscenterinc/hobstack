@@ -4,7 +4,7 @@ import { droppedEntries } from "./appearance-settings.js";
 import { importKind } from "./theme-logic.js";
 import { openInstallScreen } from "./mods-install.js";
 
-// mods-add.js: adding a mod, on the Gallery's Mods tab: from GitHub (a folder of a public repo, pinned to its
+// mods-add.js: adding a mod, on the Gallery: from GitHub (a folder of a public repo, pinned to its
 // last commit), a .zip or the files of a mod's folder, a folder or zip dropped on the tab, or a linked folder (dev).
 // Every path except the linked folder goes through the install screen (mods-install.js) before anything runs.
 

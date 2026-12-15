@@ -81,10 +81,6 @@ type Session struct {
 	ChatRunID string        `json:"chatRunId"` // the chat run in progress
 	Version   int           `json:"version"`   // grows with every new proposal or Undo
 
-	// Package: the session was made from a community package (no analysis; the first chat message
-	// starts a fresh analyst run). nil = a normal analysis.
-	Package *PackageRef `json:"package"`
-
 	claudeSession string              // the analyst's Claude session, for --resume
 	history       []*Proposal         // previous versions (Undo), at most 20
 	chatTools     map[string][]string // the tools allowed per agent (lowercase) in the current chat
@@ -101,12 +97,6 @@ type Session struct {
 	names       []string // funny names offered to the analyst (agentnames.Pick), fixed for the session
 	brief       string   // folder mode: the project and the team, for the analyst's message
 	projectName string   // folder mode: fills in the missing name from the proposal
-}
-
-// PackageRef names the community package a session was made from.
-type PackageRef struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
 }
 
 type Manager struct {
@@ -236,49 +226,6 @@ func (m *Manager) placeIn(s *Session, dirs []string) error {
 	}
 	s.cwd = s.tempDir
 	return nil
-}
-
-// packageModel: the analyst's model for the chat of a session made from a package (it has no analysis
-// to take the model from).
-const packageModel = "sonnet"
-
-// StartFromPackage opens a session already Ready, with the team of a community package as the proposal
-// (built by the web layer from the manifest). No run starts: the first chat message starts a fresh analyst
-// run on the chosen folders (see Chat). The workflow parts of the package are not in the session.
-func (m *Manager) StartFromPackage(acct Account, workdirs []string, ref PackageRef, p Proposal) (Session, error) {
-	dirs, err := cleanWorkdirs(workdirs)
-	if err != nil {
-		return Session{}, err
-	}
-	// own copy: the caller's proposal is not shared with the session
-	if p, err = cloneProposal(p); err != nil {
-		return Session{}, err
-	}
-	// several folders: list them in the proposal, as the analyst does, so each agent can pick one
-	if len(dirs) > 1 && len(p.Folders) == 0 {
-		for _, d := range dirs {
-			p.Folders = append(p.Folders, ProposedFolder{Path: d, Name: store.FolderName(d)})
-		}
-	}
-	if err := ValidateProposal(&p, false, nil); err != nil {
-		return Session{}, err
-	}
-	if err := CheckFolderPaths(&p, dirs); err != nil {
-		return Session{}, err
-	}
-
-	m.cleanupOld()
-	pkg := ref
-	s := &Session{ID: randomHex(8), Title: p.Name, Workdirs: dirs, Model: packageModel, AccountID: acct.ID,
-		Status: StatusReady, Proposal: &p, Package: &pkg, CreatedAt: time.Now(), token: randomHex(16),
-		Chat: []ChatMessage{}, env: acct.Env}
-	if err := m.placeIn(s, dirs); err != nil {
-		return Session{}, err
-	}
-	m.mu.Lock()
-	m.sessions[s.ID] = s // no token yet: Chat registers one for its run
-	m.mu.Unlock()
-	return m.snapshot(s), nil
 }
 
 // FolderInput: the existing project, the analyzed folder and the current team.
@@ -436,18 +383,12 @@ func (m *Manager) Chat(id, message string, current Proposal) (Session, error) {
 		m.mu.Unlock()
 		return Session{}, ErrBusy
 	}
-	// a hidden session may have lost its temporary folder. A session from a package has no Claude
-	// session until its first chat run: that run starts fresh (cold) instead of resuming.
-	cold := s.Package != nil && s.claudeSession == ""
-	if s.hidden || s.Status != StatusReady || (s.claudeSession == "" && !cold) {
+	// a hidden session may have lost its temporary folder
+	if s.hidden || s.Status != StatusReady || s.claudeSession == "" {
 		m.mu.Unlock()
 		return Session{}, ErrNotReady
 	}
-	existing, workdirs := s.existing, s.Workdirs
-	var pkgName string
-	if cold {
-		pkgName = s.Package.Name
-	}
+	existing := s.existing
 	m.mu.Unlock()
 
 	// own copy: the caller's proposal is not shared with the session
@@ -463,9 +404,6 @@ func (m *Manager) Chat(id, message string, current Proposal) (Session, error) {
 		tools[strings.ToLower(a.Name)] = a.Tools
 	}
 	turn, err := chatTurn(current, message)
-	if cold {
-		turn, err = packageChatTurn(pkgName, workdirs, current, message)
-	}
 	if err != nil {
 		return Session{}, err
 	}
@@ -492,10 +430,7 @@ func (m *Manager) Chat(id, message string, current Proposal) (Session, error) {
 	delete(m.tokens, s.token)
 	s.token = randomHex(16)
 	m.tokens[s.token] = s.ID
-	args := m.args(s, s.Model, turn)
-	if !cold {
-		args = append(args, "--resume", s.claudeSession)
-	}
+	args := append(m.args(s, s.Model, turn), "--resume", s.claudeSession)
 	spec := runner.Spec{ID: s.ChatRunID, Key: "setup-" + s.ID, Dir: s.cwd, Args: args, Prompt: turn, Env: s.env}
 	m.mu.Unlock()
 

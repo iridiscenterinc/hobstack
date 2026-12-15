@@ -7,13 +7,13 @@ import { permissionLabel, modSourceLabel } from "./mods-logic.js";
 import { placesText } from "./mods-install.js";
 import { reviewMod } from "./mods-add.js";
 
-// mods-settings.js: Settings > Mods, managing the installed mods. The "Load mods" switch, a link to Gallery > Mods
+// mods-settings.js: Settings > Mods, managing the installed mods. The "Load mods" switch, a link to the Gallery
 // (where mods are installed: mods-add.js), and one row per mod: what it is, where it comes from, what it asks for,
 // on/off, its settings, an update, Export, Remove and the last error.
 // After an install or an on/off change the server publishes "mods" and the loader (mods.js) reloads the mods by
 // itself; this section only redraws its list (onPlacesChange, window focus, after its own actions).
 
-// listOnly (the Gallery's Mods tab): only the installed mods, no heading, switch or "Add a mod" row, and nothing when
+// listOnly (the Gallery): only the installed mods, no heading, switch or "Add a mod" row, and nothing when
 // there are none. alive(): whether the page is still open (the tab's box leaves the DOM on the Packages tab, so
 // isConnected alone would stop the refresh for good). The returned element has refresh(), called after an install.
 export function modsSettings({ listOnly = false, alive = null } = {}) {
@@ -33,7 +33,7 @@ export function modsSettings({ listOnly = false, alive = null } = {}) {
     draw();
   }
 
-  // review: the install screen of an update (installs live on the Gallery's Mods tab, mods-add.js)
+  // review: the install screen of an update (installs live on the Gallery, mods-add.js)
   const review = (staged, installLabel) => reviewMod(staged, installLabel, load);
 
   // ---------- one mod ----------
@@ -152,11 +152,11 @@ export function modsSettings({ listOnly = false, alive = null } = {}) {
           }))),
       el("div", { class: "set-group" },
         settingRow("Add a mod", "Install from GitHub, a .zip or a folder, link a folder for development, or browse the community's mods.",
-          el("a", { class: "btn small", href: "#/gallery?tab=mods" }, "Open Gallery > Mods"))),
+          el("a", { class: "btn small", href: "#/mods" }, "Open Mods"))),
       el("h3", { class: "set-sub" }, list?.length ? `Installed · ${list.length}` : "Installed"),
       list == null ? el("p", { class: "hint" }, "Loading…")
         : list.length ? el("div", { class: "set-group mod-list" }, list.map(modRow))
-          : el("p", { class: "hint" }, "No mods yet. Install one from Gallery > Mods, or ask an agent to make one."));
+          : el("p", { class: "hint" }, "No mods yet. Install one from the Mods page, or ask an agent to make one."));
   }
 
   // the list follows the loader (a mod loaded, failed or was turned off elsewhere) and the window's focus;

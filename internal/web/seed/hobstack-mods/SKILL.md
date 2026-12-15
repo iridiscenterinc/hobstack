@@ -28,7 +28,7 @@ task modal, a block in the sidebar, a command in the Cmd/Ctrl+K field, a keyboar
 messages, a card in "Needs you", a page of its own. A mod can also run programs on your computer, call web APIs,
 keep its own data and send system notifications, if its `mod.json` says so and you accept it when you install it.
 
-Mods are installed in the **Gallery > Mods** tab (the community's mods, GitHub, a `.zip`, a folder, a folder dropped on
+Mods are installed in the **Mods** page (the community's mods, GitHub, a `.zip`, a folder, a folder dropped on
 the tab, or a linked folder for development) and managed in **Settings > Mods** (turn on and off, update, export,
 remove, the settings form of each mod and its last errors). A mod can also be proposed by
 an agent with the MCP tool `propose_mod`; it is installed only after you approve it in "Needs you", even with Full
@@ -56,7 +56,7 @@ my-mod/
   main.js       required: exports activate(hs)
   style.css     optional: loaded with hs.css("style.css")
   README.md     optional: shown on the install screen
-  preview.png   optional: a picture for the Gallery (mod.json "preview", 1600x1000)
+  preview.png   optional: a picture for the Mods page (mod.json "preview", 1600x1000)
 ```
 
 Limits: at most 200 files, 10 MB in all, 2 MB per file. Hidden files and folders (`.git`, `.DS_Store`...) are
@@ -64,7 +64,7 @@ skipped. A mod's files are served from `/mods/<slug>/<rev>/<file>`, where `rev` 
 changed file is always fetched again.
 
 The working example is in [docs/examples/mods/hello](examples/mods/hello): a "Hello" project tab with the last
-commits of the project's first folder, and a "Say hello" command. To try it: Gallery > Mods > Choose a .zip or files…, or drop the folder on the tab.
+commits of the project's first folder, and a "Say hello" command. To try it: Mods > Choose a .zip or files…, or drop the folder on the page.
 
 ## mod.json
 
@@ -100,11 +100,11 @@ commits of the project's first folder, and a "Say hello" command. To try it: Gal
 | `network` | Hosts for `hs.fetch`: `api.github.com`, or `*.example.com` (subdomains only, not the bare domain; at least two labels after `*.`, so `*.com` is refused). Required when `permissions` has `network`. No scheme, no path. |
 | `places` | Where the mod puts things: any of `project-tab`, `task-tab`, `sidebar`, `command`, `key`, `link`, `needs`, `page`. A place the mod registers but did not list only logs a console warning. |
 | `settings` | A form shown in Settings > Mods > the mod (below). |
-| `preview` | A picture in the mod's folder, shown in the Gallery. |
+| `preview` | A picture in the mod's folder, shown on the Mods page. |
 
 ### The preview image
 
-`preview` shows the mod at work. HobStack's Gallery shows it as a wide strip, up to 160 px high, across the mod's card
+`preview` shows the mod at work. HobStack's Mods page shows it as a wide strip, up to 160 px high, across the mod's card
 (cut from the middle); the website's Gallery puts it in an 8:5 frame filled from the top, and large in the mod's
 details.
 
@@ -180,7 +180,7 @@ ignored while the user types in a field. HobStack's own shortcuts (`mod+k`, `mod
 in Settings > Mods as a clash.
 
 **Commands in Cmd/Ctrl+K** are available on pages that have the shared field (a project, Library, Settings...), not
-on Projects and Gallery, which keep their own search.
+on Projects and Mods, which keep their own search.
 
 ### Events
 
@@ -317,15 +317,15 @@ names with the mod's name (the example uses `.hello-*`) so they do not collide w
 - **`?mods=off`.** Opening HobStack with `?mods=off` (or `#/...?mods=off`) skips every mod for that page load,
   with a bar to turn them back on. It is the way out when a mod breaks a page. Settings > Mods also has a global
   "Load mods" switch.
-- **Linked folder (development).** Gallery > Mods > Link a folder (dev) loads a mod straight from a folder of yours: the
+- **Linked folder (development).** Mods > Link a folder (dev) loads a mod straight from a folder of yours: the
   folder is checked once a second and the mod reloads when a file changes. Remove the link to stop.
 
 ## Installing and sharing
 
-Gallery > Mods installs from a `.zip`, a folder, a GitHub URL (`https://github.com/owner/repo`, optionally a
+The Mods page installs from a `.zip`, a folder, a GitHub URL (`https://github.com/owner/repo`, optionally a
 sub-folder; the folder with `mod.json` is the mod), and links a folder for development. Every install shows the same screen first: who made it,
 where it comes from, what it asks for in plain words, its files and its README; an update adds the diff. A mod can be
-exported as a `.zip` from its row. To list a mod in the **Gallery > Mods** tab, publish it on GitHub with the topic
+exported as a `.zip` from its row. To list a mod in the **Mods** page, publish it on GitHub with the topic
 `hobstack-mod`; the gallery index picks it up like the packages.
 
 An agent proposes a mod with the MCP tool `propose_mod` (`path` = the mod's folder inside the agent's own folder,
@@ -338,5 +338,5 @@ project.
 1. Make a folder with `mod.json` and `main.js` (copy the example).
 2. Keep `permissions` and `network` as small as possible, and list the `places` you use.
 3. Check the syntax: copy `main.js` to `main.mjs` and run `node --check main.mjs`.
-4. Link the folder in Gallery > Mods (Link a folder (dev)) and edit it; it reloads by itself.
+4. Link the folder on the Mods page (Link a folder (dev)) and edit it; it reloads by itself.
 5. Put work that reacts to events inside `hs.background`.

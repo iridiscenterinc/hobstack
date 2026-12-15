@@ -28,13 +28,13 @@ import (
 	"hobstack/internal/config"
 	"hobstack/internal/draft"
 	"hobstack/internal/events"
+	"hobstack/internal/gallery"
 	"hobstack/internal/hooks"
 	"hobstack/internal/library"
 	"hobstack/internal/mcpauth"
 	"hobstack/internal/mcpregistry"
 	"hobstack/internal/models"
 	"hobstack/internal/mods"
-	"hobstack/internal/pkgs"
 	"hobstack/internal/runner"
 	wizard "hobstack/internal/setup" // alias: in package web, "setup" is the helper from the tests
 	"hobstack/internal/skillsrc"
@@ -106,14 +106,8 @@ type Server struct {
 	oauth      *mcpauth.Manager
 	oauthProbe func(ctx context.Context, url string) bool
 
-	// community packages (SetPackages); fetcher nil = the gallery and package routes answer 503
-	gallery  *pkgs.Gallery
-	pkgCache *pkgs.Cache // the browsed packages, <data>/packages/cache
-	fetcher  *pkgs.Fetcher
-	pkgDir   string         // <data>/packages: the installed packages, one folder per id
-	findGH   func() string  // tests: where gh is ("" = not installed); nil = pkgs.FindGH
-	newGH    func() pkgs.GH // tests inject a fake gh; nil = the real one (pkgs.NewGH(pkgs.FindGH()))
-	homeWarn sync.Once      // the share scan logs once that the home folder is unknown
+	// the community gallery (SetGallery); nil = GET /api/gallery answers 503
+	gallery *gallery.Gallery
 
 	// mods (SetMods); nil = the mods routes answer 503 and /mods/ serves nothing
 	mods      *mods.Store
@@ -243,7 +237,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/projects/{id}/folders/{fid}/setup", s.startFolderSetup)
 	mux.HandleFunc("POST /api/projects/{id}/agents/setup", s.addAgentsFromSetup)
 	mux.HandleFunc("POST /api/projects/setup", s.createProjectFromSetup)
-	mux.HandleFunc("POST /api/projects/setup/from-package", s.startSetupFromPackage)
 
 	mux.HandleFunc("POST /api/projects/{id}/agents", s.createAgent)
 	mux.HandleFunc("PUT /api/agents/{id}", s.updateAgent)
@@ -378,22 +371,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/projects/{id}/library/{item}/oauth/start", s.startOAuth)
 	mux.HandleFunc("DELETE /api/projects/{id}/library/{item}/oauth", s.disconnectOAuth)
 
-	// community packages: the gallery (browsing only), installed packages, preview and apply
+	// the community gallery: the mods it lists (installed through /api/mods)
 	mux.HandleFunc("GET /api/gallery", s.getGallery)
-	mux.HandleFunc("GET /api/gallery/package", s.getGalleryPackage)
-	mux.HandleFunc("GET /api/gallery/package/screenshot", s.galleryScreenshot)
-	mux.HandleFunc("GET /api/packages", s.listPackages)
-	mux.HandleFunc("POST /api/packages", s.installPackage)
-	mux.HandleFunc("GET /api/packages/{id}", s.getPackage)
-	mux.HandleFunc("GET /api/packages/{id}/screenshot", s.packageScreenshot)
-	mux.HandleFunc("DELETE /api/packages/{id}", s.deletePackage)
-	mux.HandleFunc("POST /api/packages/{id}/preview", s.previewPackage)
-	mux.HandleFunc("POST /api/packages/{id}/apply", s.applyPackage)
-	mux.HandleFunc("GET /api/projects/{id}/packages", s.listProjectPackages)
-	mux.HandleFunc("GET /api/projects/{id}/share", s.getShare)
-	mux.HandleFunc("POST /api/projects/{id}/share/preview", s.previewShare)
-	mux.HandleFunc("POST /api/projects/{id}/share/save", s.saveShare)
-	mux.HandleFunc("POST /api/projects/{id}/share/publish", s.publishShare)
 
 	mux.HandleFunc("GET /api/runs/{id}/events", s.streamRun)
 

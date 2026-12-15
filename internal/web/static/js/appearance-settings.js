@@ -21,7 +21,7 @@ const ZONE_TEXT = {
   density: ["Density", "The spacing of the board, chat, tables and these settings.", { normal: "Normal", compact: "Compact", airy: "Airy" }],
   projects: ["Projects page", "How the list of projects is shown.", { table: "Table", cards: "Cards", list: "List" }],
   brand: ["Logo", "With the sidebar or the top bar, the name next to the logo (on the top bar only in a window at least 1280 px wide). The narrow rail always shows the logo alone.", { icon: "Logo", name: "Logo and name" }],
-  menu: ["Main menu", "Where Projects, Library, Gallery and Settings sit when the navigation is a sidebar or a rail.", { top: "Top bar", side: "Bottom of the sidebar" }],
+  menu: ["Main menu", "Where Projects, Library, Mods and Settings sit when the navigation is a sidebar or a rail.", { top: "Top bar", side: "Bottom of the sidebar" }],
 };
 
 // the default palette (app.css :root), for the swatches of a theme that leaves a color out
@@ -374,7 +374,7 @@ export function appearanceSettings() {
 const MAX_DROPPED = 200;
 
 // droppedEntries: the files of a drop as { file, path }, folders walked (the paths start with the folder's name).
-// Hidden entries (.git, .DS_Store) and __MACOSX are skipped, as the server skips them. Shared with Gallery > Mods (mods-add.js)
+// Hidden entries (.git, .DS_Store) and __MACOSX are skipped, as the server skips them. Shared with the Gallery (mods-add.js)
 // (what = "mod" names it in the error).
 export async function droppedEntries(dt, what = "theme") {
   // the entries must be taken before the first await: the drop's data is gone once the event is over

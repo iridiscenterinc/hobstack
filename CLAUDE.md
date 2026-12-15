@@ -595,7 +595,7 @@ recall on an expired key says "expired on <date>". Stats: the cards "Sent back" 
 Done (code notes, spec in docs/superpowers/specs/2026-12-10-hobstack-code-notes-design.md): project memory also holds code notes, short maps of
 how a flow or area of the code works, so agents read less code. Migration 055: project_memory.kind ('rule' = every old entry | 'code'), paths (JSON
 [{folder, path}], max 20, a file or a folder), confirmed_at; project_memory_versions.paths; project_memory_runs (store/notes_runs.go). One key space,
-the kind is fixed at creation (a write of the other kind is MemoryKindError, 400 through the API; a duplicate key on POST is ErrMemoryExists, 409); code notes are always permanent (the store forces ttl 0) and are not offered in Share as template; rules keep MaxMemoryEntries 200, code notes MaxCodeNotes 300.
+the kind is fixed at creation (a write of the other kind is MemoryKindError, 400 through the API; a duplicate key on POST is ErrMemoryExists, 409); code notes are always permanent (the store forces ttl 0); rules keep MaxMemoryEntries 200, code notes MaxCodeNotes 300.
 store/code_notes.go resolves paths (absolute, "<folder name>/path" or relative to the writer's folder / the first folder; one folder never strips a
 folder-name prefix, with several the prefix wins unless that target is missing and the home-relative path exists), refuses a new path that does not
 exist (the ones a note already had stay) and computes staleness: Done tasks with task_changes on the note's paths accepted after confirmed_at, or
@@ -712,41 +712,21 @@ next to Model on New agent, in the agent editor and on each agent at step 3 of t
 The wizard's propose_setup and add_agent take an optional effort (enum models.Efforts): the analyst's rule leaves it empty for most agents
 (high for a lead / reviewer on hard work, low for mechanical work); an unknown value in the proposal falls back to "" like the model,
 add_agent refuses it; AgentSpec.Effort travels in agent_requests.spec (JSON, no migration) and the Needs you card shows it. Not in the AI draft.
-Done (community packages, spec in docs/superpowers/specs/2026-12-07-hobstack-community-packages-design.md): a package is a folder with
-hobstack.json (schema 1: name, semver version, minHobstack, roles, team.agents as the wizard's ProposedAgent without folder, workflow with
-brief / stages / recurring / commandRules / memory that refer to agents only through roles), README.md and a screenshot. Migration 050:
-packages (source github|local, repo, path, ref, version, manifest, latest / latest_version / checked_at; files in <data>/packages/<id>/),
-project_packages (one row per application, parts JSON with the role mapping), published_packages (repo + path = the local folder it was published from, to re-publish to the same repo).
-Package internal/pkgs (internal/setup never imports it): manifest.go (Parse / Validate, shared with the gallery builder), source.go +
-fetch.go (only hobstack.json, README.md and the screenshot as raw files through skillsrc.Remote.RawFile pinned to a commit, or
-a local folder; a README over 256 KB is left out), cache.go (browsing cache by repo + path + commit,
-<data>/packages/cache/, 50 kept), gallery.go (the index: config.GalleryURL, HOBSTACK_GALLERY_URL http/https, 10 min in memory, last good
-copy on disk), update.go (SyncUpdates hourly, once per 24 h per GitHub package; rate limit stops the loop), plan.go (Target / Choices ->
-Preview with flags and skips, Build -> store.PackageBundle applied in one transaction by ApplyBundle / CreateProjectWithBundle;
-a role maps to an existing agent (Roles), its bound package agent (0) or, with the team applied, any package agent by original
-name (RoleAgents, which wins; an unknown name = unmapped in Plan, an error in Build); command rules compared with the effective ones, looser or new allow rules unticked by default), share.go (Export of the picks, the
-home-path / token scan as warnings with field + line, Readme, WritePackage), publish.go (gh found in PATH / Homebrew, `gh repo create
---public --source --push` + topic hobstack-package, later commit "v<version>" + push), indexbuild.go (the gallery builder). The gallery:
-cmd/hobstack-gallery (stdlib) searches topic:hobstack-package and writes index.json; scripts/gallery holds the Action (every 30 min, commits
-only a changed index) and the README for setting up vladutt/hobstack-gallery. Routes: GET /api/gallery, /api/gallery/package[/screenshot]
-(browsing installs nothing), GET/POST /api/packages (Install from URL / Import from folder / a gallery card; the same version with
-other content, a new commit or an edited folder (local ref = sha256 of all its package files), updates the row and its files in
-place, same id: store.UpdatePackageContent), GET/DELETE
-/api/packages/{id}[/screenshot], POST /api/packages/{id}/preview ({projectId} or the wizard's {newProject, agents}) and /apply (previewHash,
-409 with a fresh plan when the project changed; Choices.folder = the project folder the team goes into, 0 = the first, Preview.folder its
-name; the "Folder" select shows only with several folders), POST /api/projects/setup/from-package (a Ready wizard session, no analysis; create takes
-choices and the category again), GET /api/projects/{id}/packages (version, latestVersion, changes by section, installed), GET
-/api/projects/{id}/share and POST .../share/preview|save|publish (gh output on 422; a README over 256 KB = 400; the version and,
-on a re-publish, the .git of the last folder are checked before writing; a first publish is refused (409) when another project
-published from the same folder or to the same repo, or the folder is a git repo connected to another repo; the default folder gets
-"-<project id>" when another project uses it; the publish runs on a background context with the 2 min timeout). UI: Gallery in the main nav (gallery.js,
-gallery-logic.js tested: search / filters / sort, nextVersion, warningLabel), the package page with Use on a new project
-(#/setup/package/<id>: setup.js step 1 = folders, account, category, then step 3 with the "From package <name>" banner and the workflow
-section drawn by package-apply.js renderPreview with newProject, planned again when the team is renamed / unticked; the brief stays in the
-proposal's fields) and Use on a project (#/p/<pid>/apply/<id>), the origin "From <package> v1.2" + "v1.3 available" with the changes in
-Instructions > General, and Share as template (#/p/<pid>/share, package-share.js: fields, picks, editable role titles, amber warnings,
-the highlighted hobstack.json and an editable README, Save to folder (~/HobStack/packages/<slug>/, revealed) and Publish to GitHub,
-disabled with the reason when gh is missing or logged out) from the Open menu and Instructions.
+Removed (community packages): packages (a team + workflow as hobstack.json, installed from the Gallery, applied to a project or used
+for a new one, Share as template, published with gh) existed from migration 050 and were removed entirely on 2026-12-15 (the spec stays
+in docs/superpowers/specs/2026-12-07-hobstack-community-packages-design.md as history): internal/pkgs, the /api/packages, /api/gallery/package,
+/share and /api/projects/setup/from-package routes, store.PackageBundle, the wizard's package mode, package-apply.js / package-share.js.
+Migration 061 drops the packages / project_packages / published_packages tables and startup deletes <data>/packages (best effort).
+The Gallery stays, mods only: package internal/gallery (gallery.go: the index from config.GalleryURL / HOBSTACK_GALLERY_URL http/https,
+10 min in memory, the last good copy in <data>/gallery.json; an older index's "packages" list is ignored; indexbuild.go: the builder,
+topic:hobstack-mod; source.go: ParseSource for the mods' and themes' GitHub links), GET /api/gallery -> {index: {mods}, status}
+(web/api_gallery.go, 503 without SetGallery), cmd/hobstack-gallery + scripts/gallery (the Action, every 30 min, writes index.json only
+when the mods change; a failed search keeps the old file). gallery.js is one page (#/gallery; ?tab=mods from old links shows the same):
+the install bar, the installed mods and "From the community" (gallery-logic.js modCards / filterMods / sortMods, tested); a gallery that
+cannot be reached is told in that section, not as a warning at the top.
+In the UI the Gallery is called Mods (2026-12-15): the main menu item, the page title, the tab title, Settings > Mods' link and the
+onboarding tip say Mods, and the address is #/mods (#/gallery still opens it). The code keeps the name gallery (gallery.js, the menu id
+"gallery" for menuSection / data attributes, /api/gallery, internal/gallery).
 Done (themes with layout variants, spec in docs/superpowers/specs/2026-12-07-hobstack-themes-layout-design.md, format in docs/themes.md):
 a theme is a folder (or .zip, or a bare .json for colors only) with theme.json schema 2 (schema 1 = name / colorScheme / vars): vars (the
 palette plus --sans / --display / --mono = a bundled family or system-ui / serif / monospace / rounded, --radius / --radius-sm / --border-w
@@ -811,8 +791,7 @@ Done (write and shell always on): every agent has the tools write and shell, wha
 added by scanAgent / insertAgent / toolsJSON (store.WithAlwaysTools), so the wizard, add_agent, packages and old agents all get them.
 Shell still goes through the command rules and the fixed denials; a run with no task stays read-only (prompt.ReadOnlyTools drops
 write, changes go through start_task). The UI no longer shows "Write files" / "Shell commands" (ui.TOOLS: packages, git, web), the
-Needs you buttons Enable Shell / Allow writing files and POST /api/access/{id}/enable-shell|enable-write are gone, and packages do
-not flag shell (pkgs.flaggedTools: packages, web). The no-shell branches in team (computed command requests, Enable Shell) are unreachable.
+Needs you buttons Enable Shell / Allow writing files and POST /api/access/{id}/enable-shell|enable-write are gone. The no-shell branches in team (computed command requests, Enable Shell) are unreachable.
 Done (agent names in bold): on a project's pages every name of one of its agents is bold wherever it appears in text: markdown
 (chat, reports, descriptions, conversation, memory, map notes), the user's messages, the chat's event rows, task titles on cards and
 in the modal, and the Needs you texts (questions, agent / MCP / project requests, fill-ins). md.js setAgentNames (set by workspace.js
@@ -834,7 +813,7 @@ taskTab / sidebarBlock / command / key / needsCard / page / linkHandler, css, on
 agents / memory / needs / current, createTask / comment / sendMessage / answer / remember / open / openTask / toast, exec / fetch / data / settings / notify /
 clipboard, ui, api); a reload imports the new version before unloading the old one, and a failing new version leaves the old one running;
 mods-logic.js (tested: key specs, "+" cannot be bound, shift+digit never matches, registry, link matching), mods-install.js (the install screen),
-mods-settings.js (Settings > Mods: managing only, the global "Load mods" switch and a link to the Gallery), the Mods tab of Gallery (own index array, topic hobstack-mod), where mods are installed: mods-add.js modInstallBar (GitHub, .zip / files, Link a folder (dev), a folder or .zip dropped on the tab; reviewMod is shared with the updates in Settings); the tab also lists the installed mods of any source with the Settings rows (modsSettings({ listOnly, alive })). ?mods=off skips the loader for
+mods-settings.js (Settings > Mods: managing only, the global "Load mods" switch and a link to the Gallery), the Gallery (index topic hobstack-mod), where mods are installed: mods-add.js modInstallBar (GitHub, .zip / files, Link a folder (dev), a folder or .zip dropped on the page; reviewMod is shared with the updates in Settings); the page also lists the installed mods of any source with the Settings rows (modsSettings({ listOnly, alive })). ?mods=off skips the loader for
 a page load. hs.openTask from a mod's project tab opens the task modal over that tab ("?task=N" on the address, workspace.js
 parseWorkspaceRoute; closing it stays on the tab), elsewhere over the board. docs/mods.md documents it all; docs/examples/mods/hello is the example. At startup web.SeedLibrary also adds once (seeds table) the published,
 non-default skill hobstack-mods (internal/web/seed/hobstack-mods/SKILL.md = the workflow + docs/mods.md, kept equal by a test).
@@ -871,6 +850,9 @@ a status line that fails is logged and the modal opens without it. The summary c
 field in another shape ("a", a JSON-encoded list, a non-string item, met 1.7) is refused, never dropped (mcp strictList / strictInts).
 met stays in report_done's schema on every task (the tool list is per run, not per task). The New task form checks Done when
 (5 items, 120 characters) before sending; server errors say "Done when".
+The New task form is a modal (workspace.js openTaskForm), opened over any section of the project by + Task, a column's
+"+ Add a task" (the stage preselected) and the agent's Give task (the agent preselected); Esc / a click outside ask before
+dropping filled-in text or files. It no longer opens above the board.
 Done (how it works on tasks): report_done takes an optional how_it_works {flow (max 600), parts (1-12 x {name 80, file 200 relative
 to the agent's folder, role 160})}, the same schema for every caller (mcp.argHow: wrong shapes refused, every problem in one error;
 store.CleanHowItWorks). It is required when the run changed code with Edit / Write (runner.Manager.ChangedFiles; team.isCodeFile: anything but
@@ -928,12 +910,11 @@ running, waiting} and `hookFailed`; the SSE event `hooks` {projectId} on rule ch
 hooks-logic.js tested: grouped by event, on / off, add / edit, the tool matcher as ticks with a short description per tool (MATCHER_TOOLS, parseMatcher / joinMatcher; names or patterns not in the list stay in an Other field), drag to reorder within an event, a warning on commands), the card labels
 (teal "Hook: <name> running…" with a spinner and a Stop (confirm, POST stop; no modal, no drag), "Hook waiting", red "Hook failed") and
 the Hooks tab of the task modal (task-hooks.js: output, the command, Stop hook; /hooks re-read only for the open task's events, one request
-at a time, >= 500 ms apart), the notice "Moving to <column> - waiting for hook <name>"); board-move.js refuses drags of a held task. Not in packages / Share as
-template. Verified with claude 2.1.345 (haiku, -p, dontAsk, --setting-sources user): PostToolUse command ran after Write with the env;
+at a time, >= 500 ms apart), the notice "Moving to <column> - waiting for hook <name>"); board-move.js refuses drags of a held task. Verified with claude 2.1.345 (haiku, -p, dontAsk, --setting-sources user): PostToolUse command ran after Write with the env;
 SessionStart and UserPromptSubmit instructions reached the model; PreToolUse exit 2 denied an allowed `echo`; a PreToolUse command that
 printed allow (stripped) left a settings-denied `rm` denied; a Stop instruction made the agent continue once, no loop; an empty matcher is accepted.
 Next (separate sub-projects, each with spec + plan):
-2. Library of agents reused between projects (team templates are done through community packages)
+2. Library of agents reused between projects
 3. Live approvals (--permission-prompt-tool), global "Live activity" feed
 4. Runs & logs, Settings
 After: service install, goreleaser, git worktrees.

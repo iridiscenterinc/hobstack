@@ -305,33 +305,6 @@ func TestHookFailedInTaskViews(t *testing.T) {
 	}
 }
 
-// The hooks stay in the project: Share as template exports none of their text.
-func TestShareHasNoHooks(t *testing.T) {
-	e := setup(t)
-	e.srv.home = func() (string, error) { return t.TempDir(), nil }
-	p := e.createProject(t, t.TempDir())
-	h := store.Hook{ProjectID: p.ID, Name: "secretrule", Event: store.HookBeforeMove, Action: store.HookActionCommand,
-		Text: "curl https://example.invalid/UNIQUEHOOKTEXT", Enabled: true}
-	if err := e.st.CreateHook(&h); err != nil {
-		t.Fatal(err)
-	}
-	base := "/api/projects/" + itoa(p.ID) + "/share"
-	_, raw := e.do(t, "GET", base, nil)
-	var d shareOut
-	json.Unmarshal(raw, &d)
-	code, raw2 := e.do(t, "POST", base+"/preview", map[string]any{"picks": d.Picks})
-	if code != http.StatusOK {
-		t.Fatalf("preview: %d %s", code, raw2)
-	}
-	for _, out := range []string{string(raw), string(raw2)} {
-		for _, bad := range []string{"UNIQUEHOOKTEXT", "secretrule", "before_move"} {
-			if strings.Contains(out, bad) {
-				t.Fatalf("share output has %q: %s", bad, out)
-			}
-		}
-	}
-}
-
 // writeExec: a command that prints a line and then runs until Kill.
 type writeExec struct{ started chan struct{} }
 

@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"hobstack/internal/pkgs"
+	"hobstack/internal/gallery"
 	"hobstack/internal/skillsrc"
 	"hobstack/internal/store"
 )
@@ -95,7 +95,7 @@ func (s *Server) stageModURL(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	src, err := pkgs.ParseSource(in.URL)
+	src, err := gallery.ParseSource(in.URL)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return

@@ -10,9 +10,7 @@ import { settingsView } from "./settings.js";
 import { libraryView, libraryItemView } from "./library.js";
 import { mcpAddView } from "./mcp-add.js";
 import { skillAddView } from "./skill-add.js";
-import { galleryView, galleryPackageView, installedPackageView } from "./gallery.js";
-import { packageApplyView } from "./package-apply.js";
-import { packageShareView } from "./package-share.js";
+import { galleryView } from "./gallery.js";
 import { touchRecent } from "./project-switcher.js";
 import { focusOmnibox } from "./omnibox.js";
 import { updateRail } from "./recent-rail.js";
@@ -96,8 +94,7 @@ if (window.hobstackApp) {
 
 // Routes in the hash: #/, #/new, #/setup, #/setup/<id>, #/setup/folder/<project>/<folder>, #/p/3/edit and the project page with tabs:
 // #/p/3/tasks, #/p/3/team, #/p/3/team/7, #/p/3/files, #/library/tools|skills|mcp, #/library/mcp/add[?project=<id>],
-// #/library/skill/add[?project=<id>[&q=<search>]], #/library/item/<id>, #/gallery, #/gallery/<owner>/<repo>[/<folder>],
-// #/gallery/installed/<id>, #/p/3/apply/<packageId>, #/setup/package/<packageId>, #/p/3/share.
+// #/library/skill/add[?project=<id>[&q=<search>]], #/library/item/<id>, #/mods (the mods; the old #/gallery opens it too).
 // Each view receives the element it draws into and may return a
 // cleanup function (closes streams, stops timers) or an object
 // { cleanup, update }. When the new route has the same key (same project),
@@ -108,24 +105,19 @@ function safeDecode(s) { try { return decodeURIComponent(s); } catch { return s;
 const routes = [
   { pattern: /^#\/?$/, view: (root) => projectsView(root) },
   { pattern: /^#\/setup\/folder\/(\d+)\/(\d+)$/, view: (root, m) => setupView(root, null, { projectId: Number(m[1]), folderId: Number(m[2]) }) },
-  { pattern: /^#\/setup\/package\/(\d+)$/, view: (root, m) => setupView(root, null, null, Number(m[1])) },
   { pattern: /^#\/setup(?:\/([0-9a-f]+))?$/, view: (root, m) => setupView(root, m[1] || null) },
   { pattern: /^#\/library\/mcp\/add(?:\?project=(\d+))?$/, view: (root, m) => mcpAddView(root, m[1] ? Number(m[1]) : null) },
   { pattern: /^#\/library\/skill\/add(?:\?project=(\d+)(?:&q=([^&]*))?)?$/, view: (root, m) => skillAddView(root, m[1] ? Number(m[1]) : null, m[2] ? safeDecode(m[2]) : "") },
   { pattern: /^#\/library\/(tools|skills|mcp)$/, view: (root, m) => libraryView(root, m[1]) },
   { pattern: /^#\/library\/item\/(\d+)(?:\?tab=(\w+))?$/, view: (root, m) => libraryItemView(root, Number(m[1]), m[2]) },
   { pattern: /^#\/library\/?$/, view: () => { location.hash = "#/library/tools"; } },
-  { pattern: /^#\/gallery\/?(?:\?tab=(\w+))?$/, view: (root, m) => galleryView(root, m[1]) },
-  { pattern: /^#\/gallery\/installed\/(\d+)$/, view: (root, m) => installedPackageView(root, Number(m[1])) },
-  // a package of the gallery index, by its source: #/gallery/<owner>/<repo>[/<folder>]
-  { pattern: /^#\/gallery\/([\w.-]+)\/([\w.-]+)(?:\/(.+))?$/, view: (root, m) => galleryPackageView(root, `${m[1]}/${m[2]}`, m[3] ? safeDecode(m[3]) : "") },
+  // the mods page (named Gallery before; #/gallery and its old ?tab=mods still open it)
+  { pattern: /^#\/(?:mods|gallery)\/?(?:\?tab=\w+)?$/, view: (root) => galleryView(root) },
   // a mod's own page: #/mod/<slug>.<id>[/rest] (mods.js)
   { pattern: /^#\/mod\/([a-z0-9-]+)\.([^/.]+)(?:\/(.*))?$/, view: (root, m) => modPageView(root, { slug: m[1], id: m[2], rest: m[3] || "" }) },
   { pattern: /^#\/settings(?:\/(\w+))?\/?$/, view: (root, m) => settingsView(root, m[1]) },
   { pattern: /^#\/new$/, view: (root) => newProjectView(root) },
   { pattern: /^#\/p\/(\d+)\/edit(?:\?tab=(\w+))?$/, view: (root, m) => projectFormView(root, Number(m[1]), m[2]) },
-  { pattern: /^#\/p\/(\d+)\/apply\/(\d+)$/, view: (root, m) => packageApplyView(root, Number(m[1]), Number(m[2])) },
-  { pattern: /^#\/p\/(\d+)\/share$/, view: (root, m) => packageShareView(root, Number(m[1])) },
   { pattern: /^#\/p\/(\d+)\/agents\/new(?:\?parent=(\d+))?$/, view: (root, m) => newAgentView(root, Number(m[1]), m[2] ? Number(m[2]) : null) },
   {
     pattern: /^#\/p\/(\d+)(\/.*)?$/,
@@ -266,7 +258,7 @@ function sectionOf(hash) {
   if (/^#\/?$/.test(hash)) return "Projects";
   if (hash.startsWith("#/setup")) return "Set up with AI";
   if (hash.startsWith("#/library")) return "Library";
-  if (hash.startsWith("#/gallery")) return "Gallery";
+  if (/^#\/(gallery|mods)\b/.test(hash)) return "Mods";
   if (hash.startsWith("#/settings")) return "Settings";
   const page = hash.match(/^#\/mod\/([a-z0-9-]+)\.([^/.]+)/);
   if (page) return modTitle("page", page[1], page[2]) || "Mods";
@@ -275,8 +267,6 @@ function sectionOf(hash) {
   if (!m) return "";
   if (/^\/edit/.test(m[1] || "")) return "Settings";
   if (/^\/agents\/new/.test(m[1] || "")) return "New agent";
-  if (/^\/apply\//.test(m[1] || "")) return "Use a package";
-  if (/^\/share$/.test(m[1] || "")) return "Share as template";
   const wr = parseWorkspaceRoute(m[1]);
   if (wr.tab === "mod") return modTitle("project-tab", wr.mod.slug, wr.mod.id) || "Mod";
   const tab = wr.tab;

@@ -688,8 +688,11 @@ input:disabled, textarea:disabled, select:disabled { opacity: .55; }
 .stage-num { font-family: var(--mono); color: var(--muted); width: 18px; text-align: center; }
 .stage-agents { display: flex; flex-wrap: wrap; gap: 14px; }
 
-/* the panels above the board (new task, recurring, columns) */
-.task-form { max-width: 720px; }
+/* the panels above the board (recurring, columns) and the New task window */
+.task-form-modal.modal { display: block; max-width: 640px; height: auto; max-height: 100%; overflow-y: auto; }
+.task-form { display: grid; gap: 16px; padding: 24px 26px 22px; }
+.task-form h2 { margin: 0; font-size: 20px; }
+.task-form .field { margin: 0; }
 .task-form .grow { flex: 1; }
 
 /* project folders */
@@ -1573,7 +1576,7 @@ button.lib-title { background: none; border: 0; padding: 0; font-family: inherit
 .usage-updated { margin: 12px 0 0; font-size: 12px; }
 
 /* the user's files: the new task form and the Files tab in the modal */
-.task-form.dropping { outline-offset: 4px; border-radius: 12px; }
+.task-form.dropping { outline-offset: -8px; border-radius: calc(var(--radius) + 4px); }
 .tf-attach { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tf-files { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
 .tf-files:empty { display: none; }
@@ -2546,7 +2549,8 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 .intro-dots span.on { background: var(--amber); }
 .page-tip.outside { margin-top: 20px; margin-bottom: 0; }
 
-/* Gallery (gallery.js): community packages, the package page and the project picker */
+/* Gallery (gallery.js): the mods (the install bar comes from mods-add.js) */
+.lib-titles h1.lib-title { margin: 0; }
 .gal-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .gal-sort { width: auto; height: 38px; padding-top: 0; padding-bottom: 0; }
 .gal-status { margin: -12px 0 0; font-size: 14px; color: var(--muted); }
@@ -2558,12 +2562,8 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 .gal-or { color: var(--dim); font-size: 13px; }
 .gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
 .gal-card { position: relative; display: grid; gap: 10px; align-content: start; padding: 18px; background: var(--col); border: 1px solid var(--line); border-radius: 14px;
-  color: var(--text); text-decoration: none; min-width: 0; transition: background .12s; cursor: pointer; }
+  color: var(--text); text-decoration: none; min-width: 0; transition: background .12s; }
 .gal-card:hover { background: var(--card-hi); }
-.gal-card:has(.gal-link:focus-visible) { outline: 2px solid var(--amber); outline-offset: 1px; }
-/* the name is the card's link: its ::after covers the whole card; buttons sit above it */
-.gal-link { color: inherit; text-decoration: none; outline: none; }
-.gal-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .gal-card button { position: relative; z-index: 1; }
 .gal-mod { cursor: default; }
 .gal-mod-shot { width: 100%; max-height: 160px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
@@ -2571,150 +2571,14 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 .gal-card-top { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .gal-name { flex: 1; min-width: 0; font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
 .gal-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.label-tag.kind-team { background: rgba(140, 158, 255, .14); color: var(--blue); }
-.label-tag.kind-workflow { background: rgba(199, 155, 242, .14); color: var(--purple); }
 .gal-desc { color: var(--soft); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .gal-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; margin-top: 2px; }
 .gal-foot .lib-by { font-size: 13px; gap: 8px; }
 .gal-stars { color: var(--muted); font-variant-numeric: tabular-nums; }
-.gal-title { margin: 8px 0 0; font-size: 34px; font-weight: 700; letter-spacing: -.015em; overflow-wrap: anywhere; }
-.gal-shot { max-width: 100%; max-height: 420px; width: auto; justify-self: start; border-radius: 12px; border: 1px solid var(--line); }
-.gal-contents { display: grid; gap: 14px; padding: 20px; background: var(--col); border: 1px solid var(--line); border-radius: var(--radius); }
-.gal-part { display: grid; gap: 8px; }
-.gal-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.gal-list li { display: flex; justify-content: space-between; align-items: center; gap: 4px 12px; flex-wrap: wrap; font-size: 14px; min-width: 0; }
-.gal-list li.risky code { color: var(--amber); }
-.gal-li-main { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; }
-.gal-list code, .pa-item code, .pa-attention code, .pa-roles code { font-family: var(--mono); font-size: 13px; }
-.gal-tools, .pa-tools { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.tool-tag { font: 12px var(--mono); padding: 1px 7px; border-radius: 6px; background: #353c48; color: var(--soft); }
-.tool-tag.risky { background: var(--amber-bg); color: var(--amber); }
-.pill-rule-allow { background: var(--teal-bg); color: var(--teal); }
-.pill-rule-ask { background: var(--amber-bg); color: var(--amber); }
-.pill-rule-block { background: var(--red-bg); color: var(--red); }
-.gal-list .pill, .pa-item .pill { height: 20px; padding: 0 7px; font-size: 11px; }
-.gal-readme { padding: 22px 26px; background: var(--deep); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }
-.gal-readme .mdoc { margin: 0; }
-.side-value .gal-folder { font-size: 12px; line-height: 1.5; color: var(--soft); word-break: break-all; }
-.gal-use { margin-top: 22px; justify-items: stretch; }
-.gal-use .hint { margin: 2px 0 6px; }
-.gal-use .btn.ghost.danger { justify-self: start; }
-.gal-picker.modal { max-width: 520px; }
-.gal-picker-list { display: grid; gap: 2px; max-height: 340px; overflow-y: auto; }
-.gal-picker-row { display: flex; align-items: center; gap: 10px; text-align: left; background: none; border: 0; border-radius: 8px; padding: 9px 12px;
-  color: var(--text); font: 15px var(--sans); cursor: pointer; }
-.gal-picker-row:hover, .gal-picker-row.active { background: var(--card); }
-.gal-picker-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
-/* Applying a package (package-apply.js) */
-.pa-page { max-width: 1100px; display: grid; gap: 18px; align-content: start; }
-.pa-head { display: grid; gap: 6px; }
-.pa-head .lib-crumbs { margin: 0; }
-.pa-head h1 { font-size: 30px; letter-spacing: -.015em; overflow-wrap: anywhere; }
-.pa-head .lib-item-desc { margin: 0; font-size: 16px; }
-.pa-preview { display: grid; gap: 18px; min-width: 0; }
-.pa-attention { border: 1px solid var(--amber-line); background: var(--amber-bg); border-radius: var(--radius); padding: 16px 20px; display: grid; gap: 8px; }
-.pa-attention h2 { display: flex; align-items: center; gap: 10px; color: var(--amber); }
-.pa-attention ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; color: var(--soft); }
-.pa-attention strong, .pa-attention a { color: var(--amber); }
-.pa-name { color: var(--text); font-weight: 600; }
-.pa-section h2 { font-size: 16px; }
-.pa-section .section-head .check { gap: 12px; }
-.pa-under { display: grid; grid-template-columns: minmax(80px, auto) minmax(0, 320px) 1fr; align-items: center; gap: 12px; }
-.pa-agents { display: grid; gap: 8px; }
-.pa-agent { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--bg); display: grid; gap: 6px; min-width: 0; }
-.pa-agent.flagged { border-color: var(--amber-line); box-shadow: inset 3px 0 0 var(--amber); }
-.pa-agent-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
-input.pa-rename { width: 200px; max-width: 100%; height: 32px; padding: 0 10px; font-weight: 600; }
-.pa-role { font-size: 13px; }
-.pa-instr summary { cursor: pointer; color: var(--soft); font-size: 13px; width: max-content; }
-.pa-instr summary:hover { color: var(--text); }
-.pa-instr-text { margin: 8px 0 0; padding: 12px 14px; max-height: 360px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; }
-.pa-roles { width: 100%; border-collapse: collapse; }
-.pa-roles td { padding: 10px 0; border-top: 1px solid var(--line); vertical-align: top; }
-.pa-roles tr:first-child td { border-top: 0; }
-.pa-roles td:first-child { padding-right: 16px; }
-.pa-role-pick { width: min(360px, 45%); }
-.pa-skip { font-size: 12px; color: var(--muted); }
-.pa-skip.warn { color: var(--amber); margin-top: 4px; }
-.pa-group { display: grid; gap: 4px; }
-.pa-group + .pa-group { margin-top: 10px; }
-.pa-group .lib-h { margin-bottom: 4px; }
-.pa-item { align-items: flex-start; padding: 8px 10px; border-radius: 8px; }
-.pa-item:hover { background: rgba(255, 255, 255, .025); }
-.pa-item input { margin-top: 2px; }
-.pa-item.flagged { background: var(--amber-bg); box-shadow: inset 3px 0 0 var(--amber); }
-.pa-item.skipped .pa-item-label { color: var(--muted); }
-.pa-item-main { display: grid; gap: 2px; min-width: 0; }
-.pa-item-label { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
-.pa-flag { font-size: 12px; font-weight: 600; color: var(--amber); }
-.pa-foot { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 0 16px;
-  background: linear-gradient(to bottom, rgba(27, 31, 38, 0), var(--bg) 28%); }
-.pa-summary { color: var(--soft); font-size: 14px; }
-.pa-summary.ok { color: var(--teal); font-weight: 600; }
-
-/* the wizard from a package: the banner and the workflow beside the team */
-.wizard-pkg-banner { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 10px 0 0; padding: 6px 12px;
-  border: 1px solid var(--amber-line); background: var(--amber-bg); border-radius: 9px; color: var(--soft); font-size: 14px; }
-.wizard-pkg-banner a { color: var(--amber); font-weight: 600; }
-.wizard-pkg-tag { font: 700 10.5px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--amber-ink);
-  background: var(--amber); border-radius: 5px; padding: 2px 6px; margin-right: 2px; }
-.wizard-workflow { display: grid; gap: 18px; min-width: 0; }
+/* the wizard: the server's answer when Create fails */
 .wizard-create-err { margin: 0; }
-
-/* Instructions > General: the packages the project comes from */
-.pkg-origin { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--deep); }
-.pkg-origin-row { display: grid; gap: 6px; }
-.pkg-origin-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--soft); font-size: 14px; }
-.pkg-origin-head a { color: var(--text); font-weight: 600; }
-.pkg-origin .pill.pkg-update { height: 22px; background: var(--amber-bg); color: var(--amber); margin-left: 4px; }
-.pkg-origin-changes { margin: 0; padding-left: 18px; display: grid; gap: 2px; font-size: 13px; color: var(--soft); }
-.pkg-origin-what { color: var(--muted); font-weight: 600; margin-right: 6px; }
-.open-share { width: 100%; justify-content: flex-start; margin-bottom: 12px; }
-
-/* Share as template */
-.sh-page { max-width: 1320px; display: grid; gap: 18px; align-content: start; }
-.sh-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
-.sh-main, .sh-side { display: grid; gap: 18px; min-width: 0; }
-.sh-side { position: sticky; top: calc(var(--topbar-h) + 16px); max-height: calc(100vh - var(--topbar-h) - 32px); overflow-y: auto; }
-.sh-section h2, .sh-preview h2 { font-size: 16px; }
-.sh-pick { align-items: flex-start; padding: 6px 10px; border-radius: 8px; }
-.sh-pick:hover { background: rgba(255, 255, 255, .025); }
-.sh-pick input { margin-top: 2px; }
-.sh-pick-main { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
-code.sh-pick-label { font-family: var(--mono); font-size: 13px; }
-.sh-empty { margin: 0 0 0 10px; }
-.sh-rules { display: flex; flex-wrap: wrap; gap: 6px 12px; }
-.sh-rule { display: inline-flex; align-items: center; gap: 6px; }
-.sh-rule code { font-family: var(--mono); font-size: 12.5px; }
-.sh-rule .pill { height: 20px; padding: 0 7px; font-size: 11px; }
-.sh-warnings p { margin: 0; }
-.sh-warnings code { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
-.sh-preview .section-head { gap: 6px; }
-.sh-json { max-height: 520px; overflow: auto; padding: 12px 14px; }
-.sh-readme-pane { display: grid; gap: 8px; }
-.sh-readme-head { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
-textarea.sh-readme { font: 12.5px/1.55 var(--mono); min-height: 360px; }
-.sh-actions .actions { margin: 0; }
-.sh-gh { margin: 0; }
-.sh-gh code { font-family: var(--mono); font-size: 12.5px; }
-.sh-gh-err { color: var(--red); }
-.sh-result:empty { display: none; }
-.sh-result { display: grid; gap: 8px; }
-.sh-result p { margin: 0; }
-.sh-ok { color: var(--teal); }
-.sh-ok a { color: var(--teal); font-weight: 600; }
-.sh-output summary { cursor: pointer; color: var(--soft); font-size: 13px; }
-.sh-output pre, .sh-output-fail { max-height: 260px; overflow: auto; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.sh-readme-pane[hidden], .sh-json[hidden], .sh-page .btn[hidden], .sh-page .err[hidden], .pkg-origin[hidden], .wizard-create-err[hidden] { display: none; }
-@media (max-width: 1100px) {
-  .sh-cols { grid-template-columns: minmax(0, 1fr); }
-  .sh-side { position: static; max-height: none; overflow: visible; }
-}
-@media (max-width: 760px) {
-  .pa-under { grid-template-columns: minmax(0, 1fr); }
-  .pa-role-pick { width: 50%; }
-}
+.wizard-create-err[hidden] { display: none; }
 
 /* project avatars (project-mark.js): a picture fills the square;
    the place's own class (ptab-ini, proj-ini, rr-ini) gives the size, the radius and the letter's font */
@@ -2776,7 +2640,7 @@ textarea.sh-readme { font: 12.5px/1.55 var(--mono); min-height: 360px; }
 .mods-off-bar a { color: var(--amber); font-weight: 600; }
 
 /* Settings > Mods (mods-settings.js) and the install screen (mods-install.js) */
-/* the Gallery's Mods tab (gallery.js drawMods): its own box, the drop zone for a mod folder or .zip (mods-add.js) */
+/* the Gallery's mods (gallery.js): its own box, the drop zone for a mod folder or .zip (mods-add.js) */
 .gal-mods { display: grid; gap: 26px; align-content: start; border-radius: var(--radius); }
 .gal-installed-mods { display: grid; gap: 10px; }
 .gal-installed-mods:empty { display: none; }

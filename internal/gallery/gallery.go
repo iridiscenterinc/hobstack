@@ -1,4 +1,6 @@
-package pkgs
+// Package gallery reads the community gallery's index (the mods listed by the gallery repo) and, in the
+// gallery's own Action, builds it (cmd/hobstack-gallery).
+package gallery
 
 import (
 	"context"
@@ -23,10 +25,9 @@ const (
 	gallerySchema = 1
 )
 
-// IndexEntry is one package or one mod listed in the gallery index. Kind is "package" or "mod"; an entry
-// without a kind (an index written before mods existed) is a package.
+// IndexEntry is one mod listed in the gallery index, read from its mod.json.
 type IndexEntry struct {
-	Kind        string    `json:"kind,omitempty"`
+	Kind        string    `json:"kind,omitempty"` // "mod"
 	Repo        string    `json:"repo"`
 	Path        string    `json:"path"`
 	Name        string    `json:"name"`
@@ -35,26 +36,21 @@ type IndexEntry struct {
 	Version     string    `json:"version"`
 	MinHobstack string    `json:"minHobstack"`
 	Commit      string    `json:"commit"`
-	Tags        []string  `json:"tags"`
-	Kinds       []string  `json:"kinds"`
-	Agents      int       `json:"agents"`
-	Roles       int       `json:"roles"`
 	Stars       int       `json:"stars"`
 	UpdatedAt   time.Time `json:"updatedAt"`
 	CreatedAt   time.Time `json:"createdAt"` // when the repo was created (the gallery's "New" sort); zero in older indexes
 
-	// Only for mods (Kind "mod"), read from mod.json.
 	Slug        string   `json:"slug,omitempty"`
 	Places      []string `json:"places,omitempty"`
 	Permissions []string `json:"permissions,omitempty"`
 	Preview     string   `json:"preview,omitempty"` // raw GitHub URL of mod.json's preview image at Commit
 }
 
-// Index is the gallery's index.json. Mods is a separate list so that released versions, which only read Packages, never see mod entries.
+// Index is the gallery's index.json. Older indexes also had a "packages" list (community packages, removed);
+// it is ignored.
 type Index struct {
 	Schema    int          `json:"schema"`
 	Generated time.Time    `json:"generated"`
-	Packages  []IndexEntry `json:"packages"`
 	Mods      []IndexEntry `json:"mods"`
 }
 
@@ -70,7 +66,7 @@ type GalleryStatus struct {
 type Gallery struct {
 	URL      string
 	HTTP     *http.Client
-	DiskPath string           // <data>/packages/gallery.json
+	DiskPath string           // <data>/gallery.json
 	Now      func() time.Time // for tests
 
 	mu    sync.Mutex
@@ -79,12 +75,12 @@ type Gallery struct {
 	fresh bool      // idx came from the network (false = from disk, retry the network next time)
 }
 
-// NewGallery makes a Gallery that keeps its disk copy in <dataDir>/packages/gallery.json.
-func NewGallery(dataDir string) *Gallery {
+// New makes a Gallery that keeps its disk copy in <dataDir>/gallery.json.
+func New(dataDir string) *Gallery {
 	return &Gallery{
 		URL:      config.GalleryURL(),
 		HTTP:     &http.Client{Timeout: 20 * time.Second},
-		DiskPath: filepath.Join(dataDir, "packages", "gallery.json"),
+		DiskPath: filepath.Join(dataDir, "gallery.json"),
 		Now:      time.Now,
 	}
 }
@@ -120,10 +116,10 @@ func (g *Gallery) Index(ctx context.Context) (Index, GalleryStatus, error) {
 	return Index{}, GalleryStatus{}, err
 }
 
-// copyIdx returns the index with its own Packages slice, so callers may sort or filter it.
+// copyIdx returns the index with its own Mods slice, so callers may sort or filter it.
 func (g *Gallery) copyIdx() Index {
 	idx := g.idx
-	idx.Packages = slices.Clone(idx.Packages)
+	idx.Mods = slices.Clone(idx.Mods)
 	return idx
 }
 
@@ -164,7 +160,6 @@ func parseIndex(data []byte) (Index, error) {
 	if idx.Schema > gallerySchema {
 		return Index{}, errors.New("The gallery needs a newer HobStack")
 	}
-	idx.Packages = validEntries(idx.Packages)
 	idx.Mods = validEntries(idx.Mods)
 	return idx, nil
 }
@@ -180,7 +175,7 @@ func validEntries(list []IndexEntry) []IndexEntry {
 	return kept
 }
 
-// save keeps the last good index on disk (best effort), written through a root in the packages folder.
+// save keeps the last good index on disk (best effort), written through a root in the data folder.
 func (g *Gallery) save(idx Index) {
 	if g.DiskPath == "" {
 		return

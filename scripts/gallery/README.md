@@ -2,7 +2,7 @@
 
 The gallery is a small GitHub repo, `vladutt/hobstack-gallery`, that holds one file: `index.json`.
 A scheduled GitHub Action rebuilds it every 30 minutes from every public repo that has the topic
-`hobstack-package` and a valid `hobstack.json` at its root. HobStack reads that file.
+`hobstack-mod` and a valid `mod.json` at its root. HobStack reads that file (Gallery > Mods).
 
 ## Set it up
 
@@ -13,10 +13,10 @@ A scheduled GitHub Action rebuilds it every 30 minutes from every public repo th
 
 ## How it works
 
-- The builder is `cmd/hobstack-gallery` in the HobStack repo (`internal/pkgs/indexbuild.go`); the Action checks
+- The builder is `cmd/hobstack-gallery` in the HobStack repo (`internal/gallery/indexbuild.go`); the Action checks
   HobStack out and runs `go run ./cmd/hobstack-gallery -out ../index.json`.
-- Repos with an invalid or missing `hobstack.json` are logged and left out.
-- `index.json` is rewritten only when the list of packages changes (the `generated` time is ignored), so there is
+- Repos with an invalid or missing `mod.json` are logged and left out.
+- `index.json` is rewritten only when the list of mods changes (the `generated` time is ignored), so there is
   no commit when nothing changed.
 - GitHub turns scheduled workflows off in a public repo after 60 days without activity. Because `index.json` is
   committed only on change, the workflow makes an empty "Keep the scheduled index alive" commit when the last commit is

@@ -158,9 +158,6 @@ export async function workspaceView(root, projectId, route) {
       el("button", { type: "button", class: "btn small open-code", title: `Code explorer (${shortcutLabel})`,
         onclick: () => { openMenu.open = false; toggleExplorer(); } },
         "Code explorer", el("kbd", {}, shortcutLabel)),
-      // the team and the workflow as a community package (#/p/<pid>/share)
-      el("a", { class: "btn small open-share", href: `#/p/${projectId}/share`, title: "Share this project's team and workflow as a package",
-        onclick: () => { openMenu.open = false; } }, "Share as template"),
       openBar));
   const closeMenus = (e) => { if (!openMenu.contains(e.target)) openMenu.open = false; };
   document.addEventListener("pointerdown", closeMenus);
@@ -261,7 +258,8 @@ export async function workspaceView(root, projectId, route) {
   let teamKey = null; // what was drawn last time (the list stays open between refreshes)
   let teamOutside = null; // the "click outside" listener of the open "+N" list
   const subsOpen = new Set(); // the groups expanded on the board (root id); they stay on refresh
-  let boardPanel = null; // "stages" | "task" | "recurring" | "deleted" | null
+  let boardPanel = null; // "stages" | "recurring" | "deleted" | null
+  let taskForm = null; // the open New task window: { pick(stageId, agentId), close }
   let dragging = null; // the task being dragged on the board now (null = none)
   let explorer = null; // the open code explorer (Cmd/Ctrl+P), null = closed
   let stageDrag = null; // the id of the own column whose header is being dragged (null = none)
@@ -903,19 +901,11 @@ export async function workspaceView(root, projectId, route) {
     teamBox.hidden = !agents.length;
   }
 
-  // newTaskFromTop: "+ Task" from the top bar (or "+ Add a task" from a column): the board with the form
-  // open; stageId (from a stage's column) preselects the stage at Assignee
+  // newTaskFromTop: "+ Task" from the top bar (or "+ Add a task" from a column): the New task window,
+  // over whatever section is open; stageId (from a stage's column) preselects the stage at Assignee
   function newTaskFromTop(stageId = null) {
     if (typeof stageId !== "number") stageId = null; // the event comes from onclick
-    if (state.tab !== "tasks") {
-      window.addEventListener("hashchange", () => { if (boardPanel !== "task") toggleTaskForm(stageId); }, { once: true });
-      location.hash = `#/p/${projectId}/tasks`;
-      return;
-    }
-    if (boardPanel !== "task") return toggleTaskForm(stageId);
-    const who = editorSlot.querySelector(".task-form select");
-    if (who && stageId) { who.value = "stage:" + stageId; who.dispatchEvent(new Event("change")); }
-    editorSlot.querySelector("input")?.focus();
+    openTaskForm({ stageId });
   }
 
   function buildOpenBar(editors) {
@@ -1004,7 +994,7 @@ export async function workspaceView(root, projectId, route) {
     const inCol = (key) => groups.filter((g) => g.key === key);
     count.textContent = p.total ? `${p.done} of ${p.total} done` : "No tasks yet";
     // replaceChildren does not ignore false (el() does): we filter ourselves
-    // the buttons open and close their panel (the columns editor or the task form)
+    // the buttons open and close their panel (deleted tasks, recurring, the columns editor)
     const toggle = (id, label, onclick) => el("button", {
       type: "button", class: "btn ghost small" + (boardPanel === id ? " active" : ""),
       "aria-pressed": String(boardPanel === id), onclick,
@@ -1266,7 +1256,7 @@ export async function workspaceView(root, projectId, route) {
     return el("div", { class: "task-group" }, card, head, list);
   }
 
-  // boardPanel: what is open above the board: null, "stages", "task" or "recurring"
+  // boardPanel: what is open above the board: null, "stages", "recurring" or "deleted"
   function showPanel(id, node) {
     boardPanel = node ? id : null;
     if (boardPanel !== "recurring") recurring = null;
@@ -1521,10 +1511,12 @@ export async function workspaceView(root, projectId, route) {
     return p.agents.filter((a) => !a.detached && (!stage || stage.agentIds.includes(a.id)));
   }
 
-  // toggleTaskForm: the New task form. Assignee: an agent (standard path) or a stage ("stage:<id>",
-  // the first free agent in the stage takes it); stageId preselects the stage.
-  function toggleTaskForm(stageId = null) {
-    if (boardPanel === "task") return closePanel();
+  // openTaskForm: the New task window (a modal). Assignee: an agent (standard path) or a stage
+  // ("stage:<id>", the first free agent in the stage takes it); stageId / agentId preselect it.
+  // Already open: only the preselection changes. Esc / a click outside close it, after asking when
+  // something was already filled in.
+  function openTaskForm({ stageId = null, agentId = null } = {}) {
+    if (taskForm) { taskForm.pick(stageId, agentId); return; }
     const p = state.project;
     const stages = p.stages || [];
     const title = el("input", { type: "text", maxlength: 200, placeholder: "e.g. Login page", required: true });
@@ -1537,7 +1529,6 @@ export async function workspaceView(root, projectId, route) {
       stages.length ? el("optgroup", { label: "Agent" }, agentOptions) : agentOptions,
       stages.length ? el("optgroup", { label: "Column (first free agent)" },
         stages.map((s) => el("option", { value: "stage:" + s.id }, s.name + (s.agentIds.length ? "" : " \u00b7 no agents")))) : null);
-    if (stageId && stages.some((s) => s.id === stageId)) who.value = "stage:" + stageId;
     const pickedStage = () => (who.value.startsWith("stage:") ? Number(who.value.slice(6)) : 0);
     const end = p.autonomy ? "the root lead decides at the end (full autonomy)." : "you decide at the end.";
     const assignHint = () => {
@@ -1554,17 +1545,44 @@ export async function workspaceView(root, projectId, route) {
       el("button", { type: "button", id: "tf-attach-btn", class: "btn small", onclick: () => picker.click() }, "\u{1F4CE} Attach files"),
       el("span", { class: "hint" }, "or drop or paste them on this form. The agent reads them with the task."), picker);
     const addBtn = el("button", { type: "submit", class: "btn primary" }, "Add");
-    const form = el("form", { class: "section task-form", onsubmit: submit },
-      el("h2", {}, "New task"),
+    const form = el("form", { class: "task-form", onsubmit: submit },
+      el("h2", { id: "tf-heading" }, "New task"),
       field("Title", title), field("Description", description), field("Done when", doneWhen),
       el("div", { class: "field" }, el("label", { for: "tf-attach-btn" }, "Files"), attach, fileList),
       field("Assignee", who, whoHint),
       el("div", { class: "actions" }, el("span", { class: "grow" }),
-        el("button", { type: "button", class: "btn", onclick: closePanel }, "Cancel"), addBtn));
+        el("button", { type: "button", class: "btn", onclick: () => close() }, "Cancel"), addBtn));
     setupDrop(form, addFiles);
     onPasteFiles(form, addFiles);
-    showPanel("task", form);
-    title.focus();
+    const dialog = el("div", { class: "modal task-form-modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "tf-heading" }, form);
+    const overlay = el("div", { class: "modal-overlay" }, dialog);
+    // a click outside closes it only when the press also started outside (not a text selection that ended there)
+    let downOnOverlay = false;
+    overlay.addEventListener("mousedown", (e) => { downOnOverlay = e.target === overlay; });
+    overlay.addEventListener("click", (e) => { if (downOnOverlay && e.target === overlay) close(true); });
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); close(true); } };
+    document.addEventListener("keydown", onKey);
+    document.body.append(overlay);
+    taskForm = { pick, close };
+    pick(stageId, agentId);
+
+    // pick: preselects a stage or an agent at Assignee (when they are in the list) and focuses the title
+    function pick(stageId, agentId) {
+      const has = (v) => [...who.options].some((o) => o.value === v);
+      if (stageId && has("stage:" + stageId)) who.value = "stage:" + stageId;
+      else if (agentId && has(String(agentId))) who.value = String(agentId);
+      whoHint.textContent = assignHint();
+      title.focus();
+    }
+    // close: ask is set by Esc / a click outside, where filled-in work is not dropped without asking
+    function close(ask = false) {
+      const dirty = title.value.trim() || description.value.trim() || doneWhen.value.trim() || files.length;
+      if (ask && dirty && !confirm("Discard this new task?")) return;
+      document.removeEventListener("keydown", onKey);
+      overlay.remove();
+      files.forEach(releaseThumb);
+      if (taskForm?.close === close) taskForm = null;
+    }
 
     function addFiles(list) {
       for (const f of Array.from(list)) {
@@ -1610,8 +1628,7 @@ export async function workspaceView(root, projectId, route) {
             stageId: pickedStage(), doneWhen: doneLines(),
           } });
         }
-        closePanel();
-        files.forEach(releaseThumb);
+        close();
         await reload();
       } catch (err) {
         toast(err.message);
@@ -2086,17 +2103,9 @@ export async function workspaceView(root, projectId, route) {
     }
   }
 
-  // giveTask: the task form on the board, with the agent already chosen
+  // giveTask: the New task window with the agent already chosen
   function giveTask(agentId) {
-    const open = () => {
-      if (boardPanel !== "task") toggleTaskForm();
-      const sel = editorSlot.querySelector("select");
-      if (sel && [...sel.options].some((o) => o.value === String(agentId))) sel.value = String(agentId);
-      editorSlot.querySelector("input")?.focus();
-    };
-    if (state.tab === "tasks") { open(); return; }
-    window.addEventListener("hashchange", open, { once: true });
-    location.hash = `#/p/${projectId}/tasks`;
+    openTaskForm({ agentId });
   }
 
   async function send(e) {
@@ -2425,6 +2434,7 @@ export async function workspaceView(root, projectId, route) {
 
   const cleanup = () => {
     disposed = true;
+    taskForm?.close();
     offMods();
     modTab.destroy();
     modNeeds.destroy();

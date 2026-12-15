@@ -1,4 +1,4 @@
-package pkgs
+package gallery
 
 import (
 	"context"
@@ -22,7 +22,7 @@ const (
 	maxAPIResponse = 4 << 20
 )
 
-// Builder makes the gallery index from the GitHub repos tagged with the topic hobstack-package.
+// Builder makes the gallery index from the GitHub repos tagged with the topic hobstack-mod.
 // It runs in the gallery's Action (cmd/hobstack-gallery), not inside the app.
 type Builder struct {
 	APIURL string // https://api.github.com
@@ -30,9 +30,6 @@ type Builder struct {
 	Token  string // optional; without it the search is rate limited much harder
 	HTTP   *http.Client
 	Log    func(format string, args ...any)
-	// PrevMods is the mod list of the index built last time (nil = none). When the mod search fails, the
-	// build keeps it instead of failing, so the packages still update.
-	PrevMods []IndexEntry
 }
 
 type searchResult struct {
@@ -45,43 +42,29 @@ type searchResult struct {
 	} `json:"items"`
 }
 
-// Build searches the repos and reads each hobstack.json. A problem with one repo is logged and the repo
-// skipped; a failure of the package search itself (rate limit included) is an error, so the caller keeps the
-// old index. A failure of the mod search is only logged: the mods stay as in PrevMods (or empty).
+// Build searches the repos and reads each mod.json. A problem with one repo is logged and the repo
+// skipped; a failure of the search itself (rate limit included) is an error, so the caller keeps the old index.
 func (b *Builder) Build(ctx context.Context) (Index, error) {
-	idx := Index{Schema: gallerySchema, Generated: time.Now().UTC(), Packages: []IndexEntry{}, Mods: []IndexEntry{}}
-	// Packages and mods are searched by their own topic. A repo is kept once per kind (it may hold both).
-	for _, kind := range []string{"package", "mod"} {
-		into := &idx.Packages
-		if kind == "mod" {
-			into = &idx.Mods
-		}
-		if err := b.collect(ctx, into, kind); err != nil {
-			if kind == "package" {
-				return Index{}, err
-			}
-			b.logf("mods: search failed, keeping the previous %d mods: %v", len(b.PrevMods), err)
-			idx.Mods = append([]IndexEntry{}, b.PrevMods...)
-		}
+	idx := Index{Schema: gallerySchema, Generated: time.Now().UTC(), Mods: []IndexEntry{}}
+	if err := b.collect(ctx, &idx.Mods); err != nil {
+		return Index{}, err
 	}
-	for _, list := range [][]IndexEntry{idx.Packages, idx.Mods} {
-		sort.SliceStable(list, func(i, j int) bool {
-			a, c := list[i], list[j]
-			if a.Stars != c.Stars {
-				return a.Stars > c.Stars
-			}
-			return strings.ToLower(a.Name) < strings.ToLower(c.Name)
-		})
-	}
+	sort.SliceStable(idx.Mods, func(i, j int) bool {
+		a, c := idx.Mods[i], idx.Mods[j]
+		if a.Stars != c.Stars {
+			return a.Stars > c.Stars
+		}
+		return strings.ToLower(a.Name) < strings.ToLower(c.Name)
+	})
 	return idx, nil
 }
 
-// collect adds the entries of one kind ("package" or "mod") found by the topic search.
-func (b *Builder) collect(ctx context.Context, into *[]IndexEntry, kind string) error {
+// collect adds the mods found by the topic search.
+func (b *Builder) collect(ctx context.Context, into *[]IndexEntry) error {
 	seen := map[string]bool{} // the search can repeat a repo between pages; keep the first
 	for page := 1; page <= searchPages; page++ {
 		var res searchResult
-		q := fmt.Sprintf("/search/repositories?q=topic:hobstack-%s&sort=stars&per_page=%d&page=%d", kind, searchPerPage, page)
+		q := fmt.Sprintf("/search/repositories?q=topic:hobstack-mod&sort=stars&per_page=%d&page=%d", searchPerPage, page)
 		data, err := b.get(ctx, b.APIURL+q)
 		if err == nil {
 			err = json.Unmarshal(data, &res)
@@ -97,12 +80,7 @@ func (b *Builder) collect(ctx context.Context, into *[]IndexEntry, kind string) 
 				continue
 			}
 			seen[it.FullName] = true
-			var e IndexEntry
-			if kind == "mod" {
-				e, err = b.modEntry(ctx, it.FullName, it.DefaultBranch)
-			} else {
-				e, err = b.entry(ctx, it.FullName, it.DefaultBranch)
-			}
+			e, err := b.modEntry(ctx, it.FullName, it.DefaultBranch)
 			if err != nil {
 				b.logf("skipping %s: %v", it.FullName, err)
 				continue
@@ -134,7 +112,7 @@ func (b *Builder) headCommit(ctx context.Context, repo, branch string) (string, 
 	return c.SHA, nil
 }
 
-// modEntry reads mod.json at the repo's default-branch head (the mod is at the repo root, like packages).
+// modEntry reads mod.json at the repo's default-branch head (the mod is at the repo root).
 func (b *Builder) modEntry(ctx context.Context, repo, branch string) (IndexEntry, error) {
 	sha, err := b.headCommit(ctx, repo, branch)
 	if err != nil {
@@ -155,34 +133,6 @@ func (b *Builder) modEntry(ctx context.Context, repo, branch string) (IndexEntry
 	}
 	if m.Preview != "" && !strings.Contains(m.Preview, "..") && !strings.HasPrefix(m.Preview, "/") {
 		e.Preview = b.RawURL + "/" + repo + "/" + sha + "/" + m.Preview
-	}
-	return e, nil
-}
-
-// entry reads the manifest at the repo's default-branch head. The manifest is at the repo root (Path "").
-func (b *Builder) entry(ctx context.Context, repo, branch string) (IndexEntry, error) {
-	sha, err := b.headCommit(ctx, repo, branch)
-	if err != nil {
-		return IndexEntry{}, err
-	}
-	raw, err := b.get(ctx, b.RawURL+"/"+repo+"/"+sha+"/hobstack.json")
-	if err != nil {
-		return IndexEntry{}, fmt.Errorf("hobstack.json: %w", err)
-	}
-	m, err := Parse(raw) // enforces the size cap too
-	if err != nil {
-		return IndexEntry{}, err
-	}
-	e := IndexEntry{
-		Kind: "package", Repo: repo, Path: "", Name: m.Name, Description: m.Description, Author: m.Author,
-		Version: m.Version, MinHobstack: m.MinHobstack, Commit: sha,
-		Tags: m.Tags, Kinds: m.Kinds(), Roles: len(m.Roles),
-	}
-	if e.Tags == nil {
-		e.Tags = []string{}
-	}
-	if m.Team != nil {
-		e.Agents = len(m.Team.Agents)
 	}
 	return e, nil
 }
@@ -216,8 +166,8 @@ func (b *Builder) logf(format string, args ...any) {
 	}
 }
 
-// IndexChanged says whether the packages or mods differ; Generated is ignored so the file is not
+// IndexChanged says whether the mods differ; Generated is ignored so the file is not
 // rewritten (and committed) every 30 minutes for nothing.
 func IndexChanged(old, next Index) bool {
-	return old.Schema != next.Schema || !reflect.DeepEqual(old.Packages, next.Packages) || !reflect.DeepEqual(old.Mods, next.Mods)
+	return old.Schema != next.Schema || !reflect.DeepEqual(old.Mods, next.Mods)
 }
