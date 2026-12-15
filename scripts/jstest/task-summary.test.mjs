@@ -1,7 +1,7 @@
 // Tests for the task summary rows at the top of the task modal. Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hasSummary, summaryRows, statusClass } from "../../internal/web/static/js/task-summary-logic.js";
+import { hasSummary, summaryRows, statusClass, howOf, modifiedFor } from "../../internal/web/static/js/task-summary-logic.js";
 
 const full = {
   goal: "Save the lead", doneWhen: ["x", "y"], doneMet: [2],
@@ -48,4 +48,29 @@ test("statusClass maps tones, unknown = neutral", () => {
   assert.equal(statusClass("warn"), "ts-status ts-warn");
   assert.equal(statusClass("bogus"), "ts-status ts-neutral");
   assert.equal(statusClass(undefined), "ts-status ts-neutral");
+});
+
+test("How it works comes right after Outcome, cleaned", () => {
+  const rows = summaryRows({ ...full, howItWorks: { flow: " A calls B. ", parts: [{ name: " Cart::total ", file: "src/Cart.php", role: "sums" }, { name: "", role: "dropped" }, "bad"] } });
+  assert.deepEqual(rows.map((r) => r.key), ["goal", "doneWhen", "outcome", "how", "verified", "notDone"]);
+  assert.deepEqual(rows[3], { key: "how", label: "How it works", kind: "how",
+    value: { flow: "A calls B.", parts: [{ name: "Cart::total", file: "src/Cart.php", role: "sums" }] } });
+});
+
+test("no How it works row without content", () => {
+  for (const howItWorks of [null, undefined, {}, { flow: " ", parts: [] }, "text"]) {
+    assert.equal(howOf({ howItWorks }), null);
+    assert.ok(!summaryRows({ ...full, howItWorks }).some((r) => r.key === "how"));
+  }
+  assert.deepEqual(howOf({ howItWorks: { parts: [{ name: "f" }] } }), { flow: "", parts: [{ name: "f", file: "", role: "" }] });
+});
+
+test("modifiedFor matches a relative file to the end of a modified path", () => {
+  const mod = [{ path: "/p/app/src/Cart.php" }, { path: "/p/app/Cart.php" }];
+  assert.equal(modifiedFor("src/Cart.php", mod), mod[0]);
+  assert.equal(modifiedFor("./Cart.php", mod), mod[1]);
+  assert.equal(modifiedFor("/p/app/Cart.php", mod), mod[1]);
+  assert.equal(modifiedFor("art.php", mod), null);
+  assert.equal(modifiedFor("", mod), null);
+  assert.equal(modifiedFor("x.php", null), null);
 });

@@ -124,6 +124,28 @@ var reportTool = Tool{
 			"items":       map[string]any{"type": "integer"},
 			"description": "The numbers of the task's Done when items that are true now (from the task's Done when list). Leave out when the task has none.",
 		},
+		"how_it_works": map[string]any{
+			"type": "object",
+			"description": "Required when this run changed code files (anything but docs / data / images): how the change works, for a developer who did not read the code. " +
+				"A lead reporting delegated work may compose it from the subtasks' how_it_works.",
+			"properties": map[string]any{
+				"flow": str("2-5 plain sentences: how the logic works end to end (max 600 characters)"),
+				"parts": map[string]any{
+					"type":        "array",
+					"description": "1 to 12 main pieces of the code in the flow, in the order they act",
+					"items": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"name": str("Class, Class::method, function or component (max 80 characters)"),
+							"file": str("Optional: its file, relative to your folder (max 200 characters)"),
+							"role": str("What it does in the flow, one line (max 160 characters)"),
+						},
+						"required": []string{"name", "role"},
+					},
+				},
+			},
+			"required": []string{"flow", "parts"},
+		},
 		"left_for_user": map[string]any{
 			"type":        "array",
 			"items":       map[string]any{"type": "string"},

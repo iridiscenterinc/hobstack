@@ -89,6 +89,9 @@ type Run struct {
 	cancel  context.CancelFunc
 
 	activity atomic.Int64 // files modified + Bash commands so far (for report_done during the run)
+
+	changedMu sync.Mutex
+	changed   []string // the paths modified with Edit / Write so far, in order, with repeats (report_done's how_it_works)
 }
 
 // publish adds an event to the history and to the log and sends it to subscribers.
@@ -196,6 +199,26 @@ func (m *Manager) Activity(id string) (int, bool) {
 		return 0, false
 	}
 	return int(r.activity.Load()), true
+}
+
+// ChangedFiles: the paths (absolute, as in the tool input) the run has modified with Edit / Write / MultiEdit /
+// NotebookEdit so far, without repeats. ok = false if the run is not (or no longer) known.
+func (m *Manager) ChangedFiles(id string) ([]string, bool) {
+	r, err := m.Get(id)
+	if err != nil {
+		return nil, false
+	}
+	r.changedMu.Lock()
+	defer r.changedMu.Unlock()
+	seen := map[string]bool{}
+	out := []string{}
+	for _, p := range r.changed {
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return out, true
 }
 
 // Start starts claude with the arguments from spec. onDone (can be nil) is
@@ -330,6 +353,11 @@ func (m *Manager) pump(run *Run, cmd *exec.Cmd, stdout, stderr io.Reader, onDone
 			tr.observe(line)
 			onEvent(eventKind(line))
 			run.activity.Store(int64(len(tr.changes) + len(tr.commands)))
+			run.changedMu.Lock()
+			for _, c := range tr.changes[len(run.changed):] {
+				run.changed = append(run.changed, c.Path)
+			}
+			run.changedMu.Unlock()
 			run.publish(line)
 		}
 	}()

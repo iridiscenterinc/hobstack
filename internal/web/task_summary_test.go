@@ -68,3 +68,30 @@ func TestGetTaskStatusLine(t *testing.T) {
 		t.Fatalf("%s", raw)
 	}
 }
+
+// how_it_works: in GET /api/tasks/{id} (null when missing), not in the project's light task list
+func TestTaskHowItWorksAPI(t *testing.T) {
+	e := setup(t)
+	p := e.createProject(t, t.TempDir())
+	w := e.addWorker(t, p.ID, "Beacon")
+	_, raw := e.do(t, "POST", "/api/projects/"+itoa(p.ID)+"/tasks", map[string]any{"title": "A", "assigneeId": w.ID})
+	var task store.Task
+	json.Unmarshal(raw, &task)
+	_, raw = e.do(t, "GET", "/api/tasks/"+itoa(task.ID), nil)
+	if !strings.Contains(string(raw), `"howItWorks":null`) {
+		t.Fatalf("missing = null: %s", raw)
+	}
+	stored, _ := e.st.GetTask(task.ID)
+	stored.HowItWorks = &store.HowItWorks{Flow: "A calls B.", Parts: []store.HowPart{{Name: "A::run", File: "a.go", Role: "starts it"}}}
+	if err := e.st.SaveTask(&stored); err != nil {
+		t.Fatal(err)
+	}
+	_, raw = e.do(t, "GET", "/api/tasks/"+itoa(task.ID), nil)
+	if !strings.Contains(string(raw), `"howItWorks":{"flow":"A calls B.","parts":[{"name":"A::run","file":"a.go","role":"starts it"}]}`) {
+		t.Fatalf("task: %s", raw)
+	}
+	_, raw = e.do(t, "GET", "/api/projects/"+itoa(p.ID), nil)
+	if strings.Contains(string(raw), "A calls B.") {
+		t.Fatalf("the light list carries how_it_works: %s", raw)
+	}
+}

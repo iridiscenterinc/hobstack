@@ -111,7 +111,9 @@ const howSummary = `The user reads each task through a short summary, not your f
 	`(not steps). When you report a task, outcome is one plain line with the result or what blocks you; verified lists only what you ` +
 	`really ran or looked at; not_done is honest about what you skipped, could not run, or did not check by eye or ear; met ` +
 	`gives the numbers of the task's Done when items that are true now. No file paths in goal or outcome unless they are ` +
-	`the point. The details stay in description and summary.`
+	`the point. The details stay in description and summary. When the task changed code, fill how_it_works: flow is how ` +
+	`the logic works in plain words, then parts lists the main classes / methods / functions with their file and role; short, ` +
+	`for a developer who did not read the code (a lead composes it from its subtasks' ones).`
 
 const howLeftForUser = `If the work needs values only the user can give (a company name, a registration number, a contact ` +
 	`e-mail), do not stop: use a clear placeholder, list each value in left_for_user when you call report_done, and finish. ` +

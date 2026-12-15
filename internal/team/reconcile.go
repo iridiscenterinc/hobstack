@@ -587,7 +587,11 @@ func subtaskLines(taskID int64, tasks []store.Task, byID map[int64]store.Agent) 
 	var out []string
 	for _, sub := range tasks {
 		if sub.ParentTaskID != nil && *sub.ParentTaskID == taskID {
-			out = append(out, fmt.Sprintf("%s [%s] %s -> %s", sub.Ref(), sub.Status, sub.Title, byID[sub.AssigneeID].Name))
+			line := fmt.Sprintf("%s [%s] %s -> %s", sub.Ref(), sub.Status, sub.Title, byID[sub.AssigneeID].Name)
+			if h := howBlock(sub, "  "); h != "" { // what the subtask built, for the lead's own how_it_works
+				line += "\n" + h
+			}
+			out = append(out, line)
 		}
 	}
 	return out

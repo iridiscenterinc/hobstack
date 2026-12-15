@@ -76,6 +76,8 @@ type Task struct {
 	Verified []string `json:"verified"`
 	NotDone  []string `json:"notDone"`
 	DoneMet  []int    `json:"doneMet"` // 1-based numbers of the DoneWhen items the latest report says are met
+	// HowItWorks: the flow and the code parts of the latest report that gave one (nil = none; task_summary.go)
+	HowItWorks *HowItWorks `json:"howItWorks"`
 
 	// HookFailed: the name of the project hook whose command failed on this task; "" = none (hooks.go).
 	HookFailed string `json:"hookFailed"`
@@ -84,7 +86,7 @@ type Task struct {
 // Ref is the displayed form of the task: T-3.
 func (t Task) Ref() string { return fmt.Sprintf("T-%d", t.Number) }
 
-const taskCols = `id, project_id, number, title, description, assignee_id, status, result, feedback, send_backs, created_at, updated_at, creator_id, parent_task_id, review_stage, stage_id, by_user, nudged_at, escalated, recurring_id, auto_accept, request_id, thread_id, archived_from, archived_at, archived_root, via_stages, stopped, goal, done_when, outcome, verified, not_done, done_met, hook_failed`
+const taskCols = `id, project_id, number, title, description, assignee_id, status, result, feedback, send_backs, created_at, updated_at, creator_id, parent_task_id, review_stage, stage_id, by_user, nudged_at, escalated, recurring_id, auto_accept, request_id, thread_id, archived_from, archived_at, archived_root, via_stages, stopped, goal, done_when, outcome, verified, not_done, done_met, hook_failed, how_flow, how_parts`
 
 func scanTask(sc scanner) (Task, error) { return scanTaskWith(sc) }
 
@@ -93,13 +95,13 @@ func scanTaskWith(sc scanner, extra ...any) (Task, error) {
 	var t Task
 	var created, updated string
 	var nudged, archivedAt sql.NullString
-	var doneWhen, verified, notDone, doneMet string
+	var doneWhen, verified, notDone, doneMet, howFlow, howParts string
 	dest := []any{&t.ID, &t.ProjectID, &t.Number, &t.Title, &t.Description, &t.AssigneeID,
 		&t.Status, &t.Result, &t.Feedback, &t.SendBacks, &created, &updated,
 		&t.CreatorID, &t.ParentTaskID, &t.ReviewStage, &t.StageID, &t.ByUser, &nudged, &t.Escalated,
 		&t.RecurringID, &t.AutoAccept, &t.RequestID, &t.ThreadID,
 		&t.ArchivedFrom, &archivedAt, &t.ArchivedRoot, &t.ViaStages, &t.Stopped,
-		&t.Goal, &doneWhen, &t.Outcome, &verified, &notDone, &doneMet, &t.HookFailed}
+		&t.Goal, &doneWhen, &t.Outcome, &verified, &notDone, &doneMet, &t.HookFailed, &howFlow, &howParts}
 	err := sc.Scan(append(dest, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Task{}, ErrNotFound
@@ -110,6 +112,7 @@ func scanTaskWith(sc scanner, extra ...any) (Task, error) {
 	t.CreatedAt, t.UpdatedAt = parseTime(created), parseTime(updated)
 	t.DoneWhen, t.Verified, t.NotDone = decodeList[string](doneWhen), decodeList[string](verified), decodeList[string](notDone)
 	t.DoneMet = decodeList[int](doneMet)
+	t.HowItWorks = decodeHow(howFlow, howParts)
 	if nudged.Valid {
 		at := parseTime(nudged.String)
 		t.NudgedAt = &at
@@ -185,10 +188,12 @@ func (s *Store) SaveTask(t *Task) error {
 	ts := now()
 	t.ViaStages = t.ViaStages || t.StageID != nil
 	t.Stopped = t.Stopped && t.Status == StatusQueued // stopped only makes sense in the queue
+	howFlow, howParts := howColumns(t.HowItWorks)
 	err := mustAffect(s.db.Exec(`UPDATE tasks SET status = ?, result = ?, feedback = ?, send_backs = ?, review_stage = ?,
-		assignee_id = ?, stage_id = ?, escalated = ?, via_stages = ?, stopped = ?, outcome = ?, verified = ?, not_done = ?, done_met = ?, updated_at = ?, nudged_at = NULL
+		assignee_id = ?, stage_id = ?, escalated = ?, via_stages = ?, stopped = ?, outcome = ?, verified = ?, not_done = ?, done_met = ?,
+		how_flow = ?, how_parts = ?, updated_at = ?, nudged_at = NULL
 		WHERE id = ?`, t.Status, t.Result, t.Feedback, t.SendBacks, t.ReviewStage, t.AssigneeID, nullPtr(t.StageID), t.Escalated, t.ViaStages, t.Stopped,
-		t.Outcome, summaryJSON(t.Verified), summaryJSON(t.NotDone), summaryJSON(t.DoneMet), ts, t.ID))
+		t.Outcome, summaryJSON(t.Verified), summaryJSON(t.NotDone), summaryJSON(t.DoneMet), howFlow, howParts, ts, t.ID))
 	if err != nil {
 		return err
 	}

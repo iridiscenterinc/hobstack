@@ -1077,3 +1077,65 @@ func TestToolsForNotesRun(t *testing.T) {
 		t.Fatalf("notes tools = %v", names)
 	}
 }
+
+// report_done's how_it_works: a valid one reaches the backend cleaned; wrong shapes, too many parts and long fields
+// are refused with every problem in one answer, and the backend is not called
+func TestReportDoneHowItWorks(t *testing.T) {
+	fb, ts := setup(t)
+	_, resp := rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"report_done","arguments":{"summary":"s","outcome":"o","how_it_works":{"flow":" Cart totals the lines. ","parts":[{"name":"Cart::total","file":"src/Cart.php","role":"sums the lines"},{"name":"tax()","role":"adds VAT"}]}}}}`)
+	if _, isErr := toolText(t, resp); isErr {
+		t.Fatalf("%v", resp)
+	}
+	h := fb.lastReport.HowItWorks
+	if h == nil || h.Flow != "Cart totals the lines." || len(h.Parts) != 2 || h.Parts[0].File != "src/Cart.php" || h.Parts[1].Name != "tax()" || h.Parts[1].File != "" {
+		t.Fatalf("how: %+v", h)
+	}
+	_, resp = rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"report_done","arguments":{"summary":"s","outcome":"o"}}}`)
+	if _, isErr := toolText(t, resp); isErr || fb.lastReport.HowItWorks != nil {
+		t.Fatalf("missing = nil: %v %+v", resp, fb.lastReport.HowItWorks)
+	}
+	calls := len(fb.calls)
+
+	part := `{"name":"f","role":"r"}`
+	many := strings.TrimSuffix(strings.Repeat(part+",", 13), ",")
+	cases := []struct {
+		how  string
+		want []string
+	}{
+		{`"flow and parts"`, []string{"how_it_works must be an object"}},
+		{`[]`, []string{"how_it_works must be an object"}},
+		{`{"flow":3,"parts":{"a":1}}`, []string{"how_it_works.flow must be a string", "how_it_works.parts must be an array"}},
+		{`{"flow":"f","parts":["Cart"]}`, []string{"how_it_works.parts[1] must be an object"}},
+		{`{"flow":"f","parts":[{"name":1,"role":["r"]}]}`, []string{"parts[1].name must be a string", "parts[1].role must be a string"}},
+		{`{"flow":"f","parts":[` + part + `],"extra":1}`, []string{"how_it_works.extra is not a known field"}},
+		{`{"flow":"","parts":[]}`, []string{"how_it_works.flow is required", "how_it_works.parts is required"}},
+		{`{"flow":"f","parts":[` + many + `]}`, []string{"parts has 13 items; the limit is 12"}},
+		{`{"flow":"` + strings.Repeat("a", 601) + `","parts":[{"name":"` + strings.Repeat("n", 81) + `","file":"` + strings.Repeat("p", 201) + `","role":"` + strings.Repeat("r", 161) + `"}]}`,
+			[]string{"flow is 601 characters", "parts[1].name is 81 characters", "parts[1].file is 201 characters", "parts[1].role is 161 characters"}},
+		{`{"flow":"f","parts":[{"name":"a\nb","role":""}]}`, []string{"parts[1].name must be one line", "parts[1].role is required"}},
+	}
+	for i, c := range cases {
+		_, resp := rpc(t, ts, "worker", fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"report_done","arguments":{"summary":"s","outcome":"o","how_it_works":%s}}}`, i+10, c.how))
+		text, isErr := toolText(t, resp)
+		if !isErr {
+			t.Fatalf("case %d accepted", i)
+		}
+		for _, w := range c.want {
+			if !strings.Contains(text, w) {
+				t.Fatalf("case %d: missing %q in %q", i, w, text)
+			}
+		}
+	}
+	if len(fb.calls) != calls {
+		t.Fatalf("the backend should not have been called: %v", fb.calls[calls:])
+	}
+}
+
+// report_done keeps one schema for every caller, with how_it_works in it
+func TestReportDoneSchemaHasHowItWorks(t *testing.T) {
+	props := reportTool.InputSchema["properties"].(map[string]any)
+	how, ok := props["how_it_works"].(map[string]any)
+	if !ok || how["type"] != "object" {
+		t.Fatalf("how_it_works: %v", props["how_it_works"])
+	}
+}

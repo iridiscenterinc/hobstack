@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -113,6 +114,8 @@ type Report struct {
 	Verified []string
 	NotDone  []string
 	Met      []int
+	// HowItWorks: already checked (store.CleanHowItWorks); nil = not given
+	HowItWorks *store.HowItWorks
 }
 
 // argBrief reads and checks goal + done_when (both required in the agents' tools).
@@ -150,6 +153,67 @@ func strictList(args map[string]any, key string) ([]string, error) {
 		out = append(out, s)
 	}
 	return out, nil
+}
+
+// argHow reads report_done's how_it_works: missing or null = nil; otherwise an object {flow, parts: [{name, file,
+// role}]} with strings only, checked by store.CleanHowItWorks. Wrong shapes are refused, never dropped, and every
+// problem comes back in one error.
+func argHow(args map[string]any) (*store.HowItWorks, error) {
+	v, ok := args["how_it_works"]
+	if !ok || v == nil {
+		return nil, nil
+	}
+	obj, ok := v.(map[string]any)
+	if !ok {
+		return nil, errors.New(`how_it_works must be an object like {"flow": "...", "parts": [{"name": "Cart::total", "file": "src/Cart.php", "role": "..."}]}`)
+	}
+	var p []string
+	var h store.HowItWorks
+	switch f := obj["flow"].(type) {
+	case nil:
+	case string:
+		h.Flow = f
+	default:
+		p = append(p, "how_it_works.flow must be a string")
+	}
+	switch raw := obj["parts"].(type) {
+	case nil:
+	case []any:
+		for i, it := range raw {
+			part, ok := it.(map[string]any)
+			if !ok {
+				p = append(p, fmt.Sprintf("how_it_works.parts[%d] must be an object {name, file, role}", i+1))
+				continue
+			}
+			var hp store.HowPart
+			for key, dst := range map[string]*string{"name": &hp.Name, "file": &hp.File, "role": &hp.Role} {
+				switch x := part[key].(type) {
+				case nil:
+				case string:
+					*dst = x
+				default:
+					p = append(p, fmt.Sprintf("how_it_works.parts[%d].%s must be a string", i+1, key))
+				}
+			}
+			h.Parts = append(h.Parts, hp)
+		}
+	default:
+		p = append(p, "how_it_works.parts must be an array of objects {name, file, role}")
+	}
+	for k := range obj {
+		if k != "flow" && k != "parts" {
+			p = append(p, fmt.Sprintf("how_it_works.%s is not a known field (only flow and parts)", k))
+		}
+	}
+	if len(p) > 0 {
+		sort.Strings(p)
+		return nil, errors.New(strings.Join(p, "; "))
+	}
+	clean, err := store.CleanHowItWorks(h)
+	if err != nil {
+		return nil, err
+	}
+	return &clean, nil
 }
 
 // strictInts reads report_done's met: missing or null = empty; whole numbers (or numeric strings), nothing else.
@@ -393,8 +457,12 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 		if rerr != nil {
 			return toolResult(rerr.Error(), true)
 		}
+		how, rerr := argHow(p.Arguments)
+		if rerr != nil {
+			return toolResult(rerr.Error(), true)
+		}
 		text, err = s.backend.ReportDone(c, arg("task"), Report{Summary: arg("summary"), Outcome: outcome,
-			Verified: verified, NotDone: notDone, Met: met})
+			Verified: verified, NotDone: notDone, Met: met, HowItWorks: how})
 		if err == nil && len(left) > 0 {
 			// the report went through: the points stay on the same task (empty task = the current task)
 			extra, lerr := s.backend.LeaveForUser(c, arg("task"), left)

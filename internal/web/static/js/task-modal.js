@@ -12,7 +12,7 @@ import { attachMentions } from "./mentions.js";
 import { onPasteFiles } from "./paste.js";
 import { questionBox } from "./questions.js";
 import { taskSummary } from "./task-summary.js";
-import { hasSummary } from "./task-summary-logic.js";
+import { hasSummary, modifiedFor } from "./task-summary-logic.js";
 import { hooksView } from "./task-hooks.js";
 import { heldNotice } from "./hooks-logic.js";
 
@@ -311,10 +311,13 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
     syncTyping();
 
     // the summary: the status line always, the agents' short fields when the task has them; the todo box moves in with it
-    const sumNow = JSON.stringify([t.status, t.goal, t.doneWhen, t.doneMet, t.outcome, t.verified, t.notDone, data.statusLine]);
+    // the parts' files of "How it works" open the file modal when the task (or a sub-task) modified them
+    const howFile = (file) => { const f = modifiedFor(file, modList); return f ? () => openFile(f) : null; };
+    const sumNow = JSON.stringify([t.status, t.goal, t.doneWhen, t.doneMet, t.outcome, t.verified, t.notDone, t.howItWorks, data.statusLine,
+      t.howItWorks ? modList.map((f) => f.path) : 0]);
     if (sumNow !== summaryKey) {
       summaryKey = sumNow;
-      summaryBox.replaceChildren(taskSummary(t, data.statusLine, STATUS[t.status] || t.status, todoBox));
+      summaryBox.replaceChildren(taskSummary(t, data.statusLine, STATUS[t.status] || t.status, todoBox, howFile));
     }
 
     const note = heldNotice(t, data.hook, project.stages || []);

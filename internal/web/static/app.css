@@ -1183,6 +1183,16 @@ input.np-name { font-size: 20px; font-weight: 650; padding: 13px 16px; }
 .ts-mark { flex: none; width: 1em; text-align: center; color: var(--dim); font-weight: 700; }
 .ts-check.met .ts-mark { color: var(--teal); }
 .ts-bullets li::before { content: "•"; color: var(--dim); margin-right: 8px; }
+.ts-how { display: grid; gap: 8px; min-width: 0; }
+.ts-how-flow { margin: 0; }
+.ts-how-parts { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.ts-how-part { display: grid; gap: 1px; min-width: 0; padding-left: 10px; border-left: 2px solid var(--line); }
+.ts-how-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.ts-how-name { font: 600 13px var(--mono); color: var(--text); overflow-wrap: anywhere; }
+.ts-how-file { font: 12px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+button.ts-how-file { color: var(--soft); text-decoration: underline dotted; text-underline-offset: 3px; }
+button.ts-how-file:hover { color: var(--text); }
+.ts-how-role { color: var(--soft); font-size: 13.5px; }
 .ts-for-you:empty { display: none; }
 .ts-fold { display: block; }
 .ts-fold > summary { cursor: pointer; font: 600 14px var(--sans); color: var(--muted); list-style: revert; }

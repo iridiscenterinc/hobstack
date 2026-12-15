@@ -852,6 +852,15 @@ a status line that fails is logged and the modal opens without it. The summary c
 field in another shape ("a", a JSON-encoded list, a non-string item, met 1.7) is refused, never dropped (mcp strictList / strictInts).
 met stays in report_done's schema on every task (the tool list is per run, not per task). The New task form checks Done when
 (5 items, 120 characters) before sending; server errors say "Done when".
+Done (how it works on tasks): report_done takes an optional how_it_works {flow (max 600), parts (1-12 x {name 80, file 200 relative
+to the agent's folder, role 160})}, the same schema for every caller (mcp.argHow: wrong shapes refused, every problem in one error;
+store.CleanHowItWorks). It is required when the run changed code with Edit / Write (runner.Manager.ChangedFiles; team.isCodeFile: anything but
+docs / text / data / config (.md .txt .json .yaml .toml .lock ...) / images / PDF; unknown run = not required). Saved in tasks.how_flow / how_parts
+(migration 059), replaced only when given (a later report without it keeps the old one); GET /api/tasks/{id} has howItWorks (null = none), the
+light task list and currentTask drop it. The review notes, the reported event's body and the lead's subtask list (subtaskLines) carry it
+compactly (team.howBlock), so a lead composes its own; one line in howSummary. The modal shows "How it works" after Outcome (task-summary.js
+howValue, task-summary-logic.js howOf / modifiedFor, tested): the flow, then each part's name (mono), file and role; a file the task (or a
+sub-task) modified opens the file modal, the others stay plain mono text.
 Later: editable / per-type templates.
 Done (question tasks not left hanging, short design in docs/superpowers/specs/2026-12-10-hobstack-question-tasks-design.md):
 a task made from the answer to a root's chat question is the root's own (taskFromQuestion: ByUser only for an agent with a lead), so

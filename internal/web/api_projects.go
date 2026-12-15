@@ -466,6 +466,7 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 		t.Description, t.Result, t.Feedback = "", "", ""
 		t.Goal, t.Outcome = "", "" // the summary too: only the modal shows it
 		t.DoneWhen, t.Verified, t.NotDone, t.DoneMet = []string{}, []string{}, []string{}, []int{}
+		t.HowItWorks = nil
 		views[i] = taskView{Task: t, FilesChanged: changed[t.ID], Attachments: attached[t.ID], Hook: s.hookOf(t.ID)}
 		if t.RequestID == nil {
 			continue
@@ -495,6 +496,11 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, a := range agents {
 		status, current := s.team.AgentStatus(a, tasks)
+		if current != nil && current.HowItWorks != nil { // a copy: the modal reads it from /api/tasks/{id}
+			light := *current
+			light.HowItWorks = nil
+			current = &light
+		}
 		d.Agents = append(d.Agents, agentView{Agent: a, Roles: store.RolesOf(a, agents), Status: status, ActiveRunID: s.team.ActiveRunID(a.ID), CurrentTask: current,
 			WorkingTaskID: s.team.ActiveTaskID(a.ID)})
 	}

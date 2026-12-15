@@ -162,3 +162,24 @@ func TestSummaryErrorsAllAtOnce(t *testing.T) {
 		}
 	}
 }
+
+// how_it_works is saved with the task and read back; nil stays nil
+func TestTaskHowItWorksRoundTrip(t *testing.T) {
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	task := Task{ProjectID: p.ID, Title: "T", AssigneeID: lead.ID}
+	if err := s.CreateTask(&task); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GetTask(task.ID); got.HowItWorks != nil {
+		t.Fatalf("new task: %+v", got.HowItWorks)
+	}
+	task.HowItWorks = &HowItWorks{Flow: "A calls B.", Parts: []HowPart{{Name: "A", File: "a.go", Role: "starts"}}}
+	if err := s.SaveTask(&task); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.GetTask(task.ID)
+	if got.HowItWorks == nil || got.HowItWorks.Flow != "A calls B." || len(got.HowItWorks.Parts) != 1 || got.HowItWorks.Parts[0] != (HowPart{Name: "A", File: "a.go", Role: "starts"}) {
+		t.Fatalf("%+v", got.HowItWorks)
+	}
+}

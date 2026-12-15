@@ -175,3 +175,84 @@ func (s *Store) OpenWorkRequestsFromTask(taskID int64) ([]string, error) {
 	}
 	return out, rows.Err()
 }
+
+// "How it works" (report_done how_it_works): for a task that changed code, the flow in plain words and the
+// main classes / methods / functions with their file and role, so the user gets the idea without reading the code.
+const (
+	MaxHowFlow     = 600 // the flow: 2-5 sentences
+	MaxHowParts    = 12
+	MaxHowPartName = 80  // Class, Class::method, function, component
+	MaxHowPartFile = 200 // path relative to the agent's folder
+	MaxHowPartRole = 160 // one line
+)
+
+// HowPart is one piece of the code in the flow.
+type HowPart struct {
+	Name string `json:"name"`
+	File string `json:"file"` // optional; relative to the folder of the agent that reported
+	Role string `json:"role"`
+}
+
+// HowItWorks: the flow and the parts; nil on a task without one.
+type HowItWorks struct {
+	Flow  string    `json:"flow"`
+	Parts []HowPart `json:"parts"`
+}
+
+// CleanHowItWorks trims and checks a how_it_works (flow required, 1 to MaxHowParts parts, each with name and
+// role). The flow may span lines; the parts' fields are one line each. All problems come back in one error.
+func CleanHowItWorks(h HowItWorks) (HowItWorks, error) {
+	var p problems
+	flow := strings.TrimSpace(h.Flow)
+	switch n := utf8.RuneCountInString(flow); {
+	case n == 0:
+		p.add(fmt.Errorf("how_it_works.flow is required: 2-5 sentences on how the logic works end to end, max %d characters", MaxHowFlow))
+	case n > MaxHowFlow:
+		p.add(fmt.Errorf("how_it_works.flow is %d characters; the limit is %d", n, MaxHowFlow))
+	}
+	if len(h.Parts) == 0 {
+		p.add(fmt.Errorf("how_it_works.parts is required: 1 to %d items {name, file, role}", MaxHowParts))
+	}
+	if len(h.Parts) > MaxHowParts {
+		p.add(fmt.Errorf("how_it_works.parts has %d items; the limit is %d", len(h.Parts), MaxHowParts))
+	}
+	parts := make([]HowPart, 0, len(h.Parts))
+	for i, it := range h.Parts {
+		at := fmt.Sprintf("how_it_works.parts[%d]", i+1)
+		name, err := cleanLine(at+".name", it.Name, MaxHowPartName)
+		p.add(err)
+		if err == nil && name == "" {
+			p.add(fmt.Errorf("%s.name is required (a class, method, function or component)", at))
+		}
+		file, err := cleanLine(at+".file", it.File, MaxHowPartFile)
+		p.add(err)
+		role, err := cleanLine(at+".role", it.Role, MaxHowPartRole)
+		p.add(err)
+		if err == nil && role == "" {
+			p.add(fmt.Errorf("%s.role is required (what it does in the flow, one line)", at))
+		}
+		parts = append(parts, HowPart{Name: name, File: file, Role: role})
+	}
+	if err := p.err(); err != nil {
+		return HowItWorks{}, err
+	}
+	return HowItWorks{Flow: flow, Parts: parts}, nil
+}
+
+// howColumns encodes a task's how_it_works for the how_flow / how_parts columns ("", "" = none).
+func howColumns(h *HowItWorks) (string, string) {
+	if h == nil {
+		return "", ""
+	}
+	b, _ := json.Marshal(h.Parts)
+	return h.Flow, string(b)
+}
+
+// decodeHow reads the columns back; nil when the task has neither a flow nor parts.
+func decodeHow(flow, parts string) *HowItWorks {
+	list := decodeList[HowPart](parts)
+	if strings.TrimSpace(flow) == "" && len(list) == 0 {
+		return nil
+	}
+	return &HowItWorks{Flow: flow, Parts: list}
+}

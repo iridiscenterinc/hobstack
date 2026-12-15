@@ -24,6 +24,26 @@ type fakeStarter struct {
 	failErr error // if set, the next Start fails with it
 	// activity: how many changes (files + commands) each run has made so far; missing = unknown
 	activity map[string]int
+	// changed: the files each run has modified so far; missing = unknown
+	changed map[string][]string
+}
+
+// ChangedFiles imitates runner.Manager.ChangedFiles for tests.
+func (f *fakeStarter) ChangedFiles(runID string) ([]string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	files, ok := f.changed[runID]
+	return files, ok
+}
+
+// setChanged sets the files a run has modified.
+func (f *fakeStarter) setChanged(runID string, files ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.changed == nil {
+		f.changed = map[string][]string{}
+	}
+	f.changed[runID] = files
 }
 
 // Activity imitates runner.Manager.Activity for tests.

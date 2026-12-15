@@ -559,7 +559,7 @@ func (t *Team) toReview(task *store.Task, assignee store.Agent, agents []store.A
 		}
 		t.emit(task.ProjectID, "task", *task)
 		if ok {
-			t.noteOnTask(*task, boss.ID, clip(fmt.Sprintf("%s (review): %s", headline, task.Result)))
+			t.noteOnTask(*task, boss.ID, clip(fmt.Sprintf("%s (review): %s", headline, task.Result+howSuffix(*task))))
 		}
 		return boss, nil
 	}
@@ -603,9 +603,9 @@ func (t *Team) toReview(task *store.Task, assignee store.Agent, agents []store.A
 	case !hasWho:
 		t.note(task.ProjectID, assignee.ID, noDeciderText(*task, assignee), true)
 	case task.ReviewStage == store.StageReviewer:
-		t.noteOnTask(*task, who.ID, clip(fmt.Sprintf("%s. Check it with review_approve or review_reject: %s", headline, task.Result)))
+		t.noteOnTask(*task, who.ID, clip(fmt.Sprintf("%s. Check it with review_approve or review_reject: %s", headline, task.Result+howSuffix(*task))))
 	default:
-		t.noteOnTask(*task, who.ID, clip(fmt.Sprintf("%s (review): %s", headline, task.Result)))
+		t.noteOnTask(*task, who.ID, clip(fmt.Sprintf("%s (review): %s", headline, task.Result+howSuffix(*task))))
 	}
 	t.emit(task.ProjectID, "task", *task)
 	return who, nil
@@ -968,6 +968,15 @@ func (t *Team) ReportDone(c mcp.Caller, ref string, r mcp.Report) (msg string, r
 		return "", err
 	}
 	task.Outcome, task.Verified, task.NotDone, task.DoneMet = outcome, verified, notDone, met
+	// how it works: replaces the previous one only when given (a report after a send-back that changed no code keeps
+	// it); required when this run changed code files (not for a root reporting to the user: refused below anyway)
+	if r.HowItWorks != nil {
+		task.HowItWorks = r.HowItWorks
+	} else if worker.ParentID != nil || task.RequestID != nil || task.StageID != nil {
+		if code := t.codeChanged(c.RunID); len(code) > 0 {
+			return "", missingHowError(code)
+		}
+	}
 	// the report is recorded on every successful path below: tell the hooks with the saved task (still under t.work)
 	defer func() {
 		if rerr == nil {
@@ -1070,6 +1079,9 @@ func summaryChecklist(task store.Task) string {
 		for _, it := range task.NotDone {
 			b.WriteString("\n- " + it)
 		}
+	}
+	if h := howBlock(task, ""); h != "" {
+		b.WriteString("\n\n" + h)
 	}
 	return b.String()
 }
