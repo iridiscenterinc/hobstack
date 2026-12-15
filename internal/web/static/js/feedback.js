@@ -1,7 +1,7 @@
 import { el, toast } from "./ui.js";
 import { api } from "./api.js";
 import { introDone } from "./onboarding.js";
-import { feedbackURL } from "./feedback-logic.js";
+import { feedbackURL, fitLog } from "./feedback-logic.js";
 
 // feedback.js: the weekly "What's missing in HobStack?" popup. Send opens GitHub's new issue page prefilled with the text
 // (the user submits it there); Send, Later, Esc and a click outside ask again in a week (app.json, per machine).
@@ -39,16 +39,20 @@ export async function openFeedback(st, { auto = false, kind = "feedback" } = {})
   const text = el("textarea", { class: "fb-text", rows: bug ? 9 : 7, maxlength: 4000, "aria-label": bug ? "The bug" : "Your feedback",
     placeholder: bug ? "What happened, what you expected, and the steps to make it happen again…"
       : "A feature you miss, something that gets in the way, an idea…",
-    oninput: () => { send.disabled = !text.value.trim(); } });
+    oninput: () => { send.disabled = !text.value.trim(); logPart?.update(); } });
   const send = el("button", { type: "button", class: "btn small primary", disabled: true, onclick: onSend }, "Send on GitHub");
+  // a bug report offers the app log's last lines (redacted by the server), shown before they are sent
+  const logPart = bug ? logSection(() => [st.repo, text.value.trim() || " ", st.version, st.os, kind]) : null;
   const box = el("div", { class: "upd-box fb-box", role: "dialog", "aria-modal": "true", "aria-label": bug ? "Report a bug" : "Feedback" },
     el("div", { class: "upd-head" },
       el("h2", {}, bug ? "Report a bug" : "What's missing in HobStack?"),
       el("button", { type: "button", class: "btn small ghost", "aria-label": "Close", onclick: () => close(true) }, "✕")),
     el("p", { class: "hint" }, (bug ? "Describe what went wrong. " : "Tell us what you would add or improve. ") +
-      "Send opens a new issue on GitHub with your text, the HobStack version and your OS; you check it and submit it there " +
+      "Send opens a new issue on GitHub with your text, the HobStack version and your OS" + (bug ? " (and the log, if ticked)" : "") +
+      "; you check it and submit it there " +
       "(a GitHub account is needed)" + (bug ? ". Screenshots can be pasted there." : ".")),
     text,
+    logPart?.node,
     el("div", { class: "upd-actions fb-actions" },
       auto && el("button", { type: "button", class: "btn small ghost", onclick: stopAsking }, "Don't ask again"),
       el("span", { class: "fb-gap" }),
@@ -70,7 +74,7 @@ export async function openFeedback(st, { auto = false, kind = "feedback" } = {})
   function onSend() {
     const value = text.value.trim();
     if (!value) return;
-    window.open(feedbackURL(st.repo, value, st.version, st.os, kind), "_blank", "noopener");
+    window.open(feedbackURL(st.repo, value, st.version, st.os, kind, logPart?.lines() || []), "_blank", "noopener");
     // feedback sent by hand also moves the weekly question; a bug report does not
     if (!bug) api("/api/feedback", { method: "PUT", body: { snooze: true } }).catch(() => {});
     close(false);
@@ -87,6 +91,33 @@ export async function openFeedback(st, { auto = false, kind = "feedback" } = {})
   document.addEventListener("keydown", onKey, true);
   document.body.append(overlay);
   text.focus();
+}
+
+// logSection: "Include the recent log" for a bug report: a tick (on), what exactly goes into the issue (the newest lines
+// that fit in GitHub's address, re-counted as the text grows) and Show log file, to drag the whole file into the issue.
+// args() = [repo, text, version, os, kind] for fitLog. lines() = what to send ([] when unticked or there is no log).
+function logSection(args) {
+  let all = [];
+  const tick = el("input", { type: "checkbox", checked: true, "aria-label": "Include the recent log" });
+  const count = el("span", { class: "hint" });
+  const pre = el("pre", { class: "fb-log-pre" });
+  const sent = () => (tick.checked ? fitLog(...args(), all) : []);
+  const update = () => {
+    const lines = fitLog(...args(), all);
+    count.textContent = all.length ? `last ${lines.length} lines · folders in your home show as ~, tokens are hidden` : "no log yet";
+    pre.textContent = lines.join("\n");
+    tick.disabled = !all.length;
+  };
+  const reveal = el("button", { type: "button", class: "link-btn", onclick: async () => {
+    try { await api("/api/feedback/log/reveal", { method: "POST" }); } catch (err) { toast(err.message); }
+  } }, "Show log file");
+  const node = el("div", { class: "fb-log" },
+    el("label", { class: "fb-log-row" }, tick, el("span", {}, "Include the recent HobStack log"), count),
+    el("details", { class: "fb-log-details" }, el("summary", {}, "See what is sent"), pre),
+    el("p", { class: "hint" }, "For the whole file: ", reveal, ", then drag it into the issue on GitHub."));
+  api("/api/feedback/log").then((r) => { all = r.lines || []; update(); }).catch(() => { node.hidden = true; });
+  update();
+  return { node, update, lines: sent };
 }
 
 // feedbackRows: the rows of Settings > General > Feedback ("Ask every week" and "Send feedback")

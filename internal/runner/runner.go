@@ -183,6 +183,24 @@ func NewManager(claudeBin, logDir string) *Manager {
 	}
 }
 
+// RemoveEmptyLogs deletes the empty run logs in dir, left by runs that never started (versions before 1.6
+// created the file before starting claude). Call it at startup, before any run. Returns how many it removed.
+func RemoveEmptyLogs(dir string) int {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range entries {
+		if e.Type().IsRegular() && filepath.Ext(e.Name()) == ".jsonl" {
+			if info, err := e.Info(); err == nil && info.Size() == 0 && os.Remove(filepath.Join(dir, e.Name())) == nil {
+				n++
+			}
+		}
+	}
+	return n
+}
+
 func (m *Manager) Get(id string) (*Run, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -288,6 +306,7 @@ func (m *Manager) Start(spec Spec, onDone func(Outcome)) (*Run, error) {
 
 	if err := cmd.Start(); err != nil {
 		logFile.Close()
+		os.Remove(logFile.Name()) // nothing ran: no empty run log (the error goes to the app log through the caller)
 		cancel()
 		release()
 		if n := cmdLineLen(bin, spec.Args); runtime.GOOS == "windows" && n > winCmdLineMax {

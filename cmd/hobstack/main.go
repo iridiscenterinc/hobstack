@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -118,18 +119,24 @@ func main() {
 // background: started without a terminal (Windows: the GUI exe or only its own console): the log in a file, errors in a MessageBox.
 var background bool
 
-// logToFile sends the log (and stdout / stderr) to <date>/hobstack.log; over 10 MB it moves it to .1.
-func logToFile(paths config.Paths) error {
+// logToFile sends the log to <data>/hobstack.log (over 10 MB it moves it to .1), so a problem on a user's machine
+// leaves a trace that a bug report can carry. In the background stdout / stderr go there too; with a terminal
+// (tee) the log also stays on the terminal.
+func logToFile(paths config.Paths, tee bool) error {
 	if err := os.MkdirAll(paths.Root, 0o755); err != nil {
 		return err
 	}
-	path := filepath.Join(paths.Root, config.AppName+".log")
+	path := paths.LogFile()
 	if info, err := os.Stat(path); err == nil && info.Size() > 10<<20 {
 		os.Rename(path, path+".1")
 	}
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err
+	}
+	if tee {
+		log.SetOutput(io.MultiWriter(os.Stderr, f))
+		return nil
 	}
 	log.SetOutput(f)
 	os.Stdout, os.Stderr = f, f
@@ -259,11 +266,14 @@ func start(args []string) error {
 	if err != nil {
 		return err
 	}
-	if background {
-		if err := logToFile(paths); err != nil {
+	if err := logToFile(paths, !background); err != nil {
+		if background {
 			messageBox("HobStack cannot write its log: " + err.Error())
+		} else {
+			log.Printf("cannot write the log file: %v", err)
 		}
 	}
+	log.Printf("HobStack %s on %s/%s", config.Version, runtime.GOOS, runtime.GOARCH)
 	if err := paths.Ensure(); err != nil {
 		return fmt.Errorf("cannot create %s: %w", paths.Root, err)
 	}
@@ -306,6 +316,9 @@ func start(args []string) error {
 	url := "http://" + ln.Addr().String() // the real port, not the one from the flag
 
 	hub := events.NewHub()
+	if n := runner.RemoveEmptyLogs(paths.Logs); n > 0 {
+		log.Printf("removed %d empty run logs (runs that never started)", n)
+	}
 	mgr := runner.NewManager(claudeBin, paths.Logs)
 	tm := team.New(st, mgr, hub, url)
 	if claudeBin == "" {
@@ -434,7 +447,7 @@ func start(args []string) error {
 			}()
 		}
 		// Settings > App: start at login and Quit (HobStack also runs without a terminal)
-		logFile := filepath.Join(paths.Root, config.AppName+".log")
+		logFile := paths.LogFile()
 		webSrv.SetApp(exe, home, paths.Root, logFile, stop)
 		// an official version starts at login by itself, until the user chooses otherwise in Settings;
 		// local builds (dev, git describe) do not, so the login is not tied to a working binary

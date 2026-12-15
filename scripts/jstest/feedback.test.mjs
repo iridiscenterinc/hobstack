@@ -1,7 +1,7 @@
 // Tests for the feedback popup's issue URL. Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { feedbackTitle, feedbackURL, MAX_TITLE, MAX_TEXT } from "../../internal/web/static/js/feedback-logic.js";
+import { feedbackTitle, feedbackURL, fitLog, MAX_TITLE, MAX_TEXT, MAX_URL } from "../../internal/web/static/js/feedback-logic.js";
 
 test("title is the first non-empty line", () => {
   assert.equal(feedbackTitle("\n\n  Dark mode for the map  \nmore text"), "Dark mode for the map");
@@ -41,4 +41,28 @@ test("a bug report uses the bug template and its own fallback title", () => {
   assert.equal(u.searchParams.get("title"), "Board freezes");
   assert.equal(feedbackTitle("", "bug"), "Bug report");
   assert.equal(new URL(feedbackURL("o/r", "x", "1", "linux", "nope")).searchParams.get("template"), "feedback.md");
+});
+
+test("a bug report carries the newest log lines that fit, folded", () => {
+  const log = Array.from({ length: 200 }, (_, i) => `2026/12/15 10:00:${String(i).padStart(3, "0")} line ${i} ` + "x".repeat(60));
+  const url = feedbackURL("o/r", "Carmen does not start", "1.5.1", "windows", "bug", log);
+  assert.ok(url.length <= MAX_URL, `url ${url.length}`);
+  const body = new URL(url).searchParams.get("body");
+  assert.match(body, /<details><summary>HobStack log \(last \d+ lines\)<\/summary>/);
+  assert.ok(body.includes("line 199 "), "the newest line is kept");
+  assert.ok(!body.includes("line 0 "), "the oldest lines are dropped first");
+  const kept = fitLog("o/r", "Carmen does not start", "1.5.1", "windows", "bug", log);
+  assert.equal(kept[kept.length - 1], log[199]);
+  assert.ok(body.includes(`last ${kept.length} lines`));
+});
+
+test("no log, or nothing fits: the body has no log section", () => {
+  assert.ok(!new URL(feedbackURL("o/r", "x", "1", "linux", "bug", [])).searchParams.get("body").includes("<details>"));
+  const huge = ["y".repeat(20000)];
+  assert.ok(!new URL(feedbackURL("o/r", "x", "1", "linux", "bug", huge)).searchParams.get("body").includes("<details>"));
+});
+
+test("a ``` in the log cannot close the code block", () => {
+  const body = new URL(feedbackURL("o/r", "x", "1", "linux", "bug", ["before ``` after"])).searchParams.get("body");
+  assert.equal(body.split("```").length - 1, 2);
 });

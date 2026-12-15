@@ -2,6 +2,7 @@ package team
 
 import (
 	"fmt"
+	"log"
 
 	"hobstack/internal/store"
 )
@@ -20,6 +21,7 @@ func (t *Team) authFailed(ar activeRun, a store.Agent, msg string) error {
 			label = "Claude account " + acct.Name
 		}
 	}
+	log.Printf("project %d: %s (agent %s) failed to sign in: %s; the project is paused", ar.projectID, label, a.Name, msg)
 	if err := t.st.SetPaused(ar.projectID, true); err != nil {
 		return err
 	}

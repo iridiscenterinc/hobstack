@@ -54,6 +54,9 @@ type Paths struct {
 	Workspaces string // default working folders; not created here
 }
 
+// LogFile is the app's own log (startup, errors, failed runs), in the data folder. Sent with bug reports.
+func (p Paths) LogFile() string { return filepath.Join(p.Root, AppName+".log") }
+
 func Default() (Paths, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {

@@ -114,6 +114,14 @@ the first 4 are seen and "+N", which opens the list of the rest.
 Done (Stats, spec in docs/superpowers/specs/2026-10-08-foreman-project-stats-design.md): the Stats tab on the project
 (Today / 7d / 30d / All): spend and tokens per agent and per day, tasks created/finished, median to Done,
 runs' success rate, files and commands, questions; store.ProjectStats + GET /api/projects/{id}/stats, SVG charts in stats.js.
+Done (logs for bug reports): the app log <data>/hobstack.log (config.Paths.LogFile, over 10 MB moved to .1) is always written, also with a
+terminal (then tee to stderr; cmd/hobstack logToFile); the first line has the version and OS / arch. Failures that pause a project go to it
+(Cannot start <agent>, Claude sign-in failures) and so does every failed run (project, run id, agent, the error's first line). A claude that
+cannot start leaves no run log (runner.Start removes the file it created; runner.RemoveEmptyLogs sweeps the empty ones of older versions at
+startup). Report a bug offers "Include the recent HobStack log" (on): GET /api/feedback/log gives the last 200 lines, redacted (web.redactLogLine:
+the home folder -> ~, /mcp/<token>, /mcp-proxy/<secret>, sk-ant-..., Bearer, token= / secret= / password= / api_key= values -> <hidden>);
+feedback-logic.js fitLog keeps the newest lines that fit in GitHub's address (MAX_URL 7500, oldest dropped first) and feedbackURL adds them as a
+folded <details> block; the popup shows exactly what is sent, and Show log file (POST /api/feedback/log/reveal) reveals the whole file to drag in.
 Done (why a team stopped): a run that cannot start (team.startFailed) pauses the project with store.PauseWithReason (projects.pause_reason, migration 060; every SetPaused clears it): the board's paused line reads "Paused: Cannot start <agent>: <cause>. Fix it, then Start team" in red, and the chat note keeps the cause. Long event rows in chat (cut at the first ": ") have a more / less toggle with the full text.
 Done (no pause at startup): on restart the old runs become interrupted, the tasks in progress go back to Queued and
 the teams start by themselves (Recover wakes the projects and the deciders). The pause is set only by the user (Stop team) or by a run

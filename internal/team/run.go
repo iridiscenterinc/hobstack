@@ -386,6 +386,9 @@ func (t *Team) finish(agentID int64, hash string, o runner.Outcome) {
 		return
 	}
 
+	if o.Status == "failed" {
+		log.Printf("project %d: run %s of agent %d failed: %s", ar.projectID, o.RunID, agentID, firstLine(o.Error, 300))
+	}
 	if err := t.recordOutcome(ar, agentID, hash, o); err != nil {
 		log.Printf("finishing run %s: %v", o.RunID, err)
 	}
@@ -964,4 +967,17 @@ func shortDetail(s string) string {
 		return string(r[:120]) + "..."
 	}
 	return s
+}
+
+// firstLine: the first non-empty line of s, cut to max bytes (for one-line log entries).
+func firstLine(s string, max int) string {
+	for _, l := range strings.Split(s, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			if len(l) > max {
+				l = l[:max] + "…"
+			}
+			return l
+		}
+	}
+	return "(no error text)"
 }

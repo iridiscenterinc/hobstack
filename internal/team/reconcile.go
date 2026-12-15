@@ -640,6 +640,7 @@ func (t *Team) delivered(projectID int64, msgs []store.Message) error {
 // We pause the project so we do not retry in a loop, and explain in the thread.
 func (t *Team) startFailed(p store.Project, notify, a store.Agent, cause error) error {
 	reason := fmt.Sprintf("Cannot start %s: %v", a.Name, cause)
+	log.Printf("project %d (%s): %s; the project is paused", p.ID, p.Name, reason)
 	if err := t.st.PauseWithReason(p.ID, reason); err != nil {
 		return err
 	}
