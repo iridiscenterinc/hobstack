@@ -28,22 +28,26 @@ function busyScreen() {
 }
 
 // openFeedback: the popup. st = GET /api/feedback (fetched here when missing: Settings > Send feedback).
-export async function openFeedback(st, { auto = false } = {}) {
+// kind "bug" = the bug report (Report a bug in the side menu and Settings): other texts, the bug.md template.
+export async function openFeedback(st, { auto = false, kind = "feedback" } = {}) {
   if (open) return;
   if (!st) {
     try { st = await api("/api/feedback"); } catch (err) { toast(err.message); return; }
   }
   open = true;
-  const text = el("textarea", { class: "fb-text", rows: 7, maxlength: 4000, "aria-label": "Your feedback",
-    placeholder: "A feature you miss, something that gets in the way, an idea…",
+  const bug = kind === "bug";
+  const text = el("textarea", { class: "fb-text", rows: bug ? 9 : 7, maxlength: 4000, "aria-label": bug ? "The bug" : "Your feedback",
+    placeholder: bug ? "What happened, what you expected, and the steps to make it happen again…"
+      : "A feature you miss, something that gets in the way, an idea…",
     oninput: () => { send.disabled = !text.value.trim(); } });
   const send = el("button", { type: "button", class: "btn small primary", disabled: true, onclick: onSend }, "Send on GitHub");
-  const box = el("div", { class: "upd-box fb-box", role: "dialog", "aria-modal": "true", "aria-label": "Feedback" },
+  const box = el("div", { class: "upd-box fb-box", role: "dialog", "aria-modal": "true", "aria-label": bug ? "Report a bug" : "Feedback" },
     el("div", { class: "upd-head" },
-      el("h2", {}, "What's missing in HobStack?"),
+      el("h2", {}, bug ? "Report a bug" : "What's missing in HobStack?"),
       el("button", { type: "button", class: "btn small ghost", "aria-label": "Close", onclick: () => close(true) }, "✕")),
-    el("p", { class: "hint" }, "Tell us what you would add or improve. Send opens a new issue on GitHub with your text, the HobStack " +
-      "version and your OS; you check it and submit it there (a GitHub account is needed)."),
+    el("p", { class: "hint" }, (bug ? "Describe what went wrong. " : "Tell us what you would add or improve. ") +
+      "Send opens a new issue on GitHub with your text, the HobStack version and your OS; you check it and submit it there " +
+      "(a GitHub account is needed)" + (bug ? ". Screenshots can be pasted there." : ".")),
     text,
     el("div", { class: "upd-actions fb-actions" },
       auto && el("button", { type: "button", class: "btn small ghost", onclick: stopAsking }, "Don't ask again"),
@@ -66,8 +70,9 @@ export async function openFeedback(st, { auto = false } = {}) {
   function onSend() {
     const value = text.value.trim();
     if (!value) return;
-    window.open(feedbackURL(st.repo, value, st.version, st.os), "_blank", "noopener");
-    api("/api/feedback", { method: "PUT", body: { snooze: true } }).catch(() => {});
+    window.open(feedbackURL(st.repo, value, st.version, st.os, kind), "_blank", "noopener");
+    // feedback sent by hand also moves the weekly question; a bug report does not
+    if (!bug) api("/api/feedback", { method: "PUT", body: { snooze: true } }).catch(() => {});
     close(false);
     toast("Opened GitHub: check the issue and submit it there. Thank you!", "ok");
   }
@@ -97,7 +102,9 @@ export function feedbackRows(settingRow, toggle) {
           draw();
         })),
       settingRow("Send feedback", "Opens a new GitHub issue with your text, whenever you like.",
-        el("button", { type: "button", class: "btn small", onclick: () => openFeedback(st) }, "Send feedback…")));
+        el("button", { type: "button", class: "btn small", onclick: () => openFeedback(st) }, "Send feedback…")),
+      settingRow("Report a bug", "Opens a new GitHub issue labeled bug, with the HobStack version and your OS.",
+        el("button", { type: "button", class: "btn small", onclick: () => openFeedback(st, { kind: "bug" }) }, "Report a bug…")));
   }
   draw();
   return box;

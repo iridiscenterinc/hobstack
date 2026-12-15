@@ -164,6 +164,8 @@ const MENU_ICONS = {
   library: ["M2.5 2.5h3v11h-3z", "M5.5 2.5h3v11h-3z", "M9.2 3.2l2.9-.8 2.4 10.6-2.9.8z"],
   gallery: ["M8 1.8l5.7 3.1v6.2L8 14.2l-5.7-3.1V4.9z", "M2.3 4.9L8 8l5.7-3.1", "M8 8v6.2"],
   mods: ["M2.5 2.5h4.5v4.5h-4.5z", "M9 2.5h4.5v4.5h-4.5z", "M2.5 9h4.5v4.5h-4.5z", "M11.25 9.2v4.1M9.2 11.25h4.1"],
+  feedback: ["M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"],
+  bug: ["M5.5 6.5a2.5 2.5 0 0 1 5 0v3.5a2.5 2.5 0 0 1-5 0z", "M6.5 4.3l-1-1.3M9.5 4.3l1-1.3M5.5 8H3M13 8h-2.5M5.5 11l-2 1.5M10.5 11l2 1.5M8 6.5v6"],
   settings: ["M8 5.6a2.4 2.4 0 1 0 0 4.8a2.4 2.4 0 1 0 0-4.8z",
     "M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M3.4 12.6l1.3-1.3M11.3 4.7l1.3-1.3"],
 };
@@ -179,7 +181,16 @@ function sideMenu() {
       svg("svg", { class: "side-icon", width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor",
         "stroke-width": 1.4, "stroke-linejoin": "round", "stroke-linecap": "round", "aria-hidden": "true" },
         MENU_ICONS[id].map((d) => svg("path", { d }))),
-      el("span", { class: "side-label" }, label))));
+      el("span", { class: "side-label" }, label))),
+    // feedback and bug report: both open a prefilled GitHub issue (feedback.js, loaded on click: it imports ui.js)
+    el("div", { class: "side-extra" },
+      [["feedback", "Feedback"], ["bug", "Report a bug"]].map(([kind, label]) => el("button", { type: "button",
+        class: "side-link side-action", title: label,
+        onclick: () => import("./feedback.js").then((m) => m.openFeedback(null, { kind })) },
+        svg("svg", { class: "side-icon", width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor",
+          "stroke-width": 1.4, "stroke-linejoin": "round", "stroke-linecap": "round", "aria-hidden": "true" },
+          MENU_ICONS[kind].map((d) => svg("path", { d }))),
+        el("span", { class: "side-label" }, label)))));
 }
 
 function barRow2(nav, right, withField = true, omniCtx = () => null) {

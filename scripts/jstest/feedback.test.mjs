@@ -34,3 +34,11 @@ test("a very long text is cut", () => {
   const body = new URL(feedbackURL("o/r", "z".repeat(MAX_TEXT + 500), "1.0.0", "linux")).searchParams.get("body");
   assert.ok(body.startsWith("z".repeat(MAX_TEXT) + "…\n\n---\n"));
 });
+
+test("a bug report uses the bug template and its own fallback title", () => {
+  const u = new URL(feedbackURL("o/r", "Board freezes\nwhen dragging", "1.5.0", "darwin", "bug"));
+  assert.equal(u.searchParams.get("template"), "bug.md");
+  assert.equal(u.searchParams.get("title"), "Board freezes");
+  assert.equal(feedbackTitle("", "bug"), "Bug report");
+  assert.equal(new URL(feedbackURL("o/r", "x", "1", "linux", "nope")).searchParams.get("template"), "feedback.md");
+});

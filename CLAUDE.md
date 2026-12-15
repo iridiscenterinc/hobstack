@@ -787,7 +787,7 @@ template=feedback.md: .github/ISSUE_TEMPLATE/feedback.md gives the label feedbac
 feedbackAsk (nil = on); GET /api/feedback {due, ask, repo, version, os} (the first call only sets next = now + 7 days, web.feedbackDue),
 PUT {ask?, snooze?} (snooze = now + 7 days: Send, Later, Esc, outside click). app.js calls maybeAskFeedback after the first route: once per
 page load, 5 s later, only after the intro and never over .cs-overlay / .upd-overlay / .modal-overlay. Settings > General > Feedback: the
-weekly switch and Send feedback… (the same popup at any time).
+weekly switch and Send feedback… (the same popup at any time). Report a bug: the same popup with kind "bug" (other texts, template=bug.md: .github/ISSUE_TEMPLATE/bug.md gives the label bug; it does not move the weekly question), in Settings > General > Feedback and, with Feedback, under the side menu's links (ui.js sideMenu .side-extra, shown only with menu side; feedback.js imported on click).
 Done (write and shell always on): every agent has the tools write and shell, whatever its row says: store.AlwaysTools,
 added by scanAgent / insertAgent / toolsJSON (store.WithAlwaysTools), so the wizard, add_agent, packages and old agents all get them.
 Shell still goes through the command rules and the fixed denials; a run with no task stays read-only (prompt.ReadOnlyTools drops

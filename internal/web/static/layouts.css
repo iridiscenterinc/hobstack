@@ -159,6 +159,11 @@
     border: 1px solid transparent; color: var(--muted); text-decoration: none; font-size: 13.5px; font-weight: 500;
     transition: background-color .18s ease, color .18s ease, border-color .18s ease; }
   html[data-menu="side"] .side-icon { flex: none; }
+  /* Feedback / Report a bug: buttons styled as links, under a thin line, a little quieter */
+  html[data-menu="side"] .side-extra { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+  html[data-menu="side"] .side-action { width: 100%; background: none; font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+  html[data-menu="side"][data-nav="rail"] .side-extra { align-items: center; }
+  html[data-menu="side"][data-nav="rail"] .side-action { width: 40px; }
   html[data-menu="side"] .side-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* hover and the active link: like the project tabs in the column */
   html[data-menu="side"] .side-link:hover { color: var(--text); background: rgba(255, 255, 255, .035); }
