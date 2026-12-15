@@ -1,4 +1,5 @@
-import { agentText } from "./md.js";
+import { renderMarkdown } from "./md.js";
+import { structureQuestion } from "./question-logic.js";
 import { api } from "./api.js";
 import { el, toast } from "./ui.js";
 
@@ -43,9 +44,17 @@ export function questionBox(q, { agentName, avatar, taskRef, onDone }) {
   const options = q.options || [];
   return el("div", { class: "question" },
     el("div", { class: "question-head" }, avatar || null, el("strong", {}, agentName), taskRef ? " · " + taskRef : null),
-    el("p", { class: "question-text" }, agentText(q.text)),
+    qText(q.text),
     options.length ? el("div", { class: "actions" }, options.map((o) => button(o, "btn small", () => send(o)))) : null,
     el("div", { class: "question-answer" }, answer,
       button("Send", "btn primary small", () => send(answer.value)),
       button("Dismiss", "btn small", dismiss)));
+}
+
+// qText: the question as markdown (lists, bold labels, code), so a long question reads in
+// blocks instead of one wall of text; plain-line questions are structured first.
+function qText(text) {
+  const md = renderMarkdown(structureQuestion(text));
+  md.classList.add("question-text", "question-md");
+  return md;
 }

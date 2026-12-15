@@ -417,11 +417,11 @@ var askUserTool = Tool{
 	Name:        "ask_user",
 	Description: "Ask the user a question when you need a decision or information only they can give (not for denied commands: those reach the user on their own). After calling it, stop: the answer arrives later as a message. Do not call report_done while you wait.",
 	InputSchema: schema([]string{"question"}, map[string]any{
-		"question": str("The question, clear and self-contained (what you need and why)"),
+		"question": str("The question, clear and self-contained (what you need and why). Shown as markdown: one or two lines of context, then the question itself; steps as a numbered list, each option you describe as its own line starting with a bold label (**Option A:** ...); no long paragraphs"),
 		"options": map[string]any{
 			"type":        "array",
 			"items":       map[string]any{"type": "string"},
-			"description": "Optional: 2-4 short answers the user can pick with one click",
+			"description": "Optional: 2-4 short answers the user can pick with one click (the button labels; explain them in the question)",
 		},
 	}),
 }

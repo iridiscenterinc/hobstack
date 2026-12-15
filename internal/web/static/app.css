@@ -398,6 +398,8 @@ input:disabled, textarea:disabled, select:disabled { opacity: .55; }
 .question-head strong { color: var(--amber); font-weight: 700; }
 .question-head .avatar { text-transform: none; letter-spacing: 0; }
 .question-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; }
+.question-md { white-space: normal; gap: 10px; }
+.question-md ol, .question-md ul { gap: 6px; }
 .question-answer { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
 .question-answer textarea { flex: 1 1 100%; min-width: 0; min-height: 64px; }
 .question-answer .btn:first-of-type { margin-left: auto; }

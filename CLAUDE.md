@@ -46,6 +46,7 @@ added with store.AddAgents.
 Done ("Needs you", spec in docs/superpowers/specs/2026-09-30-foreman-needs-you-design.md): the MCP tool ask_user;
 open questions appear on the project, on the card, in chat and on the agent; the answer wakes the agent and puts the task back in
 the queue (a task that waits for an answer is not re-queued on Stop team / restart).
+The question text is drawn as markdown (questions.js qText); question-logic.js structureQuestion (tested) first turns plain "(1) ..." lines into a numbered list and short "Label: text" lines into a bold label opening a paragraph, and ask_user's description asks for that shape.
 Questions live in Needs you and on their task, not in chat: a task question leaves no chat row, is answered in the task modal (the
 question box replaces the comments form) and its answer note (reply + task_id) is hidden from chat. A question asked in chat
 (no task) leaves only the short "Asked you" row; answering it creates a Queued task for the agent (team/question_task.go
