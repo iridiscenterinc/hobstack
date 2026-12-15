@@ -25,6 +25,8 @@ func (f *fakeBackend) CreateTask(c Caller, title, desc, assignee, continues, sta
 	f.calls = append(f.calls, "create_task|"+title+"|"+desc+"|"+assignee+"|"+continues)
 	return "Created T-1 for " + assignee, f.err
 }
+func (f *fakeBackend) TakeTask(c Caller, task string) (string, error) { return "took " + task, nil }
+
 func (f *fakeBackend) StartTask(c Caller, title, desc, continues string, b TaskBrief) (string, error) {
 	f.lastBrief = b
 	f.calls = append(f.calls, "start_task|"+title+"|"+desc+"|"+continues)
@@ -375,19 +377,19 @@ func TestToolsListByRole(t *testing.T) {
 		}
 		return out
 	}
-	if got := strings.Join(names("lead"), ","); got != "create_task,list_tasks,accept_task,send_back,start_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := strings.Join(names("lead"), ","); got != "create_task,list_tasks,accept_task,send_back,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("lead: %s", got)
 	}
 	if got := strings.Join(names("worker"), ","); got != "report_done,tick_left_for_user,comment_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("worker: %s", got)
 	}
-	if got := strings.Join(names("sublead"), ","); got != "create_task,list_tasks,accept_task,send_back,report_done,tick_left_for_user,comment_task,start_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := strings.Join(names("sublead"), ","); got != "create_task,list_tasks,accept_task,send_back,report_done,tick_left_for_user,comment_task,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("sublead: %s", got)
 	}
-	if got := strings.Join(names("reviewer"), ","); got != "report_done,review_approve,review_reject,tick_left_for_user,comment_task,start_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := strings.Join(names("reviewer"), ","); got != "report_done,review_approve,review_reject,tick_left_for_user,comment_task,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("reviewer: %s", got)
 	}
-	if got := strings.Join(names("solo"), ","); got != "start_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := strings.Join(names("solo"), ","); got != "start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("solo: %s", got)
 	}
 }
@@ -645,11 +647,11 @@ func TestAddAgentTools(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	if got := names("leadadd"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,start_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := names("leadadd"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("leadadd: %s", got)
 	}
 	// root without a team: create_task + list_tasks so it can give work to the new agent, without accept/send_back
-	if got := names("rootsolo"); got != "create_task,list_tasks,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,start_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := names("rootsolo"); got != "create_task,list_tasks,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("rootsolo: %s", got)
 	}
 	for _, token := range []string{"worker", "sublead", "setup"} {
@@ -690,10 +692,10 @@ func TestLinkedProjectTools(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	if got := names("linkedworker"); got != "report_done,list_linked_projects,ask_project,tick_left_for_user,comment_task,start_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := names("linkedworker"); got != "report_done,list_linked_projects,ask_project,tick_left_for_user,comment_task,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("linkedworker: %s", got)
 	}
-	if got := names("linkedlead"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,list_linked_projects,ask_project,reply_to_project,request_project_work,start_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := names("linkedlead"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,list_linked_projects,ask_project,reply_to_project,request_project_work,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("linkedlead: %s", got)
 	}
 	// root in a run on a task coming from another project: report_done even without a boss
@@ -1137,5 +1139,24 @@ func TestReportDoneSchemaHasHowItWorks(t *testing.T) {
 	how, ok := props["how_it_works"].(map[string]any)
 	if !ok || how["type"] != "object" {
 		t.Fatalf("how_it_works: %v", props["how_it_works"])
+	}
+}
+
+// a root on a task reports it with report_done (to the user's Review); take_task only in runs without a task
+func TestRootTaskToolsHaveReport(t *testing.T) {
+	names := func(c Caller) string {
+		var out []string
+		for _, tl := range toolsFor(c) {
+			out = append(out, tl.Name)
+		}
+		return "," + strings.Join(out, ",") + ","
+	}
+	onTask := names(Caller{ProjectID: 1, AgentID: 1, TaskID: 9, IsRoot: true, CanAddAgents: true})
+	if !strings.Contains(onTask, ",report_done,") || strings.Contains(onTask, ",take_task,") {
+		t.Fatalf("root on a task: %s", onTask)
+	}
+	chat := names(Caller{ProjectID: 1, AgentID: 1, IsRoot: true, CanAddAgents: true})
+	if strings.Contains(chat, ",report_done,") || !strings.Contains(chat, ",take_task,") {
+		t.Fatalf("root in chat: %s", chat)
 	}
 }

@@ -114,6 +114,14 @@ the first 4 are seen and "+N", which opens the list of the rest.
 Done (Stats, spec in docs/superpowers/specs/2026-10-08-foreman-project-stats-design.md): the Stats tab on the project
 (Today / 7d / 30d / All): spend and tokens per agent and per day, tasks created/finished, median to Done,
 runs' success rate, files and commands, questions; store.ProjectStats + GET /api/projects/{id}/stats, SVG charts in stats.js.
+Done (work the user asked for ends in the user's Review): take_task {task} (team/take_task.go; chat runs only, from a user
+message, requestOf) starts an existing task (e.g. T-9 imported from Jira into a stage) assigned to the agent or to nobody: it leaves its stage, goes
+to the agent's Queued, becomes ByUser (the user reviews it) and records "taken" + the chat request; start_task is for new work only. A root on
+a task now has report_done (mcp toolsFor: IsRoot && TaskID != 0; the turn line prompt.rootReportLine through TurnContext.RootReport, so sessions
+stay): how_it_works is required when anything in the task's tree changed code (team.treeCode over store.TaskTree + task_changes, isCodeFile),
+composed from the subtasks'. A root's own task (ownRootTask) is still accepted automatically, unless its tree changed code: team.codeForUser
+(called in toReview, also for a run that ends without report_done) makes it ByUser, so it goes to the user's Review (event for_user,
+"Goes to you for review: the work changed code"); Full autonomy is unchanged. store.SaveTask now saves by_user.
 Done (logs for bug reports): the app log <data>/hobstack.log (config.Paths.LogFile, over 10 MB moved to .1) is always written, also with a
 terminal (then tee to stderr; cmd/hobstack logToFile); the first line has the version and OS / arch. Failures that pause a project go to it
 (Cannot start <agent>, Claude sign-in failures) and so does every failed run (project, run id, agent, the error's first line). A claude that

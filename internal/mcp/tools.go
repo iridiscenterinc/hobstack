@@ -91,7 +91,7 @@ var createTaskTool = Tool{
 // startTaskTool: in runs without a task (chat), the agent starts a task for a requested change.
 var startTaskTool = Tool{
 	Name: "start_task",
-	Description: "Starts a task assigned to you for a change the user asked for in this conversation. Changes are made only in tasks: call it, then stop; the task starts right after this run. " +
+	Description: "Starts a new task assigned to you for a change the user asked for in this conversation (for a task that already exists, like T-9, use take_task). Changes are made only in tasks: call it, then stop; the task starts right after this run. " +
 		"The task may start in a new session that does not have this conversation, so write a description that stands on its own.",
 	InputSchema: schema([]string{"title", "goal", "done_when"}, map[string]any{
 		"title":       str("Short, clear title"),
@@ -99,6 +99,16 @@ var startTaskTool = Tool{
 		"done_when":   doneWhenArg,
 		"description": str("Everything the task needs, self-contained: what the user asked, the decisions taken, acceptance criteria, relevant file paths and constraints"),
 		"continues":   str(continuesArg),
+	}),
+}
+
+var takeTaskTool = Tool{
+	Name: "take_task",
+	Description: "Starts work on a task that already exists (e.g. T-9 on the board, imported from Jira), when the user asks you for it in this conversation. " +
+		"The task comes to you in Queued, out of its column, and the user reviews it at the end. Call it, then stop; the task starts right after this run. " +
+		"Use start_task only for new work that has no task yet.",
+	InputSchema: schema([]string{"task"}, map[string]any{
+		"task": str("The task, e.g. T-9"),
 	}),
 }
 
@@ -680,8 +690,9 @@ func toolsFor(c Caller) []Tool {
 			out = append(out, requestWorkTool)
 		}
 	}
-	// the root delivers with report_done the work requested by a linked project
-	if c.FromRequest && !has(reportTool.Name) {
+	// a root on a task delivers it with report_done too: the user reviews it (or it is accepted automatically when it
+	// is the root's own task and changed no code); also the work requested by a linked project
+	if (c.FromRequest || (c.IsRoot && c.TaskID != 0)) && !has(reportTool.Name) {
 		out = append(out, reportTool)
 	}
 	// whoever can report can also leave / tick points for the user and answer in comments
@@ -697,7 +708,7 @@ func toolsFor(c Caller) []Tool {
 	}
 	// run without a task (chat, notifications): changes are made only on a task, started by the agent
 	if c.TaskID == 0 {
-		out = append(out, startTaskTool)
+		out = append(out, startTaskTool, takeTaskTool)
 	}
 	out = append(out, askUserTool, attachFilesTool, installMCPTool, proposeModTool)
 	out = append(out, hookTools...)

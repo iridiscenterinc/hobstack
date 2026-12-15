@@ -56,8 +56,16 @@ type TurnContext struct {
 	Stage     string     // the stage line for a run on a task in a stage (custom columns)
 	Stages    string     // for leaders, in a project with stages: the stages and their agents
 	AgentName string     // the agent receiving the turn (the prefix of the lessons from feedback)
-	NoReport  bool       // the run has no report_done (a root outside stages): no "report met" hint
+	NoReport  bool       // the run has no report_done: no "report met" hint
+	// RootReport: a root on a task outside stages: report_done takes it to the user's Review (how_it_works when its work
+	// changed code); the line goes in the turn, so the root's session (system prompt) stays the same
+	RootReport bool
 }
+
+// rootReportLine: the turn line for a root on its own task.
+const rootReportLine = `When the work on this task is done (your subtasks included), call mcp__team__report_done on it: ` +
+	`the user reviews it in Review. If the work changed code, add how_it_works for the whole change, composed from your ` +
+	`subtasks' how it works. Do not just answer in text.`
 
 const howAsk = `If you need a decision or information that only the user can give, call mcp__team__ask_user with a clear question (and short options if it is a choice), then stop. Do not guess, and do not just end your message with a question.`
 
@@ -378,6 +386,9 @@ func TaskTurn(c TurnContext, t store.Task, subtasks, notes []string, userFiles [
 		task += "\n" + d
 	}
 	parts = append(parts, task)
+	if c.RootReport {
+		parts = append(parts, rootReportLine)
+	}
 	if len(t.DoneWhen) > 0 {
 		head := "Done when (report which are met with report_done met: [numbers]):"
 		if c.NoReport {

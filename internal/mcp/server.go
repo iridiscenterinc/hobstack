@@ -263,6 +263,7 @@ type Backend interface {
 	Resolve(token string) (Caller, bool)
 	CreateTask(c Caller, title, description, assignee, continues, stage string, b TaskBrief) (string, error)
 	StartTask(c Caller, title, description, continues string, b TaskBrief) (string, error)
+	TakeTask(c Caller, task string) (string, error)
 	ListTasks(c Caller, status string) (string, error)
 	AcceptTask(c Caller, task, note string) (string, error)
 	SendBack(c Caller, task, feedback string) (string, error)
@@ -417,6 +418,8 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 			return toolResult(berr.Error(), true)
 		}
 		text, err = s.backend.StartTask(c, arg("title"), arg("description"), arg("continues"), b)
+	case "take_task":
+		text, err = s.backend.TakeTask(c, arg("task"))
 	case "list_tasks":
 		text, err = s.backend.ListTasks(c, arg("status"))
 	case "accept_task":

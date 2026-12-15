@@ -182,7 +182,8 @@ func (s *Store) ListTasks(projectID int64) ([]Task, error) {
 }
 
 // SaveTask saves a task's state: status, result, feedback, send-backs,
-// the review stage, the assignee and the work stage (column). Any
+// the review stage, the assignee, the work stage (column) and by_user (a root's task that changed code, or one an
+// agent took at the user's request, becomes the user's). Any
 // state change means activity, so it also clears nudged_at.
 func (s *Store) SaveTask(t *Task) error {
 	ts := now()
@@ -191,9 +192,9 @@ func (s *Store) SaveTask(t *Task) error {
 	howFlow, howParts := howColumns(t.HowItWorks)
 	err := mustAffect(s.db.Exec(`UPDATE tasks SET status = ?, result = ?, feedback = ?, send_backs = ?, review_stage = ?,
 		assignee_id = ?, stage_id = ?, escalated = ?, via_stages = ?, stopped = ?, outcome = ?, verified = ?, not_done = ?, done_met = ?,
-		how_flow = ?, how_parts = ?, updated_at = ?, nudged_at = NULL
+		how_flow = ?, how_parts = ?, by_user = ?, updated_at = ?, nudged_at = NULL
 		WHERE id = ?`, t.Status, t.Result, t.Feedback, t.SendBacks, t.ReviewStage, t.AssigneeID, nullPtr(t.StageID), t.Escalated, t.ViaStages, t.Stopped,
-		t.Outcome, summaryJSON(t.Verified), summaryJSON(t.NotDone), summaryJSON(t.DoneMet), howFlow, howParts, ts, t.ID))
+		t.Outcome, summaryJSON(t.Verified), summaryJSON(t.NotDone), summaryJSON(t.DoneMet), howFlow, howParts, t.ByUser, ts, t.ID))
 	if err != nil {
 		return err
 	}

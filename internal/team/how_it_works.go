@@ -95,3 +95,10 @@ func howSuffix(task store.Task) string {
 	}
 	return ""
 }
+
+// missingHowTreeError: a root reports a task whose work (its own or its subtasks') changed code without how_it_works.
+func missingHowTreeError(task store.Task, code []string) error {
+	return errors.New(strings.Replace(missingHowError(code).Error(), "this run changed code",
+		"the work on "+task.Ref()+" (with its subtasks) changed code", 1) +
+		" Compose it from your subtasks' how it works: one flow for the whole change and its main parts.")
+}

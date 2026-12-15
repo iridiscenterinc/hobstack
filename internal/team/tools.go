@@ -537,6 +537,7 @@ func canDecide(callerID int64, task store.Task, agents []store.Agent, autonomous
 func (t *Team) toReview(task *store.Task, assignee store.Agent, agents []store.Agent, headline string, ev taskNote, reported bool) (store.Agent, error) {
 	autonomous := t.autonomyOf(task.ProjectID)
 	accept := ""
+	forUser := !autonomous && t.codeForUser(task, assignee) // a root's own task that changed code: the user reviews it
 	if reported {
 		accept = autoAcceptFor(*task, assignee, autonomous)
 	}
@@ -590,6 +591,9 @@ func (t *Team) toReview(task *store.Task, assignee store.Agent, agents []store.A
 	}
 	ev.to = whoName(who, hasWho) // the reviewer or the decider; without them, the user
 	t.record(*task, ev)
+	if forUser {
+		t.taskEvent(*task, "for_user", actorHobStack, codeForUserText)
+	}
 	if task.Status == store.StatusDone {
 		t.autoAccepted(*task, accept)
 		return store.Agent{}, nil
@@ -970,8 +974,15 @@ func (t *Team) ReportDone(c mcp.Caller, ref string, r mcp.Report) (msg string, r
 	task.Outcome, task.Verified, task.NotDone, task.DoneMet = outcome, verified, notDone, met
 	// how it works: replaces the previous one only when given (a report after a send-back that changed no code keeps
 	// it); required when this run changed code files (not for a root reporting to the user: refused below anyway)
+	rootTask := worker.ParentID == nil && task.RequestID == nil && task.StageID == nil
 	if r.HowItWorks != nil {
 		task.HowItWorks = r.HowItWorks
+	} else if rootTask {
+		// a root delivers its team's work to the user: required when anything in the task's tree changed code,
+		// even if the root itself only delegated (it composes it from the subtasks' how it works)
+		if code := t.treeCode(task.ID); len(code) > 0 {
+			return "", missingHowTreeError(task, code)
+		}
 	} else if worker.ParentID != nil || task.RequestID != nil || task.StageID != nil {
 		if code := t.codeChanged(c.RunID); len(code) > 0 {
 			return "", missingHowError(code)
@@ -1007,9 +1018,8 @@ func (t *Team) ReportDone(c mcp.Caller, ref string, r mcp.Report) (msg string, r
 		clearOld()
 		return t.finishRequestedTask(&task, worker, agents, summary)
 	}
-	if worker.ParentID == nil {
-		return "", errors.New("you report directly to the user: write the summary in your reply, without report_done")
-	}
+	// a root on its own task (outside stages) reports too: the task goes to the user's Review when its work changed
+	// code or the user asked for it, otherwise it is accepted automatically (toReview)
 	subs, err := t.st.Subtasks(task.ID)
 	if err != nil {
 		return "", err
@@ -1045,10 +1055,10 @@ func (t *Team) ReportDone(c mcp.Caller, ref string, r mcp.Report) (msg string, r
 		return fmt.Sprintf("%s is blocked: no one can check it.", task.Ref()), nil
 	}
 	if task.Status == store.StatusDone {
-		return task.Ref() + " is Done: accepted automatically (full autonomy).", nil
+		return task.Ref() + " is Done: accepted automatically.", nil
 	}
 	if who.ID == 0 {
-		return task.Ref() + " is in Review.", nil
+		return task.Ref() + " is in Review: the user checks it.", nil
 	}
 	return fmt.Sprintf("%s is in Review. %s will check it.", task.Ref(), who.Name), nil
 }

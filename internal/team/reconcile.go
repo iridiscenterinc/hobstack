@@ -359,8 +359,8 @@ func (t *Team) Reconcile(projectID int64) error {
 	begin := func(task *store.Task, a store.Agent, msgs []store.Message) error {
 		ctx := ctxFor(a, task.ID)
 		ctx.Stage = stageLine(stages, *task)
-		// a root outside stages answers in text (no report_done), unless it delivers a linked project's request
-		ctx.NoReport = a.ParentID == nil && task.StageID == nil && task.RequestID == nil
+		// a root outside stages reports its task to the user with report_done (the line in the turn)
+		ctx.RootReport = a.ParentID == nil && task.StageID == nil && task.RequestID == nil
 		turn := prompt.TaskTurn(ctx, *task, subtaskLines(task.ID, tasks, byID), t.texts(p.ID, msgs), t.userFileRefs(*task))
 		if err := t.startRunOpts(p, a, agents, runOpts{TaskID: task.ID, Turn: turn, Asks: userAsks(msgs)}); err != nil {
 			task.Status = store.StatusQueued
