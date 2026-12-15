@@ -162,6 +162,9 @@
   /* Feedback / Report a bug: buttons styled as links, under a thin line, a little quieter */
   html[data-menu="side"] .side-extra { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
   html[data-menu="side"] .side-action { width: 100%; background: none; font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+  /* side: the two on one row, half each (the labels are short); rail keeps them stacked as icons */
+  html[data-menu="side"][data-nav="side"] .side-extra { flex-direction: row; }
+  html[data-menu="side"][data-nav="side"] .side-action { flex: 1 1 0; min-width: 0; width: auto; gap: 8px; padding: 0 8px; }
   html[data-menu="side"][data-nav="rail"] .side-extra { align-items: center; }
   html[data-menu="side"][data-nav="rail"] .side-action { width: 40px; }
   html[data-menu="side"] .side-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

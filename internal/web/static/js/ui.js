@@ -184,8 +184,8 @@ function sideMenu() {
       el("span", { class: "side-label" }, label))),
     // feedback and bug report: both open a prefilled GitHub issue (feedback.js, loaded on click: it imports ui.js)
     el("div", { class: "side-extra" },
-      [["feedback", "Feedback"], ["bug", "Report a bug"]].map(([kind, label]) => el("button", { type: "button",
-        class: "side-link side-action", title: label,
+      [["feedback", "Feedback", "Send feedback"], ["bug", "Bug", "Report a bug"]].map(([kind, label, tip]) => el("button", { type: "button",
+        class: "side-link side-action", title: tip, "aria-label": tip,
         onclick: () => import("./feedback.js").then((m) => m.openFeedback(null, { kind })) },
         svg("svg", { class: "side-icon", width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor",
           "stroke-width": 1.4, "stroke-linejoin": "round", "stroke-linecap": "round", "aria-hidden": "true" },
