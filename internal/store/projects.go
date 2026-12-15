@@ -15,6 +15,7 @@ type Project struct {
 	Context      string    `json:"context"`
 	Workdir      string    `json:"workdir"`
 	Paused       bool      `json:"paused"`
+	PauseReason  string    `json:"pauseReason"` // why HobStack paused it on its own; "" = the user did, or it runs
 	MaxParallel  int       `json:"maxParallel"`
 	Autonomy     bool      `json:"autonomy"` // full autonomy: agents do not ask questions; the root decides
 	BudgetUSD    float64   `json:"budgetUsd"`
@@ -29,13 +30,13 @@ type Project struct {
 	Folders      []Folder  `json:"folders"` // at least one; the first is the default
 }
 
-const projectCols = `id, name, goal, context, workdir, paused, max_parallel, budget_usd, autonomy, favorite, created_at, account_id, category, notify, task_sessions, context_limit, avatar`
+const projectCols = `id, name, goal, context, workdir, paused, max_parallel, budget_usd, autonomy, favorite, created_at, account_id, category, notify, task_sessions, context_limit, avatar, pause_reason`
 
 func scanProject(sc scanner) (Project, error) {
 	var p Project
 	var created string
 	var account sql.NullInt64
-	err := sc.Scan(&p.ID, &p.Name, &p.Goal, &p.Context, &p.Workdir, &p.Paused, &p.MaxParallel, &p.BudgetUSD, &p.Autonomy, &p.Favorite, &created, &account, &p.Category, &p.Notify, &p.TaskSessions, &p.ContextLimit, &p.Avatar)
+	err := sc.Scan(&p.ID, &p.Name, &p.Goal, &p.Context, &p.Workdir, &p.Paused, &p.MaxParallel, &p.BudgetUSD, &p.Autonomy, &p.Favorite, &created, &account, &p.Category, &p.Notify, &p.TaskSessions, &p.ContextLimit, &p.Avatar, &p.PauseReason)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Project{}, ErrNotFound
 	}
@@ -228,7 +229,13 @@ func (s *Store) DeleteProject(id int64) error {
 }
 
 func (s *Store) SetPaused(id int64, paused bool) error {
-	return mustAffect(s.db.Exec(`UPDATE projects SET paused = ? WHERE id = ?`, paused, id))
+	return mustAffect(s.db.Exec(`UPDATE projects SET paused = ?, pause_reason = '' WHERE id = ?`, paused, id))
+}
+
+// PauseWithReason pauses the project and records why HobStack did it (shown on the board until the
+// next Start team or Stop team).
+func (s *Store) PauseWithReason(id int64, reason string) error {
+	return mustAffect(s.db.Exec(`UPDATE projects SET paused = 1, pause_reason = ? WHERE id = ?`, reason, id))
 }
 
 // SetProjectAvatar saves a project's avatar ("" removes it). It does not validate the value: the web handler does.

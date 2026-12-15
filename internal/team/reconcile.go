@@ -639,10 +639,11 @@ func (t *Team) delivered(projectID int64, msgs []store.Message) error {
 // startFailed: a run could not start (e.g. the working folder is gone).
 // We pause the project so we do not retry in a loop, and explain in the thread.
 func (t *Team) startFailed(p store.Project, notify, a store.Agent, cause error) error {
-	if err := t.st.SetPaused(p.ID, true); err != nil {
+	reason := fmt.Sprintf("Cannot start %s: %v", a.Name, cause)
+	if err := t.st.PauseWithReason(p.ID, reason); err != nil {
 		return err
 	}
-	t.note(p.ID, notify.ID, fmt.Sprintf("Cannot start %s: %v. The project is paused.", a.Name, cause), true)
+	t.note(p.ID, notify.ID, reason+". The project is paused.", true)
 	t.emit(p.ID, "project", map[string]int64{"id": p.ID})
 	return nil
 }

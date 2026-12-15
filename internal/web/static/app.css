@@ -278,6 +278,8 @@ input:disabled, textarea:disabled, select:disabled { opacity: .55; }
 .paused-note { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
 .paused-note .dot { background: var(--amber); }
 .paused-note .link-btn { color: var(--amber); font-weight: 600; }
+.paused-note.paused-error { color: var(--text); overflow-wrap: anywhere; }
+.paused-note.paused-error .dot { background: var(--red); }
 .board-count { font-size: 14px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* board: "Needs you" + the columns, horizontally */
@@ -2001,6 +2003,9 @@ pre.upd-error, pre.upd-note { font: 12px/1.5 var(--mono); background: var(--deep
 .copy-buffer { position: fixed; left: -9999px; top: 0; }
 .event a.event-task { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .event a.event-task:hover { color: var(--text); }
+.event-more { background: none; border: 0; padding: 0; font: inherit; color: var(--soft); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.event-more:hover { color: var(--text); }
+.event-full { margin-top: 6px; text-align: left; white-space: pre-wrap; color: var(--soft); background: var(--card); border-radius: var(--radius-sm); padding: 8px 10px; }
 
 /* the board search (workspace.js taskSearch) */
 input.task-search { flex: none; width: 220px; max-width: 100%; height: 34px; padding: 0 12px; border-radius: 9px; background: var(--card); border: 1px solid transparent;

@@ -971,7 +971,10 @@ export async function workspaceView(root, projectId, route) {
         }, a ? [avatar(a.name, kindOf(a), 20), a.name] : "Everyone"))));
     folderChips.replaceChildren(filter); // only Filter (the agent): All tasks / Mine / the folders were removed
     pausedNote.hidden = !p.paused;
-    pausedNote.replaceChildren(el("span", { class: "dot" }), "Paused: agents answer messages but don't pick up tasks. ",
+    // paused by HobStack (an agent could not start): the reason, so Start team is not a mystery loop
+    pausedNote.classList.toggle("paused-error", !!p.pauseReason);
+    pausedNote.replaceChildren(el("span", { class: "dot" }),
+      p.pauseReason ? `Paused: ${p.pauseReason}. Fix it, then ` : "Paused: agents answer messages but don't pick up tasks. ",
       el("button", { type: "button", class: "link-btn", onclick: () => projectAction("resume") }, "Start team"));
     const matches = taskMatcher(state.query);
     const passes = (t) => (!state.agentFilter || t.assigneeId === state.agentFilter) && matches(t);
@@ -2016,7 +2019,17 @@ export async function workspaceView(root, projectId, route) {
       last = mt.index + mt[0].length;
     }
     parts.push(...agentText(head.slice(last)));
-    return el("div", { class: "event", "data-id": m.id, title: long ? "The full text is on the task" : null }, parts);
+    if (!long) return el("div", { class: "event", "data-id": m.id }, parts);
+    // a long row keeps a "more" toggle: the cut-off part can be the reason that matters
+    // (e.g. "Cannot start <agent>: <why>"), so the full text is one click away here too
+    const full = el("div", { class: "event-full", hidden: true }, agentText(text));
+    const more = el("button", { type: "button", class: "event-more", "aria-expanded": "false" }, "more");
+    more.addEventListener("click", () => {
+      full.hidden = !full.hidden;
+      more.textContent = full.hidden ? "more" : "less";
+      more.setAttribute("aria-expanded", String(!full.hidden));
+    });
+    return el("div", { class: "event", "data-id": m.id }, parts, " ", more, full);
   }
 
   function messageNode(m) {

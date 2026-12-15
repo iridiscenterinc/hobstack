@@ -112,6 +112,7 @@ the first 4 are seen and "+N", which opens the list of the rest.
 Done (Stats, spec in docs/superpowers/specs/2026-10-08-foreman-project-stats-design.md): the Stats tab on the project
 (Today / 7d / 30d / All): spend and tokens per agent and per day, tasks created/finished, median to Done,
 runs' success rate, files and commands, questions; store.ProjectStats + GET /api/projects/{id}/stats, SVG charts in stats.js.
+Done (why a team stopped): a run that cannot start (team.startFailed) pauses the project with store.PauseWithReason (projects.pause_reason, migration 060; every SetPaused clears it): the board's paused line reads "Paused: Cannot start <agent>: <cause>. Fix it, then Start team" in red, and the chat note keeps the cause. Long event rows in chat (cut at the first ": ") have a more / less toggle with the full text.
 Done (no pause at startup): on restart the old runs become interrupted, the tasks in progress go back to Queued and
 the teams start by themselves (Recover wakes the projects and the deciders). The pause is set only by the user (Stop team) or by a run
 that cannot start (anti-loop); migration 020 removed once the projects from the pauses set by the old restarts.
