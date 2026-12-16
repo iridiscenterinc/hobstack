@@ -84,6 +84,43 @@ type topicView struct {
 	Waiting int `json:"waiting"`
 	// OpenQuestions: the same count under the old key, which the tab badge still reads
 	OpenQuestions int `json:"openQuestions"`
+	// the facts the topic badge is drawn from (brainstorm-logic.js topicBadge):
+	// OpenDispute: the latest moderation is done with a dispute the user has not decided;
+	// Moderated: the latest round has a done moderation; Verdict: the status of the latest verdict's card
+	// while that verdict is not accepted ("" = none, or accepted)
+	OpenDispute bool   `json:"openDispute"`
+	Moderated   bool   `json:"moderated"`
+	Verdict     string `json:"verdict"`
+}
+
+// debateFacts fills the badge facts of a topic (archived topics get none).
+func (s *Server) debateFacts(v *topicView) error {
+	if v.Archived {
+		return nil
+	}
+	mods, err := s.st.TopicModerations(v.ID)
+	if err != nil {
+		return err
+	}
+	rounds, err := s.st.TopicRounds(v.ID)
+	if err != nil {
+		return err
+	}
+	if n := len(mods); n > 0 {
+		m := mods[n-1]
+		v.OpenDispute = m.Status == "done" && m.Dispute != nil && m.Choice == nil
+		v.Moderated = m.Status == "done" && len(rounds) > 0 && m.RoundID == rounds[len(rounds)-1].ID
+	}
+	vd, ok, err := s.st.LatestVerdict(v.ID)
+	if err != nil || !ok || vd.AcceptedAt != nil {
+		return err
+	}
+	card, err := s.st.GetCard(vd.CardID)
+	if err != nil {
+		return err
+	}
+	v.Verdict = card.Status
+	return nil
 }
 
 func (s *Server) listBrainstorm(w http.ResponseWriter, r *http.Request) {
@@ -112,6 +149,10 @@ func (s *Server) listBrainstorm(w http.ResponseWriter, r *http.Request) {
 	}{Topics: []topicView{}}
 	for _, t := range topics {
 		v := topicView{BrainstormTopic: t, Waiting: waiting[t.ID], OpenQuestions: waiting[t.ID]}
+		if err := s.debateFacts(&v); err != nil {
+			fail(w, err)
+			return
+		}
 		out.Topics = append(out.Topics, v)
 		out.OpenQuestions += v.Waiting
 	}

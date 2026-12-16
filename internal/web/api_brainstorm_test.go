@@ -308,7 +308,72 @@ func TestMentionRound(t *testing.T) {
 	}
 }
 
-// Refresh re-runs a stale moderation; a moderation that is not stale is refused with 400.
+// The topic list carries the facts the topic badges are drawn from: an open dispute, a moderated latest round
+// and the state of a verdict not accepted yet.
+func TestTopicListFacts(t *testing.T) {
+	e := setup(t)
+	p := e.createProject(t, t.TempDir())
+	a := e.addWorker(t, p.ID, "Ana")
+	code, raw := e.do(t, "POST", "/api/projects/"+itoa(p.ID)+"/brainstorm",
+		map[string]any{"name": "Pricing", "description": "How?", "participants": []int64{a.ID}})
+	if code != http.StatusCreated {
+		t.Fatalf("create: %d %s", code, raw)
+	}
+	var tp store.BrainstormTopic
+	json.Unmarshal(raw, &tp)
+	type facts struct {
+		OpenDispute bool   `json:"openDispute"`
+		Moderated   bool   `json:"moderated"`
+		Verdict     string `json:"verdict"`
+	}
+	read := func() facts {
+		t.Helper()
+		var list struct {
+			Topics []facts `json:"topics"`
+		}
+		code, raw := e.do(t, "GET", "/api/projects/"+itoa(p.ID)+"/brainstorm", nil)
+		if code != http.StatusOK || json.Unmarshal(raw, &list) != nil || len(list.Topics) != 1 {
+			t.Fatalf("list: %d %s", code, raw)
+		}
+		return list.Topics[0]
+	}
+	if got := read(); got != (facts{}) {
+		t.Fatalf("fresh topic: %+v", got)
+	}
+	body := e.topicBody(t, tp.ID)
+	e.finishAnswer(t, body.Cards[0].ID, "One")
+	rid := body.Rounds[0].ID
+	m, ok, err := e.st.RoundModeration(rid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok {
+		if m, err = e.st.AddModeration(tp.ID, rid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dispute := &store.ModDispute{Question: "Which?", Options: []store.ModOption{{Agent: a.ID, Title: "A", Text: "a"}, {Agent: a.ID, Title: "B", Text: "b"}}}
+	if err := e.st.FinishModeration(m.ID, store.BrainstormModeration{Headline: "h", Dispute: dispute}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); got != (facts{OpenDispute: true, Moderated: true}) {
+		t.Fatalf("open dispute: %+v", got)
+	}
+	if code, _ := e.do(t, "PUT", "/api/brainstorm/moderations/"+itoa(m.ID)+"/choice", map[string]any{"choice": 0}); code != http.StatusNoContent {
+		t.Fatalf("choice: %d", code)
+	}
+	if got := read(); got != (facts{Moderated: true}) {
+		t.Fatalf("decided dispute: %+v", got)
+	}
+	if code, raw := e.do(t, "POST", "/api/brainstorm/"+itoa(tp.ID)+"/verdict", map[string]any{}); code != http.StatusCreated {
+		t.Fatalf("verdict: %d %s", code, raw)
+	}
+	if got := read(); got.Verdict != "waiting" {
+		t.Fatalf("verdict asked: %+v", got)
+	}
+}
+
+// Refresh re-runs a stale moderation;a moderation that is not stale is refused with 400.
 func TestRefreshModeration(t *testing.T) {
 	e := setup(t)
 	p := e.createProject(t, t.TempDir())
