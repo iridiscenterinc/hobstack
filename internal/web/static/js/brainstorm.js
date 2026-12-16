@@ -195,12 +195,32 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
       thread.scrollTop = 0;
       return;
     }
+    const focus = captureFocus();
     renderThread();
     renderFoot();
     const byId = new Map(st.data.cards.map((c) => [c.id, c]));
     syncReadAll((id) => byId.get(id)); // the Read all modal is open: the fresh cards
     if (scroll === "bottom" || nearBottom) thread.scrollTop = thread.scrollHeight;
     else thread.scrollTop = top;
+    restoreFocus(focus);
+  }
+
+  // captureFocus / restoreFocus: a redraw (an SSE event, a reload after an action) moves or replaces the nodes of the
+  // thread and the footer, which drops the focus. The same node (the Save to Memory form's fields, moved) gets it back
+  // with its caret; a replaced one is found again by its data-focus-key.
+  function captureFocus() {
+    const a = document.activeElement;
+    if (!a || a === input || !(thread.contains(a) || composer.contains(a))) return null;
+    const caret = typeof a.selectionStart === "number" ? [a.selectionStart, a.selectionEnd] : null;
+    return { node: a, key: a.dataset?.focusKey || "", caret };
+  }
+  function restoreFocus(f) {
+    if (!f || (document.activeElement && document.activeElement !== document.body)) return;
+    const n = f.node.isConnected ? f.node
+      : f.key ? main.querySelector(`[data-focus-key="${CSS.escape(f.key)}"]`) : null;
+    if (!n) return;
+    n.focus({ preventScroll: true });
+    if (f.caret && n === f.node) try { n.setSelectionRange(f.caret[0], f.caret[1]); } catch { /* not a text field */ }
   }
 
   function renderHead() {
@@ -365,11 +385,11 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
         c.summary ? el("p", { class: "bs-card-summary" }, c.summary) : null,
         n ? el("span", { class: "bs-pill accent bs-card-sel" }, `${n} ${n === 1 ? "fragment" : "fragments"} selected`) : null,
         el("div", { class: "bs-card-actions" },
-          el("button", { type: "button", class: "btn small ghost", disabled: locked || null, onclick: prefill("agree") }, "Agree"),
-          el("button", { type: "button", class: "btn small ghost", disabled: locked || null, onclick: prefill("dispute") }, "Dispute"),
-          el("button", { type: "button", class: "btn small ghost", disabled: locked || null, onclick: prefill("ask") }, "Ask"),
+          el("button", { type: "button", class: "btn small ghost", disabled: locked || null, "data-focus-key": `agree:${c.id}`, onclick: prefill("agree") }, "Agree"),
+          el("button", { type: "button", class: "btn small ghost", disabled: locked || null, "data-focus-key": `dispute:${c.id}`, onclick: prefill("dispute") }, "Dispute"),
+          el("button", { type: "button", class: "btn small ghost", disabled: locked || null, "data-focus-key": `ask:${c.id}`, onclick: prefill("ask") }, "Ask"),
           el("span", { class: "grow" }),
-          el("button", { type: "button", class: "link-btn", onclick: () => readAll(c, siblings) }, "Read all")),
+          el("button", { type: "button", class: "link-btn", "data-focus-key": `read:${c.id}`, onclick: () => readAll(c, siblings) }, "Read all")),
       ];
     } else {
       body = [
@@ -454,7 +474,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
       el("div", { class: "bs-chips" }, sel.map((f) => el("span", { class: "bs-chip" },
         face(f.agentName, f.agentId, 16), f.label,
         el("button", {
-          type: "button", "aria-label": `Remove ${f.label} from the selection`, title: "Remove", disabled: locked || null,
+          type: "button", "aria-label": `Remove ${f.label} from the selection`, title: "Remove", disabled: locked || null, "data-focus-key": `chip:${f.id}`,
           onclick: () => run(`frag:${f.id}`, () => api(`/api/brainstorm/fragments/${f.id}`, { method: "PUT", body: { selected: false } })),
         }, "×")))),
       el("div", { class: "bs-row wrap" },
@@ -517,7 +537,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
       el("h3", { class: "bs-decide-q" }, m.dispute.question),
       el("div", { class: "bs-options" },
         (m.dispute.options || []).map((o, i) => el("button", {
-          type: "button", class: "bs-option" + (m.choice === i ? " on" : ""), "aria-pressed": String(m.choice === i),
+          type: "button", class: "bs-option" + (m.choice === i ? " on" : ""), "aria-pressed": String(m.choice === i), "data-focus-key": `option:${m.id}:${i}`,
           style: `--c:${tone(o.agent)}`, disabled: locked || st.busy.has(`choice:${m.id}`) || null,
           onclick: () => run(`choice:${m.id}`, () => api(`/api/brainstorm/moderations/${m.id}/choice`, { method: "PUT", body: { choice: m.choice === i ? null : i } })),
         }, el("strong", {}, o.title), o.text)),
@@ -546,11 +566,18 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
     const m = latestModeration(st.data);
     const sel = selectedFragments(st.data).length;
     input.placeholder = sel ? `What should the team do with the ${sel} selected ${sel === 1 ? "fragment" : "fragments"}?` : "Reply to them, or tag an agent with @";
-    // suggested prompts: the latest moderation's, each sends a round
+    // suggested prompts: the latest moderation's; a click puts the prompt in the composer (the user sends it)
     const list = !t.archived && m?.status === "done" ? m.prompts || [] : [];
     prompts.hidden = !list.length;
-    prompts.replaceChildren(...list.map((p) => el("button", {
-      type: "button", class: "bs-prompt", disabled: st.sending || null, title: "Send this to the team", onclick: () => sendRound({ text: p }),
+    prompts.replaceChildren(...list.map((p, i) => el("button", {
+      type: "button", class: "bs-prompt", title: "Put this in the message", "data-focus-key": `prompt:${i}`,
+      onclick: () => {
+        input.value = p;
+        grow();
+        syncSend();
+        input.focus();
+        input.setSelectionRange(p.length, p.length);
+      },
     }, p)));
     archivedNote.hidden = !t.archived;
     archivedNote.replaceChildren("This topic is archived. ",
@@ -565,11 +592,15 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
     const def = people.find((a) => a.id === st.author) || people[0];
     if (def) who.value = String(def.id);
     verdictRow.hidden = t.archived || !st.data.rounds.length;
+    // not ready: aria-disabled (a disabled button shows no tooltip in some browsers), the reason as visible text
+    const why = !gate.ok ? gate.why : !def ? "The topic has no participants." : "";
     verdictRow.replaceChildren(
+      why ? el("span", { class: "bs-gate", id: "bs-verdict-why" }, why) : null,
       el("label", { class: "bs-written" }, el("span", {}, "Written by"), who),
       el("button", {
-        type: "button", class: "btn", disabled: !gate.ok || !def || st.busy.has("verdict") || null, title: gate.why || null,
-        onclick: () => run("verdict", async () => {
+        type: "button", class: "btn bs-ask-verdict", "data-focus-key": "verdict",
+        "aria-disabled": why || st.busy.has("verdict") ? "true" : null, "aria-describedby": why ? "bs-verdict-why" : null,
+        onclick: () => !why && run("verdict", async () => {
           await api(`/api/brainstorm/${t.id}/verdict`, { method: "POST", body: { authorId: Number(who.value) || 0 } });
           toast(`Asked ${people.find((a) => a.id === Number(who.value))?.name || "the agent"} to write the verdict.`, "ok");
         }),
@@ -593,7 +624,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
   // actBtn: a button that runs an action under a busy key
   function actBtn(key, label, fn, cls = "btn small", disabled = false) {
     return el("button", {
-      type: "button", class: cls, disabled: disabled || st.busy.has(key) || null,
+      type: "button", class: cls, disabled: disabled || st.busy.has(key) || null, "data-focus-key": key,
       onclick: (e) => { e.stopPropagation(); run(key, fn); },
     }, label);
   }
@@ -612,12 +643,11 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
       }, "×"))));
   }
 
-  // sendRound: the composer's message (text undefined) or a suggested prompt (text given); selection = a
-  // "Work only on the selection" round (the composer's text is optional then)
-  async function sendRound({ text, selection = false }) {
+  // sendRound: the composer's message with its files; selection = a "Work only on the selection" round (the
+  // composer's text is optional then)
+  async function sendRound({ selection = false }) {
     const t = st.data?.topic;
-    const fromInput = text === undefined;
-    const msg = (fromInput ? input.value : text).trim();
+    const msg = input.value.trim();
     if (!t || st.sending || t.archived) return;
     if (!msg && !selection) {
       if (st.pending.length) toast("Write a message to send with the files.");
@@ -625,7 +655,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
     }
     st.sending = true;
     syncSend();
-    const files = fromInput ? st.pending : [];
+    const files = st.pending;
     try {
       if (files.length) {
         const fd = new FormData();
@@ -636,13 +666,11 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
       } else {
         await api(`/api/brainstorm/${t.id}/rounds`, { method: "POST", body: { text: msg, selection } });
       }
-      if (fromInput) {
-        input.value = "";
-        grow();
-        st.pending.forEach(releaseThumb);
-        st.pending = [];
-        renderPending();
-      }
+      input.value = "";
+      grow();
+      st.pending.forEach(releaseThumb);
+      st.pending = [];
+      renderPending();
       st.sending = false;
       await loadTopic();
       thread.scrollTop = thread.scrollHeight;

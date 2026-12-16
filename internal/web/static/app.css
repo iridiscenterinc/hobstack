@@ -2274,7 +2274,14 @@ input.task-search:focus { border-color: var(--amber); outline: none; }
 .bs-prompt:hover:not(:disabled) { color: var(--text); border-color: var(--amber-line); }
 .bs-foot-row { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
 .bs-foot-row > .bs-prompts { flex: 1 1 300px; min-width: 0; }
-.bs-verdict-row { flex: none; margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bs-verdict-row { flex: 0 1 auto; margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: 6px 10px; flex-wrap: wrap; min-width: 0; }
+.bs-gate { flex: 1 1 100%; text-align: right; font-size: 12px; color: var(--muted); }
+.bs-ask-verdict[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+/* the assistant's floating button (bottom right, fixed) covers the end of the composer's row: keep the form clear of it */
+body:has(.hs-assistant-button:not([hidden])) .bs-composer > form { margin-right: calc(var(--hsa-right, 0px) + 160px); }
+@media (max-width: 760px) {
+  body:has(.hs-assistant-button:not([hidden])) .bs-composer > form { margin-right: calc(var(--hsa-right, 0px) + 58px); }
+}
 .bs-written { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .bs-written .select-small { height: 32px; max-width: 180px; }
 .bs-archived-note { font-size: 13px; color: var(--muted); }

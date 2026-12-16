@@ -149,9 +149,9 @@ func (s *Server) listBrainstorm(w http.ResponseWriter, r *http.Request) {
 	}{Topics: []topicView{}}
 	for _, t := range topics {
 		v := topicView{BrainstormTopic: t, Waiting: waiting[t.ID], OpenQuestions: waiting[t.ID]}
-		if err := s.debateFacts(&v); err != nil {
-			fail(w, err)
-			return
+		if err := s.debateFacts(&v); err != nil { // one topic's facts do not fail the list: it shows no badge
+			log.Printf("brainstorm topic %d: badge facts: %v", t.ID, err)
+			v.OpenDispute, v.Moderated, v.Verdict = false, false, ""
 		}
 		out.Topics = append(out.Topics, v)
 		out.OpenQuestions += v.Waiting
