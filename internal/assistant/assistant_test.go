@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"hobstack/internal/appprefs"
 	"hobstack/internal/mcp"
@@ -364,7 +365,8 @@ func TestStartErrorIsAMessage(t *testing.T) {
 	}
 	msgs := e.messages(t)
 	last := msgs[len(msgs)-1]
-	if last.Role != "event" || !strings.Contains(last.Text, "Claude Code is not installed or not found.") {
+	if last.Role != "event" || !strings.Contains(last.Text, "Claude Code is not installed or not found.") ||
+		!strings.Contains(last.Text, "start page") {
 		t.Fatalf("message: %+v", msgs)
 	}
 	if st := e.m.Status(); st.Working || st.Error == "" {
@@ -435,4 +437,44 @@ func TestStaleCallerRefused(t *testing.T) {
 	if _, ok := b.Resolve("nope"); ok {
 		t.Fatal("unknown token resolved")
 	}
+}
+
+func TestRunTimeout(t *testing.T) {
+	old := RunTimeout
+	RunTimeout = 20 * time.Millisecond
+	t.Cleanup(func() { RunTimeout = old })
+	e := newEnv(t)
+	e.m.Send("slow question", Page{})
+	e.m.Send("next question", Page{})
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		e.f.mu.Lock()
+		n := len(e.f.stopped)
+		e.f.mu.Unlock()
+		if n == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the run was not stopped")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if e.f.stopped[0] != e.f.specs[0].ID {
+		t.Fatalf("stopped %v", e.f.stopped)
+	}
+	e.f.finish(0, runner.Outcome{Status: "stopped"})
+	msgs := e.messages(t)
+	var answer string
+	for _, m := range msgs {
+		if m.Role == "assistant" {
+			answer = m.Text
+		}
+	}
+	if answer != "The answer took too long and was stopped. Ask again." {
+		t.Fatalf("answer: %q", answer)
+	}
+	if e.f.count() != 2 || !strings.Contains(e.f.specs[1].Prompt, "next question") {
+		t.Fatalf("the queue did not continue: %d", e.f.count())
+	}
+	e.f.finish(1, runner.Outcome{Status: "done", Result: "ok"})
 }

@@ -338,7 +338,7 @@ func (m *Manager) project(arg any) (string, error) {
 
 // checkAPIPath refuses what is not one of the UI's read routes.
 func checkAPIPath(p string) error {
-	route, _, _ := strings.Cut(p, "?")
+	route, query, _ := strings.Cut(p, "?")
 	decoded, err := url.PathUnescape(route)
 	if err != nil {
 		return errors.New("the path is not valid")
@@ -352,6 +352,12 @@ func checkAPIPath(p string) error {
 	case strings.Contains(low, "secret") || strings.Contains(low, "token"):
 		return errors.New("paths about secrets or tokens are not readable")
 	}
+	if q := strings.ToLower(query); strings.Contains(q, "secret") || strings.Contains(q, "token") {
+		return errors.New("queries about secrets or tokens are not allowed")
+	}
+	if reason := refusedRoute(strings.Split(strings.Trim(strings.TrimPrefix(decoded, "/api/"), "/"), "/")); reason != "" {
+		return errors.New(reason)
+	}
 	for _, pre := range apiPrefixes {
 		if strings.HasSuffix(pre, "/") {
 			if strings.HasPrefix(decoded, pre) {
@@ -362,6 +368,30 @@ func checkAPIPath(p string) error {
 		}
 	}
 	return fmt.Errorf("this path is not readable; allowed: %s", strings.Join(apiPrefixes, ", "))
+}
+
+// refusedRoute: the routes under the allowed prefixes that api_get still refuses, by path segment (after /api/).
+// "" = allowed.
+func refusedRoute(segs []string) string {
+	at := func(i int) string {
+		if i < len(segs) {
+			return segs[i]
+		}
+		return ""
+	}
+	switch {
+	case segs[len(segs)-1] == "events":
+		return "event streams never end; they are not readable"
+	case at(0) == "projects" && (at(2) == "raw" || at(2) == "code-file" || at(2) == "avatar"),
+		at(0) == "tasks" && at(2) == "file",
+		at(0) == "library" && at(2) == "files",
+		at(0) == "library" && at(1) == "skills" && at(2) == "prepare":
+		return "file contents are not readable through api_get"
+	case at(0) == "library" && at(1) == "registry" && len(segs) == 2,
+		at(0) == "library" && at(1) == "skills" && at(2) == "search":
+		return "searches on the internet are not available through api_get"
+	}
+	return ""
 }
 
 func (m *Manager) apiGet(path string) (string, error) {

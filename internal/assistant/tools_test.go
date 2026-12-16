@@ -38,7 +38,13 @@ func TestAPIGetAllowlist(t *testing.T) {
 		t.Fatalf("redacted: %q %v", out, err)
 	}
 	for _, bad := range []string{"/api/projects/../x", "http://x/api/projects", "/api/app/quit", "/api/projects/3/token", "/api/library/secrets",
-		"/api/feedback/log", "api/projects", "/api/projectsx", "/api/projects/%2e%2e/x", "//evil/api/projects"} {
+		"/api/feedback/log", "api/projects", "/api/projectsx", "/api/projects/%2e%2e/x", "//evil/api/projects",
+		// streams never end; file contents and network searches are not for the model
+		"/api/projects/3/events", "/api/events", "/api/projects/3/raw/main/.env", "/api/projects/3/code-file?folder=1&path=a.go",
+		"/api/projects/3/avatar/x.png", "/api/tasks/9/file?path=a.go", "/api/library/4/files/SKILL.md", "/api/library/registry?search=x",
+		"/api/library/skills/search?q=x", "/api/library/skills/prepare/abc/file?path=x",
+		// secrets in the query
+		"/api/projects?token=x", "/api/projects/3?Secret=1", "/api/projects?x=TOKEN"} {
 		if _, err := e.call(t, "api_get", map[string]any{"path": bad}); err == nil {
 			t.Errorf("%s accepted", bad)
 		}
@@ -60,8 +66,10 @@ func TestAPIGetAllowlist(t *testing.T) {
 	if err != nil || !strings.Contains(out, "404") {
 		t.Fatalf("404: %q %v", out, err)
 	}
-	if _, err := e.call(t, "api_get", map[string]any{"path": "/api/projects?x=1"}); err != nil {
-		t.Fatalf("query: %v", err)
+	for _, ok := range []string{"/api/projects?x=1", "/api/library/registry/status", "/api/tasks/9/files", "/api/projects/3/memory"} {
+		if _, err := e.call(t, "api_get", map[string]any{"path": ok}); err != nil {
+			t.Fatalf("%s: %v", ok, err)
+		}
 	}
 }
 

@@ -29,6 +29,12 @@ import (
 // DefaultModel: the model when Settings → Assistant has none.
 const DefaultModel = "sonnet"
 
+// RunTimeout: a run that takes longer is stopped, so it does not hold the messages behind it (a var: tests shorten it).
+var RunTimeout = 10 * time.Minute
+
+// TimeoutAnswer: the assistant's row for a run stopped by RunTimeout.
+const TimeoutAnswer = "The answer took too long and was stopped. Ask again."
+
 // AccountsRoute: where the user fixes a Claude account.
 const AccountsRoute = "#/settings/accounts"
 
@@ -83,6 +89,8 @@ type run struct {
 	id, token string
 	startedAt time.Time
 	msgs      []store.AssistantMessage // the user messages this run answers, oldest first
+	timer     *time.Timer              // RunTimeout; stopped when the run finishes
+	timedOut  bool                     // set under m.mu when the timer stopped the run
 }
 
 type Manager struct {
@@ -173,13 +181,32 @@ func (m *Manager) next() {
 		if m.d.DB.AddAssistantMessage(&ev) == nil {
 			m.publish("message", ev)
 		}
+	} else {
+		timer := time.AfterFunc(RunTimeout, func() { m.timeout(r) })
+		m.mu.Lock()
+		r.timer = timer
+		m.mu.Unlock()
 	}
 	m.publish("status", m.Status())
 }
 
+// timeout stops a run that is still the current one; finish then writes TimeoutAnswer.
+func (m *Manager) timeout(r *run) {
+	m.mu.Lock()
+	current := m.cur == r
+	if current {
+		r.timedOut = true
+	}
+	m.mu.Unlock()
+	if current {
+		m.d.Starter.Stop(r.id)
+	}
+}
+
 func startErrorText(err error) string {
 	if errors.Is(err, runner.ErrNoClaude) {
-		return "Claude Code is not installed or not found."
+		// the start page (claude-setup.js) is an overlay with no route of its own: it opens when the app loads
+		return "Claude Code is not installed or not found. Open HobStack's start page to install it."
 	}
 	return "The assistant could not start: " + firstLine(redactText(err.Error()))
 }
@@ -260,9 +287,16 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 		return
 	}
 	m.drop(r)
+	timedOut := r.timedOut
+	if r.timer != nil {
+		r.timer.Stop()
+	}
 	m.mu.Unlock()
 
 	text, errText := m.answer(o)
+	if timedOut && o.Status != "done" {
+		text, errText = TimeoutAnswer, TimeoutAnswer
+	}
 	if o.Status == "done" && o.SessionID != "" {
 		_ = m.d.DB.SetAssistantSession(o.SessionID, systemHash())
 	}

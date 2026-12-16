@@ -288,7 +288,7 @@ var assistantTools = []Tool{
 	{
 		Name:        "read_app_log",
 		Description: "Returns the last lines of HobStack's own log, with the home folder and secrets hidden.",
-		InputSchema: schema(nil, map[string]any{"lines": map[string]any{"type": "integer", "minimum": 1, "maximum": 200, "description": "How many lines, 1 to 200 (default 50)"}}),
+		InputSchema: schema(nil, map[string]any{"lines": map[string]any{"type": "integer", "minimum": 1, "maximum": 200, "description": "How many lines, 1 to 200 (default 100)"}}),
 	},
 	{
 		Name:        "open_page",
