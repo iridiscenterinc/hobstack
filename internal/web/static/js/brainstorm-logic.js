@@ -222,3 +222,73 @@ export function taskDraft(topic, frags) {
     description: `From the brainstorm topic #${topic?.name || ""} (#/p/${topic?.projectId}/brainstorm/${topic?.id}):\n\n${fragLines(frags || [])}`,
   };
 }
+
+// ---------- the verdict view ----------
+
+// signoffRows: the sign-offs of the latest verdict, in team order.
+// -> [{ card, state ("agree" | "reserve" when done, else the card's status), note, task, accepted, beforeEdit }]
+// beforeEdit: signed before the user edited the verdict (nothing runs again; the row says so).
+export function signoffRows(view) {
+  const v = view?.verdict;
+  if (!v) return [];
+  const order = view.agentsOrder || [];
+  const rank = (id) => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
+  const edited = v.editedAt ? Date.parse(v.editedAt) : NaN;
+  return (view.cards || [])
+    .filter((c) => c.kind === "signoff" && c.verdictId === v.id)
+    .sort((a, b) => rank(a.agentId) - rank(b.agentId) || a.id - b.id)
+    .map((card) => {
+      const done = card.status === "done";
+      const task = card.data?.task || null;
+      return {
+        card,
+        state: done ? (card.stance === "reserve" ? "reserve" : "agree") : card.status,
+        note: card.data?.note || (done ? card.text || "" : ""),
+        task,
+        accepted: !!task?.accepted,
+        beforeEdit: done && !Number.isNaN(edited) && Date.parse(card.updatedAt) < edited,
+      };
+    });
+}
+
+// signCount: "N / M agents sign". An agree signs; a reserve signs once the user added its task to the verdict.
+export function signCount(view) {
+  const rows = signoffRows(view);
+  const signed = rows.filter((r) => r.state === "agree" || (r.state === "reserve" && r.accepted)).length;
+  return { signed, total: rows.length };
+}
+
+// tasksOn: the verdict's ticked tasks (the ones Accept creates)
+export function tasksOn(v) {
+  return (v?.tasks || []).filter((t) => !t.off).length;
+}
+
+export function acceptLabel(n) {
+  return n ? `Accept the verdict and create ${plural(n, "task", "tasks")}` : "Accept the verdict";
+}
+
+// acceptedText: the banner after Accept
+export function acceptedText(n) {
+  return `Verdict accepted. ${n ? `${plural(n, "task", "tasks")} added to Queued. ` : ""}The topic is marked decided.`;
+}
+
+// sourceName: a decision's source chip; 0 is the user
+export function sourceName(id, nameOf) {
+  return id === 0 ? "You" : nameOf(id) || "an agent";
+}
+
+// verdictMemoryDraft: Save to Memory from the verdict (a rule; the summary max 140, the text max 4000)
+export function verdictMemoryDraft(topic, v) {
+  const lines = (v?.decisions || []).map((d, i) => `${i + 1}. ${d.text}`);
+  return {
+    key: `decision.${topicSlug(topic)}`,
+    summary: clip(v?.headline || "", 140),
+    body: clip([v?.headline || "", lines.join("\n")].filter(Boolean).join("\n\n"), 4000),
+  };
+}
+
+// readTotals: the Read all footer: this answer's selected fragments (on of of) and the whole selection (total)
+export function readTotals(card, view) {
+  const frags = (card?.fragments || []).filter((f) => f.id);
+  return { on: frags.filter((f) => f.selected).length, of: frags.length, total: selectedFragments(view).length };
+}

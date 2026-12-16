@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   selectionSummary, consensusCounts, topicBadge, nestReactions, toneLabel, roundPill, verdictSteps,
   mentionPrefill, segments, selectedFragments, verdictGate, topicSlug, memoryDraft, taskDraft, clip, cardState,
+  signoffRows, signCount, tasksOn, acceptLabel, acceptedText, verdictMemoryDraft, sourceName, readTotals,
 } from "../../internal/web/static/js/brainstorm-logic.js";
 
 // a debate: round 1 asks (Atlas, Lens), round 2 reacts, a dispute decided on round 2
@@ -211,4 +212,84 @@ test("clip cuts with an ellipsis", () => {
   assert.equal(clip("abcdef", 4), "abc…");
   assert.equal(clip("abc", 4), "abc");
   assert.equal(clip(null, 4), "");
+});
+
+// a written verdict on the debate: Atlas wrote it, Lens and Atlas signed (Lens with a reserve and a task)
+const withVerdict = () => {
+  const d = debate();
+  d.verdict = {
+    id: 30, topicId: 4, authorId: 1, cardId: 200, headline: "The structure stays.",
+    decisions: [{ text: "Fixed matrix", sources: [2, 0] }, { text: "Read on create", sources: [1] }],
+    excluded: [{ agent: 1, text: "Per-category actions", why: "you rejected it" }],
+    tasks: [{ key: "t1", owner: 1, title: "Forbid self-edit", description: "", off: false },
+      { key: "t2", owner: 1, title: "Read with create", description: "", off: true }],
+    edited: false, editedAt: null, acceptedAt: null, taskIds: [],
+  };
+  d.cards.push(
+    { id: 200, roundId: 11, agentId: 1, agentName: "Atlas", kind: "verdict", status: "done", verdictId: 30, data: {}, fragments: [] },
+    { id: 202, roundId: 11, agentId: 2, agentName: "Lens", kind: "signoff", status: "done", verdictId: 30, stance: "reserve",
+      text: "I want the route test.", updatedAt: "2026-12-16T10:00:00Z", fragments: [],
+      data: { note: "I want the route test.", task: { title: "Route test", description: "d", accepted: false } } },
+    { id: 201, roundId: 11, agentId: 1, agentName: "Atlas", kind: "signoff", status: "done", verdictId: 30, stance: "agree",
+      text: "", updatedAt: "2026-12-16T10:00:00Z", fragments: [], data: { note: "" } },
+    { id: 199, roundId: 11, agentId: 1, agentName: "Atlas", kind: "signoff", status: "done", verdictId: 29, stance: "agree", data: {}, fragments: [] },
+  );
+  return d;
+};
+
+test("signoffRows: the latest verdict's sign-offs in team order", () => {
+  const rows = signoffRows(withVerdict());
+  assert.deepEqual(rows.map((r) => [r.card.id, r.state, r.note, !!r.task, r.accepted, r.beforeEdit]),
+    [[201, "agree", "", false, false, false], [202, "reserve", "I want the route test.", true, false, false]]);
+  const d = withVerdict();
+  d.verdict.edited = true;
+  d.verdict.editedAt = "2026-12-16T11:00:00Z";
+  d.cards.find((c) => c.id === 201).status = "running";
+  const after = signoffRows(d);
+  assert.deepEqual(after.map((r) => [r.state, r.beforeEdit]), [["running", false], ["reserve", true]]);
+  assert.deepEqual(signoffRows(debate()), []);
+});
+
+test("signCount: agree signs, a reserve signs once its task is added", () => {
+  const d = withVerdict();
+  assert.deepEqual(signCount(d), { signed: 1, total: 2 });
+  d.cards.find((c) => c.id === 202).data.task.accepted = true;
+  assert.deepEqual(signCount(d), { signed: 2, total: 2 });
+  assert.deepEqual(signCount(debate()), { signed: 0, total: 0 });
+});
+
+test("tasksOn / acceptLabel / acceptedText", () => {
+  const v = withVerdict().verdict;
+  assert.equal(tasksOn(v), 1);
+  assert.equal(tasksOn(null), 0);
+  assert.equal(acceptLabel(0), "Accept the verdict");
+  assert.equal(acceptLabel(1), "Accept the verdict and create 1 task");
+  assert.equal(acceptLabel(3), "Accept the verdict and create 3 tasks");
+  assert.equal(acceptedText(0), "Verdict accepted. The topic is marked decided.");
+  assert.equal(acceptedText(1), "Verdict accepted. 1 task added to Queued. The topic is marked decided.");
+  assert.equal(acceptedText(2), "Verdict accepted. 2 tasks added to Queued. The topic is marked decided.");
+});
+
+test("sourceName: 0 is the user", () => {
+  const names = { 1: "Atlas" };
+  assert.equal(sourceName(0, (id) => names[id]), "You");
+  assert.equal(sourceName(1, (id) => names[id]), "Atlas");
+});
+
+test("verdictMemoryDraft: the headline and the numbered decisions", () => {
+  const d = withVerdict();
+  const m = verdictMemoryDraft(d.topic, d.verdict);
+  assert.equal(m.key, "decision.permissions");
+  assert.equal(m.summary, "The structure stays.");
+  assert.equal(m.body, "The structure stays.\n\n1. Fixed matrix\n2. Read on create");
+  const long = verdictMemoryDraft(d.topic, { ...d.verdict, headline: "x".repeat(200) });
+  assert.equal([...long.summary].length, 140);
+});
+
+test("readTotals: this answer's selected fragments and the whole selection", () => {
+  const d = debate();
+  const lens = d.cards[0];
+  assert.deepEqual(readTotals(lens, d), { on: 1, of: 2, total: 2 });
+  const old = { ...lens, fragments: [{ id: 0, label: "Answer", text: "t", selected: false }] };
+  assert.deepEqual(readTotals(old, d), { on: 0, of: 0, total: 2 });
 });
