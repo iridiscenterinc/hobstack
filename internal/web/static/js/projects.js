@@ -90,8 +90,7 @@ export async function projectsView(root) {
     topbar("projects",
       el("span", { class: "grow" }),
       projects.length > 5 || hasCats ? search : null,
-      el("a", { class: "btn ghost", href: "#/setup", title: "Pick a folder; the AI proposes the project and the team" }, "\u2726 New project with AI"),
-      el("a", { class: "btn primary", href: "#/new" }, "Create project")),
+      el("a", { class: "btn primary", href: "#/setup", title: "Pick a folder; the AI proposes the project and the team" }, "New project")),
     el("div", { class: "page projects-page" },
       setupBox,
       chips,
@@ -99,10 +98,9 @@ export async function projectsView(root) {
         ? shownView
         : el("div", { class: "empty-state" },
           el("h2", {}, "No projects yet"),
-          el("p", {}, "Point HobStack at a folder and let the AI propose a team, or start with just a lead."),
+          el("p", {}, "Point HobStack at a folder and the AI proposes the project and its team."),
           el("div", { class: "actions" },
-            el("a", { class: "btn primary", href: "#/setup" }, "\u2726 New project with AI"),
-            el("a", { class: "btn", href: "#/new" }, "Create project")))));
+            el("a", { class: "btn primary", href: "#/setup" }, "New project")))));
 
   filter(); // the saved filter and the search, after the rows are in the page
 
@@ -141,7 +139,7 @@ const SETUP_STATUS = {
   running: "Analyzing\u2026", ready: "Ready to review", failed: "Failed", stopped: "Stopped",
 };
 
-// setupCard: a "New project with AI" analysis (or for an existing folder,
+// setupCard: a "New project" analysis (or for an existing folder,
 // when s.projectId is set), started or finished.
 function setupCard(s, refresh) {
   const href = `#/setup/${s.id}`;
@@ -174,7 +172,7 @@ function setupCard(s, refresh) {
       el("span", { class: `pill pill-setup-${s.status}` }, SETUP_STATUS[s.status] || s.status)),
     el("p", { class: `clamp ${s.status === "failed" ? "err" : "muted"}` }, text),
     el("span", { class: "hint" },
-      (s.projectId ? "Agents with AI" : "New project with AI") + " \u00b7 started " + clock(s.createdAt) + (agents ? ` \u00b7 ${agents} agents proposed` : "")),
+      (s.projectId ? "Agents with AI" : "New project") + " \u00b7 started " + clock(s.createdAt) + (agents ? ` \u00b7 ${agents} agents proposed` : "")),
     el("div", { class: "card-actions" }, buttons));
 }
 

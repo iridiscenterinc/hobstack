@@ -35,7 +35,8 @@ Done (slice 1, spec in docs/superpowers/specs/2026-09-29-foreman-slice1-design.m
 orchestration through MCP, live board, chat per agent, SQLite.
 Done (teams as a graph, spec in docs/superpowers/specs/2026-09-29-foreman-team-graph-design.md): hierarchy with several
 roots and sub-leads, reviewer per agent, canvas editor.
-Done (wizard, spec in docs/superpowers/specs/2026-09-30-foreman-setup-wizard-design.md): "New project with AI":
+Done (wizard, spec in docs/superpowers/specs/2026-09-30-foreman-setup-wizard-design.md): "New project" (the AI wizard; since
+2026-12-16 the only way Projects offers to create one: the hand-filled form #/new still opens from its address, unlinked):
 a Claude analyst (read-only) reads the folder and proposes the project and the team through the MCP tool propose_setup;
 the user edits the proposal and creates everything in one transaction. Package: internal/setup.
 The analysis runs in the background (sessions only in memory): it appears on Projects as a card (Analyzing / Ready / Failed), reopened through #/setup/<id>.

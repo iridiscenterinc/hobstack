@@ -12,15 +12,12 @@ Open it: `#/` (Projects in the main menu).
 - How the list looks (Table / Cards / List) is chosen in Settings → Appearance → Layout ("Projects page").
 
 ## Creating a project
-Two buttons at the top right:
-- **✦ New project with AI** (`#/setup`): pick the project folders, write "What do you want to do?", choose the model
-  and the Claude account, then **Analyze**. An AI analyst reads the folders (read-only) and proposes the project, its
-  context and the team. While it works a card shows on Projects (Analyzing… / Ready to review / Failed) with Watch,
-  Stop, Review proposal, Retry or Dismiss. On the proposal you can change every agent (Include, Role, Model,
-  Effort, Reports to, Reviewed by, Folder, Tools); the HobStack panel on that page changes the proposal on request.
-- **Create project** (`#/new`): the form by hand: Name, Goal, folders (Browse...), Shared context (Load from CLAUDE.md),
-  Files, How the team works, Linked projects. You get a default lead; add agents later. "Start with just the lead"
-  creates the project with only the lead.
+The **New project** button at the top right (`#/setup`): pick the project folders, write "What do you want to do?",
+choose the model and the Claude account, then **Analyze**. An AI analyst reads the folders (read-only) and proposes the
+project, its context and the team. While it works a card shows on Projects (Analyzing… / Ready to review / Failed) with
+Watch, Stop, Review proposal, Retry or Dismiss. On the proposal you can change every agent (Include, Role, Model,
+Effort, Reports to, Reviewed by, Folder, Tools); the HobStack panel on that page changes the proposal on request.
+The old hand-filled form (`#/new`) is no longer linked from Projects, but its address still opens it.
 
 A project just created starts mapping its code into memory by itself (see Memory and code notes).
 

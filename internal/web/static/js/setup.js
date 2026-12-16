@@ -4,7 +4,7 @@ import { liveRenderer } from "./live.js";
 import { hobstackChat } from "./hobstack-chat.js";
 import { loadCategories, categoryInput } from "./category.js";
 
-// The "New project with AI" wizard: 1) folder + description, 2) live analysis,
+// The "New project" wizard (with AI): 1) folder + description, 2) live analysis,
 // 3) the editable proposal, then "Create project".
 // The analysis runs on the server: the page can be closed, and #/setup/<id>
 // reopens it at the step it reached (the card in Projects leads here).
@@ -49,7 +49,7 @@ export async function setupView(root, id, target = null) {
   }
 
   const body = el("div", { class: "wizard" });
-  const title = target ? `Set up agents for ${folder.name}` : "New project with AI";
+  const title = target ? `Set up agents for ${folder.name}` : "New project";
   root.append(
     topbar([["Projects", "#/"], ...(target ? [[project.name, `#/p/${project.id}`]] : []), [title, null]]),
     el("div", { class: "page" },

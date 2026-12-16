@@ -1,7 +1,7 @@
 [
-  {"route": "#/", "page": "Projects", "what": "The list of projects: status, lead, team, progress, activity, total cost; ✦ New project with AI and Create project."},
-  {"route": "#/new", "page": "New project", "what": "The Create project form: name, goal, folders, shared context, files, how the team works."},
-  {"route": "#/setup", "page": "New project with AI", "what": "Pick folders; an AI analyst reads them and proposes the project and its team."},
+  {"route": "#/", "page": "Projects", "what": "The list of projects: status, lead, team, progress, activity, total cost; the New project button (the AI wizard)."},
+  {"route": "#/new", "page": "New project", "what": "The hand-filled project form (not linked from Projects anymore): name, goal, folders, shared context, files, how the team works."},
+  {"route": "#/setup", "page": "New project", "what": "Pick folders; an AI analyst reads them and proposes the project and its team."},
   {"route": "#/p/{project}", "page": "Project board", "what": "The project's Tasks section (same as #/p/{project}/tasks)."},
   {"route": "#/p/{project}/tasks", "page": "Tasks", "what": "The board: Needs you, Queued, In progress, your own columns, Review, Done; Columns, ↻ Recurring and Deleted panels."},
   {"route": "#/p/{project}/tasks/{task}", "page": "Task", "what": "One task's modal over the board: summary, status line, actions, Activity / Conversation / Files / Flow tabs. {task} is the task's id, not its T-number."},
