@@ -1,8 +1,10 @@
 package team
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -689,5 +691,202 @@ func TestModerationNamesRoundAuthors(t *testing.T) {
 	}
 	if !strings.Contains(in.Turn, "Participants: Rook, Vera") {
 		t.Fatalf("turn:\n%s", in.Turn)
+	}
+}
+
+// trigger installs a SQLite trigger that makes the given statement fail (a write that breaks on purpose).
+func trigger(t *testing.T, f *fixture, ddl string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+f.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(ddl); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// acceptReady: a topic with Rook and Vera and a written verdict with the given tasks.
+func acceptReady(t *testing.T, f *fixture, tasks ...mcp.VerdictTaskIn) (store.BrainstormTopic, store.BrainstormVerdict) {
+	t.Helper()
+	tp, _ := debatedTopic(t, f)
+	return tp, doneVerdict(t, f, tp, tasks...)
+}
+
+func liveTasks(t *testing.T, f *fixture) []store.Task {
+	t.Helper()
+	tasks, err := f.st.ListTasks(f.p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []store.Task
+	for _, x := range tasks {
+		if x.Status != store.StatusArchived {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// An owner that left: the task goes to the root lead, in Queued, even on a project with stages.
+func TestAcceptOwnerLeftGoesToRoot(t *testing.T) {
+	f := setup(t)
+	if _, err := f.st.SaveStages(f.p.ID, []store.Stage{{Name: "Build", Kind: store.KindWork, AgentIDs: []int64{f.rook.ID}}}); err != nil {
+		t.Fatal(err)
+	}
+	_, v := acceptReady(t, f, mcp.VerdictTaskIn{Owner: "Vera", Title: "Build lockstep"})
+	vera := f.vera
+	vera.Detached, vera.ParentID = true, nil
+	if err := f.st.UpdateAgent(vera); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := f.tm.AcceptVerdict(v.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, _ := f.st.GetTask(ids[0])
+	if task.AssigneeID != f.lead.ID || task.StageID != nil || task.Status != store.StatusQueued {
+		t.Fatalf("task: %+v", task)
+	}
+}
+
+// With no root to take it, accept refuses before it creates anything.
+func TestAcceptRefusesWithNobodyToTakeIt(t *testing.T) {
+	f := setup(t)
+	_, v := acceptReady(t, f, mcp.VerdictTaskIn{Owner: "Rook", Title: "Fine"}, mcp.VerdictTaskIn{Owner: "Vera", Title: "Build lockstep"})
+	for _, a := range []store.Agent{f.vera, f.lead} {
+		a.Detached, a.ParentID = true, nil
+		if err := f.st.UpdateAgent(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := len(liveTasks(t, f))
+	_, err := f.tm.AcceptVerdict(v.ID)
+	var be BrainstormError
+	if !errors.As(err, &be) || !strings.Contains(err.Error(), `Nobody can take "Build lockstep"`) {
+		t.Fatalf("accept: %v", err)
+	}
+	if n := len(liveTasks(t, f)); n != before {
+		t.Fatalf("tasks created: %d -> %d", before, n)
+	}
+}
+
+// A task that cannot be created undoes the ones made before it, through the delete path (history, notes).
+func TestAcceptRollsBackThroughArchive(t *testing.T) {
+	f := setup(t)
+	_, v := acceptReady(t, f, mcp.VerdictTaskIn{Owner: "Vera", Title: "First"}, mcp.VerdictTaskIn{Owner: "Rook", Title: "Boom"})
+	trigger(t, f, `CREATE TRIGGER no_boom BEFORE INSERT ON tasks WHEN NEW.title = 'Boom' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	if _, err := f.tm.AcceptVerdict(v.ID); err == nil {
+		t.Fatal("accept went through")
+	}
+	assertRolledBack(t, f, v)
+}
+
+// A topic that cannot be marked decided after the tasks were made undoes them and the accept.
+func TestAcceptRollsBackWhenTheTopicFails(t *testing.T) {
+	f := setup(t)
+	_, v := acceptReady(t, f, mcp.VerdictTaskIn{Owner: "Vera", Title: "First"})
+	trigger(t, f, `CREATE TRIGGER no_decide BEFORE UPDATE OF status ON brainstorm_topics WHEN NEW.status = 'decided' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	if _, err := f.tm.AcceptVerdict(v.ID); err == nil {
+		t.Fatal("accept went through")
+	}
+	assertRolledBack(t, f, v)
+}
+
+func assertRolledBack(t *testing.T, f *fixture, v store.BrainstormVerdict) {
+	t.Helper()
+	var tasks []store.Task // ListTasks leaves the archived ones out: read them one by one
+	for id := int64(1); ; id++ {
+		x, err := f.st.GetTask(id)
+		if err != nil {
+			break
+		}
+		tasks = append(tasks, x)
+	}
+	if len(tasks) == 0 {
+		t.Fatal("no task was made")
+	}
+	for _, x := range tasks {
+		if x.Status != store.StatusArchived {
+			t.Fatalf("%s left %s", x.Ref(), x.Status)
+		}
+		evs, _ := f.st.ListTaskEvents(x.ID)
+		if !slices.ContainsFunc(evs, func(e store.TaskEvent) bool { return e.Kind == "deleted" }) {
+			t.Fatalf("%s archived outside the delete path: %+v", x.Ref(), evs)
+		}
+	}
+	if got, _ := f.st.GetVerdict(v.ID); got.AcceptedAt != nil || len(got.TaskIDs) != 0 {
+		t.Fatalf("verdict left accepted: %+v", got)
+	}
+}
+
+func TestReserveTaskCap(t *testing.T) {
+	f := setup(t)
+	var tasks []mcp.VerdictTaskIn
+	for i := 0; i < 8; i++ {
+		tasks = append(tasks, mcp.VerdictTaskIn{Owner: "Rook", Title: fmt.Sprintf("Task %d", i+1)})
+	}
+	tp, _ := acceptReady(t, f, tasks...)
+	sign := reserveSignoff(t, f, tp)
+	var be BrainstormError
+	if err := f.tm.AcceptReserveTask(sign.ID); !errors.As(err, &be) || !strings.Contains(err.Error(), "8 tasks") {
+		t.Fatalf("a ninth task: %v", err)
+	}
+	if c := cardOf(t, f, sign.ID); strings.Contains(string(c.Data), `"accepted":true`) {
+		t.Fatal("refused, but marked accepted")
+	}
+}
+
+func TestReserveTaskNotMarkedWhenVerdictFails(t *testing.T) {
+	f := setup(t)
+	tp, _ := acceptReady(t, f)
+	sign := reserveSignoff(t, f, tp)
+	trigger(t, f, `CREATE TRIGGER no_verdict BEFORE UPDATE ON brainstorm_verdicts BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	if err := f.tm.AcceptReserveTask(sign.ID); err == nil {
+		t.Fatal("accepted with the verdict unsaved")
+	}
+	if c := cardOf(t, f, sign.ID); strings.Contains(string(c.Data), `"accepted":true`) {
+		t.Fatal("the sign-off says accepted, the verdict does not have the task")
+	}
+}
+
+// reserveSignoff: Vera signs the topic's latest verdict with a reserve and a proposed task.
+func reserveSignoff(t *testing.T, f *fixture, tp store.BrainstormTopic) store.BrainstormCard {
+	t.Helper()
+	cards, _ := f.st.TopicCards(tp.ID)
+	for _, c := range cards {
+		if c.Kind == store.CardSignoff && c.AgentID == f.vera.ID && c.Status == store.CardWaiting {
+			run := startCard(t, f, f.vera, c)
+			in := mcp.BrainstormSignoffInput{Status: "reserve", Note: "Needs a fallback.", Task: &mcp.TaskProposal{Title: "Add fallback"}}
+			if _, err := f.tm.BrainstormSignoff(f.caller(t, run), in); err != nil {
+				t.Fatal(err)
+			}
+			return cardOf(t, f, c.ID)
+		}
+	}
+	t.Fatal("no sign-off for Vera")
+	return store.BrainstormCard{}
+}
+
+// Only the topic's latest verdict can be edited, ticked, extended or undone.
+func TestOnlyLatestVerdict(t *testing.T) {
+	f := setup(t)
+	tp, old := acceptReady(t, f, mcp.VerdictTaskIn{Owner: "Vera", Title: "Build lockstep"})
+	sign := reserveSignoff(t, f, tp)
+	if _, err := f.tm.AcceptVerdict(old.ID); err != nil {
+		t.Fatal(err)
+	}
+	doneVerdict(t, f, tp) // a newer verdict (One more round, then a new verdict)
+	var cse CardStateError
+	for name, fn := range map[string]func() error{
+		"edit":    func() error { return f.tm.EditVerdict(old.ID, "x", []string{"y"}) },
+		"task":    func() error { return f.tm.SetVerdictTask(old.ID, old.Tasks[0].Key, true) },
+		"reserve": func() error { return f.tm.AcceptReserveTask(sign.ID) },
+		"undo":    func() error { return f.tm.UndoVerdict(old.ID) },
+	} {
+		if err := fn(); !errors.As(err, &cse) || !strings.Contains(err.Error(), "newer verdict") {
+			t.Fatalf("%s on an older verdict: %v", name, err)
+		}
 	}
 }

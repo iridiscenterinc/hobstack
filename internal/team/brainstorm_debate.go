@@ -35,6 +35,7 @@ const (
 	maxExcludedText = 300 // excluded text and why: not in the spec's limits, the same as a decision
 	maxTaskTitle    = 120
 	maxTaskDesc     = 2000
+	maxVerdictTasks = 8      // the verdict's tasks, the reserve tasks the user added included
 	modDone         = "done" // a finished moderation (its states are waiting / running / done / failed)
 	fullRounds      = 3      // the latest rounds a turn shows in full; older ones only by their consensus
 )
@@ -651,8 +652,8 @@ func (t *Team) BrainstormVerdict(c mcp.Caller, in mcp.BrainstormVerdictInput) (s
 		v.Excluded = append(v.Excluded, store.VerdictExcluded{Agent: id,
 			Text: p.text(path+"text", e.Text, 1, maxExcludedText), Why: p.text(path+"why", e.Why, 1, maxExcludedText)})
 	}
-	if len(in.Tasks) > 8 {
-		p.add("tasks has %d items, at most 8", len(in.Tasks))
+	if len(in.Tasks) > maxVerdictTasks {
+		p.add("tasks has %d items, at most %d", len(in.Tasks), maxVerdictTasks)
 	}
 	v.Tasks = []store.VerdictTask{}
 	for i, tk := range in.Tasks {

@@ -221,8 +221,8 @@ func TestBrainstormCardConflicts(t *testing.T) {
 			t.Fatalf("%s: %d", action, code)
 		}
 	}
-	if code, _ := e.do(t, "POST", "/api/brainstorm/"+itoa(tp.ID)+"/combine", map[string]any{"a": cards[0].ID, "b": cards[1].ID}); code == http.StatusCreated {
-		t.Fatal("combine still answers")
+	if code, _ := e.do(t, "POST", "/api/brainstorm/"+itoa(tp.ID)+"/combine", map[string]any{"a": cards[0].ID, "b": cards[1].ID}); code != http.StatusNotFound && code != http.StatusMethodNotAllowed {
+		t.Fatalf("combine: %d", code)
 	}
 }
 

@@ -324,8 +324,21 @@ func (t *Team) addSignoffs(v store.BrainstormVerdict) error {
 	return nil
 }
 
-// editableVerdict reads a verdict the user may still change: written (its card done) and not accepted.
+// latestVerdict refuses a verdict that a newer one of its topic replaced: the user acts only on the latest.
 // Called with t.work held.
+func (t *Team) latestVerdict(v store.BrainstormVerdict) error {
+	latest, ok, err := t.st.LatestVerdict(v.TopicID)
+	if err != nil {
+		return err
+	}
+	if ok && latest.ID != v.ID {
+		return CardStateError("A newer verdict replaced this one.")
+	}
+	return nil
+}
+
+// editableVerdict reads a verdict the user may still change: the topic's latest, written (its card done) and
+// not accepted. Called with t.work held.
 func (t *Team) editableVerdict(id int64) (store.BrainstormVerdict, store.BrainstormTopic, error) {
 	v, err := t.st.GetVerdict(id)
 	if err != nil {
@@ -333,6 +346,9 @@ func (t *Team) editableVerdict(id int64) (store.BrainstormVerdict, store.Brainst
 	}
 	topic, err := t.activeTopic(v.TopicID)
 	if err != nil {
+		return v, topic, err
+	}
+	if err := t.latestVerdict(v); err != nil {
 		return v, topic, err
 	}
 	card, err := t.st.GetCard(v.CardID)
@@ -410,42 +426,56 @@ func (t *Team) SetVerdictTask(id int64, key string, off bool) error {
 }
 
 // AcceptReserveTask adds the task an agent proposed with its reserve to the verdict's tasks ("Add as a separate task").
+// The verdict is saved first; the sign-off is marked accepted only once it holds the task.
 func (t *Team) AcceptReserveTask(signoffCardID int64) error {
 	t.work.Lock()
-	card, err := t.st.GetCard(signoffCardID)
-	var d signoffData
-	if err == nil {
-		_ = json.Unmarshal(card.Data, &d)
-		if card.Kind != store.CardSignoff || card.Status != store.CardDone || card.VerdictID == nil || d.Task == nil {
-			err = CardStateError("Only a finished sign-off with a proposed task can be added.")
-		} else if d.Task.Accepted {
-			err = CardStateError("This task is already added to the verdict.")
-		}
-	}
+	topic, err := t.acceptReserveLocked(signoffCardID)
 	t.work.Unlock()
 	if err != nil {
 		return err
 	}
-	err = t.verdictAction(*card.VerdictID, func(v *store.BrainstormVerdict) error {
-		key := fmt.Sprintf("r%d", card.ID) // the reserve's own key: never one of the verdict's t1..t8
-		if slices.ContainsFunc(v.Tasks, func(x store.VerdictTask) bool { return x.Key == key }) {
-			return CardStateError("This task is already added to the verdict.")
-		}
-		v.Tasks = append(v.Tasks, store.VerdictTask{Key: key, Owner: card.AgentID, Title: d.Task.Title, Description: d.Task.Description})
-		d.Task.Accepted = true
-		data, err := json.Marshal(d)
-		if err != nil {
-			return err
-		}
-		return t.st.SetCardData(card.ID, data)
-	})
-	return err
+	t.emit(topic.ProjectID, "brainstorm", map[string]int64{"topicId": topic.ID})
+	return nil
+}
+
+func (t *Team) acceptReserveLocked(signoffCardID int64) (store.BrainstormTopic, error) {
+	card, err := t.st.GetCard(signoffCardID)
+	if err != nil {
+		return store.BrainstormTopic{}, err
+	}
+	var d signoffData
+	_ = json.Unmarshal(card.Data, &d)
+	if card.Kind != store.CardSignoff || card.Status != store.CardDone || card.VerdictID == nil || d.Task == nil {
+		return store.BrainstormTopic{}, CardStateError("Only a finished sign-off with a proposed task can be added.")
+	}
+	v, topic, err := t.editableVerdict(*card.VerdictID)
+	if err != nil {
+		return topic, err
+	}
+	key := fmt.Sprintf("r%d", card.ID) // the reserve's own key: never one of the verdict's t1..t8
+	if d.Task.Accepted || slices.ContainsFunc(v.Tasks, func(x store.VerdictTask) bool { return x.Key == key }) {
+		return topic, CardStateError("This task is already added to the verdict.")
+	}
+	if len(v.Tasks) >= maxVerdictTasks {
+		return topic, BrainstormError(fmt.Sprintf("The verdict already has %d tasks, the most it can have.", maxVerdictTasks))
+	}
+	v.Tasks = append(v.Tasks, store.VerdictTask{Key: key, Owner: card.AgentID, Title: d.Task.Title, Description: d.Task.Description})
+	if err := t.st.SaveVerdict(v); err != nil {
+		return topic, err
+	}
+	d.Task.Accepted = true
+	data, err := json.Marshal(d)
+	if err != nil {
+		return topic, err
+	}
+	return topic, t.st.SetCardData(card.ID, data)
 }
 
 // AcceptVerdict creates the verdict's ticked tasks on the user's path (Queued, each assigned to its owner, decided by
-// the user), saves them on the verdict and marks the topic decided. An owner that left the project (deleted or
-// detached) leaves its task unassigned in the first stage when the project has stages, otherwise it goes to the
-// root lead. Returns the new task ids, in the verdict's order.
+// the user), saves them on the verdict and marks the topic decided. The task of an owner that left the project
+// (deleted or detached) goes to the first root lead that is not detached, still in Queued (never into a stage);
+// with no such root, nothing is created. Any failure after a task was created deletes the created ones again
+// (the delete path), so an accept happens whole or not at all. Returns the new task ids, in the verdict's order.
 func (t *Team) AcceptVerdict(id int64) ([]int64, error) {
 	t.work.Lock()
 	ids, topic, err := t.acceptVerdictLocked(id)
@@ -462,59 +492,76 @@ func (t *Team) acceptVerdictLocked(id int64) ([]int64, store.BrainstormTopic, er
 	if err != nil {
 		return nil, topic, err
 	}
-	if latest, ok, err := t.st.LatestVerdict(topic.ID); err != nil {
-		return nil, topic, err
-	} else if ok && latest.ID != v.ID {
-		return nil, topic, CardStateError("A newer verdict replaced this one.")
-	}
 	agents, err := t.st.ListAgents(topic.ProjectID)
 	if err != nil {
 		return nil, topic, err
 	}
-	stages, err := t.st.ListStages(topic.ProjectID)
-	if err != nil {
-		return nil, topic, err
+	// every owner is resolved before anything is created
+	type planned struct {
+		task  store.VerdictTask
+		owner int64
 	}
-	decisions := verdictDecisions(topic, v)
-	ids := []int64{}
+	var plan []planned
+	root := rootOwner(agents)
 	for _, tk := range v.Tasks {
 		if tk.Off {
 			continue
 		}
 		owner := tk.Owner
 		if a, ok := store.FindAgent(agents, owner); !ok || a.Detached {
-			owner = fallbackOwner(agents, len(stages) > 0)
+			if root == 0 {
+				return nil, topic, BrainstormError(fmt.Sprintf("Nobody can take %q: its owner left the project.", tk.Title))
+			}
+			owner = root
 		}
+		plan = append(plan, planned{tk, owner})
+	}
+	decisions := verdictDecisions(topic, v)
+	ids := []int64{}
+	undo := func(cause error) ([]int64, store.BrainstormTopic, error) {
+		t.dropTasks(v.ID, ids)
+		return nil, topic, cause
+	}
+	for _, pl := range plan {
 		desc := decisions
-		if d := strings.TrimSpace(tk.Description); d != "" {
+		if d := strings.TrimSpace(pl.task.Description); d != "" {
 			desc = d + "\n\n" + decisions
 		}
-		task, err := t.userCreateTask(topic.ProjectID, tk.Title, desc, owner, taskOrigin{})
+		// stage 0 with an agent: the standard path, so the task is Queued even on a project with stages
+		task, err := t.userCreateTask(topic.ProjectID, pl.task.Title, desc, pl.owner, taskOrigin{})
 		if err != nil {
-			// nothing half done: the tasks already created go away again
-			for _, made := range ids {
-				if aerr := t.st.ArchiveTasks([]int64{made}, made); aerr != nil {
-					log.Printf("verdict %d: removing task %d: %v", v.ID, made, aerr)
-				}
-			}
-			return nil, topic, err
+			return undo(err)
 		}
 		ids = append(ids, task.ID)
 	}
 	now := time.Now()
 	v.TaskIDs, v.AcceptedAt = ids, &now
 	if err := t.st.SaveVerdict(v); err != nil {
-		return nil, topic, err
+		return undo(err)
 	}
-	return ids, topic, t.st.SetTopicStatus(topic.ID, store.TopicDecided)
+	if err := t.st.SetTopicStatus(topic.ID, store.TopicDecided); err != nil {
+		v.TaskIDs, v.AcceptedAt = []int64{}, nil
+		if serr := t.st.SaveVerdict(v); serr != nil {
+			log.Printf("verdict %d: clearing the accept: %v", v.ID, serr)
+		}
+		return undo(err)
+	}
+	return ids, topic, nil
 }
 
-// fallbackOwner is the assignee of a task whose owner left: nobody (0, the first stage) when the project has stages,
-// otherwise the first root of the team that is not detached (0 when there is none: the task is refused).
-func fallbackOwner(agents []store.Agent, stages bool) int64 {
-	if stages {
-		return 0
+// dropTasks deletes the tasks an accept that failed had created, through the delete path (history, notes to the
+// assignees, the board). Errors are only logged: the accept already failed. Called with t.work held.
+func (t *Team) dropTasks(verdictID int64, ids []int64) {
+	for _, id := range ids {
+		if _, err := t.archiveTaskLocked(id); err != nil {
+			log.Printf("verdict %d: removing task %d: %v", verdictID, id, err)
+		}
 	}
+}
+
+// rootOwner takes the task of an owner that left: the first root lead of the team that is not detached
+// (0 when there is none).
+func rootOwner(agents []store.Agent) int64 {
 	for _, a := range store.TeamOrder(agents) {
 		if a.ParentID == nil && !a.Detached {
 			return a.ID
@@ -558,6 +605,9 @@ func (t *Team) undoVerdictLocked(id int64) (store.BrainstormTopic, error) {
 	}
 	topic, err := t.st.GetTopic(v.TopicID)
 	if err != nil {
+		return topic, err
+	}
+	if err := t.latestVerdict(v); err != nil {
 		return topic, err
 	}
 	if v.AcceptedAt == nil {

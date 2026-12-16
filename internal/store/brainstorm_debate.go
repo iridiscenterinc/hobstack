@@ -215,10 +215,11 @@ func (s *Store) ClearSelection(topicID int64) error {
 	return err
 }
 
-// SelectedFragments returns the topic's selected fragments, by card and position.
+// SelectedFragments returns the topic's selected fragments, by card and position. A superseded answer's
+// fragments never count, even if one was ticked again.
 func (s *Store) SelectedFragments(topicID int64) ([]BrainstormFragment, error) {
 	rows, err := s.db.Query(`SELECT f.id, f.card_id, f.pos, f.label, f.text, f.selected FROM brainstorm_fragments f
-		JOIN brainstorm_cards c ON c.id = f.card_id WHERE c.topic_id = ? AND f.selected = 1 ORDER BY c.id, f.pos, f.id`, topicID)
+		JOIN brainstorm_cards c ON c.id = f.card_id WHERE c.topic_id = ? AND f.selected = 1 AND c.superseded = 0 ORDER BY c.id, f.pos, f.id`, topicID)
 	if err != nil {
 		return nil, err
 	}

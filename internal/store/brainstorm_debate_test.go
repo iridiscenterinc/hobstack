@@ -144,6 +144,7 @@ func TestSelection(t *testing.T) {
 	if sel[0].CardID != c0.ID || sel[0].Pos != 0 || sel[1].Pos != 1 || sel[2].CardID != c1.ID {
 		t.Fatalf("order = %+v", sel)
 	}
+	sel0 := sel[0].ID
 	if err := s.SupersedeCard(c0.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -153,6 +154,16 @@ func TestSelection(t *testing.T) {
 	}
 	if got, _ := s.GetCard(c0.ID); !got.Superseded {
 		t.Fatal("not superseded")
+	}
+	// a fragment of a superseded answer is never part of the selection, even when it is ticked again
+	if err := s.SetFragmentSelected(sel0, true); err != nil {
+		t.Fatal(err)
+	}
+	if sel, _ = s.SelectedFragments(tp.ID); len(sel) != 1 {
+		t.Fatalf("superseded fragment selected: %+v", sel)
+	}
+	if err := s.SetFragmentSelected(sel0, false); err != nil {
+		t.Fatal(err)
 	}
 	if err := s.ClearSelection(tp.ID); err != nil {
 		t.Fatal(err)
