@@ -5,9 +5,11 @@ import { readRecent } from "./project-switcher.js";
 import { omniRows, enterAction } from "./omnibox-logic.js";
 import { isMac } from "./code-explorer.js";
 import { commandItems, commandSource, runCommand } from "./mods.js";
+import { assistantAvailable, openAssistant } from "./assistant.js";
 
 // omnibox.js: the shared field in the middle of the top bar's second row. It searches the current project's tasks
-// and the projects; with no match, Enter sends the text to the project's root lead (chat). Cmd/Ctrl+K focuses it
+// and the projects; a question goes to HobStack's assistant (the "Ask HobStack" row, assistant.js); with no match,
+// Enter sends the text to the project's root lead (chat). Cmd/Ctrl+K focuses it
 // from anywhere (app.js). The logic (rows, Enter) is in omnibox-logic.js; here only the DOM.
 // While it has focus the top bar rises above the modals (body.omni-up), so it also works over the task modal / code explorer.
 
@@ -81,6 +83,7 @@ export function omnibox(getCtx = () => null) {
       currentId: pid,
       root: ctx?.root?.() || null,
       commands: commandItems(), // the mods' commands that fit this page
+      ask: assistantAvailable(), // "✦ Ask HobStack" first for a question, or when nothing matches
     });
     active = 0;
     paint();
@@ -114,6 +117,10 @@ export function omnibox(getCtx = () => null) {
       return el("li", attrs, el("span", { class: "omni-enter", "aria-hidden": "true" }, "\u203a"),
         el("span", { class: "omni-name" }, r.command.title),
         el("span", { class: "omni-cat" }, commandSource(r.command)));
+    }
+    if (r.kind === "ask") {
+      return el("li", attrs, el("span", { class: "omni-enter omni-ask-mark", "aria-hidden": "true" }, "✦"),
+        el("span", { class: "omni-name" }, "Ask HobStack: ", el("q", {}, r.text)));
     }
     if (r.kind === "send") {
       return el("li", attrs, el("span", { class: "omni-enter", "aria-hidden": "true" }, "↵"),
@@ -164,6 +171,9 @@ export function omnibox(getCtx = () => null) {
     } else if (action.type === "command") {
       close(); input.value = ""; input.blur();
       runCommand(action.command);
+    } else if (action.type === "ask") {
+      close(); input.value = ""; input.blur();
+      openAssistant(action.text);
     } else if (action.type === "send") {
       if (sending || !ctx?.onSend) return;
       sending = true;

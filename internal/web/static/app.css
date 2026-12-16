@@ -2733,3 +2733,98 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 .hook-tool-name { font-family: var(--mono); font-size: 12.5px; }
 .hook-tool-desc { font-size: 12px; color: var(--muted); }
 .hook-matcher-sum { margin: 0; }
+
+/* ---------- HobStack's assistant (assistant.js) ----------
+   .hs-assistant-button / .hs-assistant-panel are theme hooks (docs/themes.md). --hsa-right = the width of the agent panel when it
+   covers the bottom-right corner (set by assistant.js), so neither covers the chat input. Under the modals (30) unless the
+   panel was opened over one (.over-modal); the button stays clickable over a modal's dim background. */
+.hs-assistant-button { position: fixed; right: calc(var(--hsa-right, 0px) + 18px); bottom: 18px; z-index: 31; width: 44px; height: 44px;
+  border-radius: 50%; border: var(--border-w) solid var(--line-2); background: var(--card); color: var(--amber); font-size: 19px; line-height: 1;
+  display: grid; place-items: center; cursor: pointer; padding: 0;
+  box-shadow: var(--shadow, 0 8px 24px rgba(0, 0, 0, .4)); transition: right .18s ease, background .12s, transform .12s; }
+.hs-assistant-button:hover { background: var(--card-hi); transform: translateY(-1px); }
+.hs-assistant-button[hidden] { display: none; }
+.hsa-unread { position: absolute; top: 1px; right: 1px; width: 10px; height: 10px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 2px var(--bg); }
+.hsa-unread[hidden] { display: none; }
+
+.hs-assistant-panel { position: fixed; right: calc(var(--hsa-right, 0px) + 16px); bottom: 16px; z-index: 19;
+  width: min(400px, 100vw - var(--hsa-right, 0px) - var(--nav-w) - 32px); height: min(600px, 100vh - var(--topbar-h) - 32px);
+  min-height: 260px; display: flex; flex-direction: column; background: var(--col); color: var(--text);
+  border: var(--border-w) solid var(--line-2); border-radius: calc(var(--radius) + 4px); overflow: hidden;
+  box-shadow: var(--shadow, 0 18px 50px rgba(0, 0, 0, .5), 0 2px 8px rgba(0, 0, 0, .3));
+  animation: hsa-in .16s ease-out; transition: right .18s ease, width .18s ease, height .18s ease; }
+.hs-assistant-panel[hidden] { display: none; }
+.hs-assistant-panel.expanded { width: min(760px, 100vw - var(--hsa-right, 0px) - var(--nav-w) - 32px); height: calc(100vh - var(--topbar-h) - 32px); }
+.hs-assistant-panel.over-modal { z-index: 31; }
+@keyframes hsa-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .hs-assistant-panel { animation: none; transition: none; }
+  .hs-assistant-button { transition: none; }
+  .hs-assistant-button:hover { transform: none; }
+  .hsa-spinner { animation: none; }
+}
+@media (max-width: 1100px) { .hs-assistant-panel { height: min(600px, 100vh - 32px); } .hs-assistant-panel.expanded { height: calc(100vh - 32px); } }
+
+.hsa-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 14px; border-bottom: 1px solid var(--line); background: var(--deep); flex: none; }
+.hsa-mark { color: var(--amber); font-size: 16px; }
+.hsa-title { font-size: 15px; }
+.hsa-chip { border: 1px solid var(--line-2); background: none; color: var(--muted); font: 600 11px var(--sans); padding: 2px 8px; border-radius: 999px;
+  cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+.hsa-chip:hover { color: var(--text); border-color: var(--muted); }
+.hsa-chip.unset { color: var(--amber); border-color: var(--amber-line); }
+.hsa-icon-btn { width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 600 16px var(--sans);
+  cursor: pointer; display: grid; place-items: center; list-style: none; flex: none; }
+.hsa-icon-btn::-webkit-details-marker { display: none; }
+.hsa-icon-btn:hover, .hsa-menu[open] > .hsa-icon-btn { background: var(--card); color: var(--text); }
+.hsa-menu { position: relative; }
+.hsa-menu-panel { position: absolute; right: 0; top: calc(100% + 4px); z-index: 2; min-width: 150px; display: grid; gap: 2px; padding: 4px;
+  background: var(--deep); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: var(--shadow, 0 10px 30px rgba(0, 0, 0, .4)); }
+.hsa-menu-panel button { text-align: left; border: 0; background: none; color: var(--soft); font: 14px var(--sans); padding: 7px 10px; border-radius: 6px; cursor: pointer; }
+.hsa-menu-panel button:hover { background: var(--card); color: var(--text); }
+
+.hsa-list { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.hsa-msg { min-width: 0; overflow-wrap: anywhere; }
+.hsa-user { align-self: flex-end; max-width: 85%; }
+.hsa-bubble { background: var(--me); color: var(--text); padding: 8px 12px; border-radius: 12px 12px 4px 12px; white-space: pre-wrap; }
+.hsa-answer .md { font-size: 14px; }
+.hsa-event { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 0 2px; }
+.hsa-route { color: var(--amber); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.hsa-route:hover { text-decoration: underline; }
+.hsa-empty { color: var(--soft); display: grid; gap: 12px; margin: auto 0 0; }
+.hsa-empty p { margin: 0; }
+.hsa-suggests { display: flex; flex-wrap: wrap; gap: 6px; }
+.hsa-suggest { border: 1px solid var(--line-2); background: var(--bg); color: var(--soft); font: 13px var(--sans); padding: 5px 10px; border-radius: 999px; cursor: pointer; }
+.hsa-suggest:hover { border-color: var(--amber-line); color: var(--text); }
+
+.hsa-working { display: flex; align-items: center; gap: 8px; padding: 6px 14px; font-size: 13px; color: var(--teal); border-top: 1px solid var(--line); flex: none; }
+.hsa-working[hidden] { display: none; }
+.hsa-working .btn { margin-left: auto; }
+.hsa-spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--teal-line); border-top-color: var(--teal); animation: hsa-spin .8s linear infinite; }
+@keyframes hsa-spin { to { transform: rotate(360deg); } }
+
+.hsa-modes { padding: 10px 14px 12px; border-top: 1px solid var(--line); background: var(--bg); display: grid; gap: 6px; flex: none; max-height: 55%; overflow-y: auto; }
+.hsa-modes[hidden] { display: none; }
+.hsa-modes p { margin: 0; }
+.hsa-modes-title { font-weight: 650; }
+.hsa-mode-list { display: grid; gap: 5px; margin-top: 2px; }
+.hsa-mode { display: grid; gap: 2px; text-align: left; border: 1px solid var(--line-2); background: var(--col); color: var(--soft); font: 12.5px/1.35 var(--sans);
+  padding: 6px 10px; border-radius: var(--radius-sm); cursor: pointer; }
+.hsa-mode strong { color: var(--text); font-size: 13px; }
+.hsa-mode:hover, .hsa-mode:focus-visible { border-color: var(--amber-line); background: var(--amber-bg); }
+
+.hsa-compose { display: flex; gap: 8px; align-items: flex-end; padding: 10px; border-top: 1px solid var(--line); background: var(--deep); flex: none; }
+.hsa-input { flex: 1; min-width: 0; resize: none; min-height: 38px; max-height: 180px; padding: 8px 12px; }
+.hsa-compose .btn { height: 38px; }
+
+.omni-ask-mark { color: var(--amber); }
+
+/* Settings → Assistant */
+.set-modes-row { display: block; }
+.set-modes { display: grid; gap: 8px; }
+.set-mode { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; }
+.set-mode.on { border-color: var(--amber-line); background: var(--amber-bg); }
+.set-mode input { margin-top: 3px; accent-color: var(--amber); }
+.set-mode > span { display: grid; gap: 2px; }
+.set-note { margin: 2px 0 0; }
+.set-spend { display: flex; gap: 16px; white-space: nowrap; color: var(--muted); }
+.set-spend strong { color: var(--text); }

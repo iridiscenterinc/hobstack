@@ -26,6 +26,7 @@ import { applyCached, loadAppearance, migrateLocalThemes, defaultForced, setAppe
 import { withoutThemeParam } from "./theme-logic.js";
 import { startMods, modsEvent, modsResync, modPageView, modTitle, onPlacesChange } from "./mods.js";
 import { openStream } from "./sse.js";
+import { mountAssistant, assistantEvent, assistantResync } from "./assistant.js";
 
 // The appearance (theme + layout): the cached copy at once (index.html already put its attributes on <html>), then
 // the server's. ?theme=default shows the Default look for this load; in the hash it would break the routes, so
@@ -214,11 +215,13 @@ function firstRouteDone() {
     onEvent: (ev) => {
       if (ev.type === "appearance") loadAppearance();
       if (ev.type === "projects") refreshNeedsBell(); // something in a project changed: the bell's count may too
+      if (ev.type === "assistant") assistantEvent(ev.data); // HobStack's assistant: its messages, status, pages to open
       modsEvent(ev.type, ev.data);
     },
-    onResync: () => { loadAppearance(); modsResync(); refreshNeedsBell(); },
+    onResync: () => { loadAppearance(); modsResync(); refreshNeedsBell(); assistantResync(); },
   });
   startMods();
+  mountAssistant(); // the ✦ button and its panel (nothing when the assistant is not available)
   onPlacesChange(() => updateTitle(location.hash || "#/")); // a mod's tab / page gets its title once the mod loads
 }
 

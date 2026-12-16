@@ -29,7 +29,9 @@ function busyScreen() {
 
 // openFeedback: the popup. st = GET /api/feedback (fetched here when missing: Settings > Send feedback).
 // kind "bug" = the bug report (Report a bug in the side menu and Settings): other texts, the bug.md template.
-export async function openFeedback(st, { auto = false, kind = "feedback" } = {}) {
+// prefill {title, body}: the text starts filled in (the assistant's draft_bug_report: the title is the first line);
+// includeLog false leaves "Include the recent HobStack log" unticked.
+export async function openFeedback(st, { auto = false, kind = "feedback", prefill = null, includeLog = true } = {}) {
   if (open) return;
   if (!st) {
     try { st = await api("/api/feedback"); } catch (err) { toast(err.message); return; }
@@ -42,7 +44,12 @@ export async function openFeedback(st, { auto = false, kind = "feedback" } = {})
     oninput: () => { send.disabled = !text.value.trim(); logPart?.update(); } });
   const send = el("button", { type: "button", class: "btn small primary", disabled: true, onclick: onSend }, "Send on GitHub");
   // a bug report offers the app log's last lines (redacted by the server), shown before they are sent
-  const logPart = bug ? logSection(() => [st.repo, text.value.trim() || " ", st.version, st.os, kind]) : null;
+  const logPart = bug ? logSection(() => [st.repo, text.value.trim() || " ", st.version, st.os, kind], includeLog) : null;
+  if (prefill) {
+    text.value = [prefill.title, prefill.body].map((x) => String(x || "").trim()).filter(Boolean).join("\n\n").slice(0, 4000);
+    send.disabled = !text.value.trim();
+    logPart?.update();
+  }
   const box = el("div", { class: "upd-box fb-box", role: "dialog", "aria-modal": "true", "aria-label": bug ? "Report a bug" : "Feedback" },
     el("div", { class: "upd-head" },
       el("h2", {}, bug ? "Report a bug" : "What's missing in HobStack?"),
@@ -96,9 +103,10 @@ export async function openFeedback(st, { auto = false, kind = "feedback" } = {})
 // logSection: "Include the recent log" for a bug report: a tick (on), what exactly goes into the issue (the newest lines
 // that fit in GitHub's address, re-counted as the text grows) and Show log file, to drag the whole file into the issue.
 // args() = [repo, text, version, os, kind] for fitLog. lines() = what to send ([] when unticked or there is no log).
-function logSection(args) {
+// on = the tick's first state.
+function logSection(args, on = true) {
   let all = [];
-  const tick = el("input", { type: "checkbox", checked: true, "aria-label": "Include the recent log" });
+  const tick = el("input", { type: "checkbox", checked: on, "aria-label": "Include the recent log" });
   const count = el("span", { class: "hint" });
   const pre = el("pre", { class: "fb-log-pre" });
   const sent = () => (tick.checked ? fitLog(...args(), all) : []);

@@ -1,0 +1,409 @@
+import { api } from "./api.js";
+import { el, toast } from "./ui.js";
+import { renderMarkdown, userText } from "./md.js";
+import { cachedProjects } from "./project-cache.js";
+import { pageContext, splitRoutes, isRoute } from "./assistant-logic.js";
+import { openFeedback } from "./feedback.js";
+
+// assistant.js: HobStack's own assistant (spec docs/superpowers/specs/2026-12-16-hobstack-assistant-design.md).
+// The ✦ button at the bottom right of every page (.hs-assistant-button) opens a floating chat panel
+// (.hs-assistant-panel); ⌘K's "Ask HobStack" row opens it with the question already sent (openAssistant).
+// The answers come through the app-level stream (/api/events, type "assistant": message / status / navigate /
+// bug_report); app.js routes them to assistantEvent. Both class names are part of the themes' stable contract.
+
+const STORE_KEY = "hobstack-assistant"; // {open, expanded}
+const CLIENT_KEY = "hobstack-client-id"; // this tab's id: open_page / draft_bug_report act only in the tab that asked
+
+// MODES: the three ways the assistant may act; the texts are the spec's, shared with Settings → Assistant
+export const MODES = [
+  ["ask", "Ask me every time", "Every change is proposed first; nothing changes until you Apply."],
+  ["mixed", "Mixed", "Opening pages and reading happen directly; configuration changes are proposed."],
+  ["direct", "Direct", "What you ask happens directly."],
+];
+export const modeLabel = (m) => MODES.find(([k]) => k === m)?.[1] || "Mode not chosen";
+
+const s = {
+  mounted: false,
+  available: false, // GET /api/assistant answered: the button, the panel and ⌘K's ask row exist
+  status: { working: false, error: "", mode: "" },
+  prefs: {},
+  messages: [],      // the visible conversation, oldest first
+  ids: new Set(),    // message ids already drawn (the POST answer and the stream both bring a user row)
+  local: [],         // rows shown only in this tab (pages opened), never saved
+  unread: false,
+  ui: null,          // the DOM (built once)
+};
+
+// clientId: a random id for this browser tab, kept for the tab's life (sessionStorage)
+export function clientId() {
+  let id = "";
+  try { id = sessionStorage.getItem(CLIENT_KEY) || ""; } catch { /* storage off: a new id per page load */ }
+  if (!id) {
+    id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    try { sessionStorage.setItem(CLIENT_KEY, id); } catch { /* see above */ }
+  }
+  return id;
+}
+
+function readState() {
+  try { return JSON.parse(localStorage.getItem(STORE_KEY) || "{}") || {}; } catch { return {}; }
+}
+function saveState(patch) {
+  const next = { ...readState(), ...patch };
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(next)); } catch { /* not kept */ }
+}
+
+// assistantAvailable: the ⌘K field shows "Ask HobStack" only when the assistant answered
+export function assistantAvailable() { return s.available; }
+
+// currentPage: what the assistant is told about the page (assistant.Page), from the address and the open things on it
+function currentPage() {
+  const hash = location.hash || "#/";
+  const pid = Number(/^#\/p\/(\d+)/.exec(hash)?.[1]) || 0;
+  const project = pid ? (cachedProjects() || []).find((p) => p.id === pid) || null : null;
+  const text = (sel) => document.querySelector(sel)?.textContent?.trim() || "";
+  const taskRef = text(".modal-overlay .modal-head-main .task-id");
+  const agentName = text(".console:not([hidden]) .strip-agent.selected");
+  const itemName = text(".lib-item-title");
+  return {
+    ...pageContext(hash, {
+      project, task: taskRef ? { ref: taskRef } : null, agent: agentName ? { name: agentName } : null,
+      item: itemName ? { name: itemName } : null,
+    }),
+    clientId: clientId(),
+  };
+}
+
+// mountAssistant: once, after the first page (app.js). Without the assistant (503) nothing is drawn.
+export async function mountAssistant() {
+  if (s.mounted) return;
+  s.mounted = true;
+  await load();
+  if (!s.available) return;
+  build();
+  if (readState().open) setOpen(true, { focus: false });
+  render();
+}
+
+// load: GET /api/assistant into the state; false when the assistant is not there
+async function load() {
+  let d;
+  try { d = await api("/api/assistant"); } catch { s.available = false; return false; }
+  s.available = true;
+  s.status = d.status || s.status;
+  s.prefs = d.prefs || {};
+  s.spend = d.spend || {};
+  s.messages = d.messages || [];
+  s.ids = new Set(s.messages.map((m) => m.id));
+  return true;
+}
+
+// refreshAssistant: Settings → Assistant changed something (mode, button, new chat): read it again and redraw
+export async function refreshAssistant() {
+  if (!s.mounted) { await mountAssistant(); return; }
+  const was = s.available;
+  await load();
+  if (s.available && !s.ui) build();
+  if (s.ui) render();
+  if (!was && s.available) placeButton();
+}
+
+// assistantResync: the app stream came back after a gap: events may have been lost
+export function assistantResync() { if (s.mounted) refreshAssistant(); }
+
+// openAssistant: open the panel; with a text, send it as a message (⌘K's ask row)
+export async function openAssistant(text) {
+  if (!s.mounted) await mountAssistant();
+  if (!s.available) { toast("The assistant is not available"); return; }
+  setOpen(true, { focus: !text });
+  if (text && text.trim()) await send(text.trim());
+}
+
+// assistantEvent: the "assistant" events of the app stream ({kind, data})
+export function assistantEvent(ev) {
+  if (!s.ui || !ev) return;
+  const d = ev.data || {};
+  if (ev.kind === "message") {
+    if (d.id && s.ids.has(d.id)) return;
+    if (d.id) s.ids.add(d.id);
+    s.messages.push(d);
+    if (d.role !== "user" && !isOpen()) s.unread = true;
+    render();
+  } else if (ev.kind === "status") {
+    s.status = { ...s.status, ...d };
+    render();
+  } else if (ev.kind === "navigate") {
+    // only the tab that asked moves; another open tab (or a closed one) ignores it
+    if (!d.route || d.clientId !== clientId()) return;
+    location.hash = d.route;
+    s.local.push({ kind: "opened", route: d.route, after: lastId() });
+    render();
+  } else if (ev.kind === "bug_report") {
+    if (d.clientId !== clientId()) return;
+    openFeedback(null, { kind: "bug", prefill: { title: d.title || "", body: d.body || "" }, includeLog: d.includeLog !== false });
+  }
+}
+
+const lastId = () => (s.messages.length ? s.messages[s.messages.length - 1].id || 0 : 0);
+const isOpen = () => !!s.ui && !s.ui.panel.hidden;
+
+// ---------- the DOM ----------
+
+function build() {
+  const input = el("textarea", { class: "hsa-input", rows: 1, maxlength: 8000, "aria-label": "Message to HobStack",
+    placeholder: "Ask HobStack…" });
+  const sendBtn = el("button", { type: "button", class: "btn small primary hsa-send", onclick: () => submit() }, "Send");
+  const stopBtn = el("button", { type: "button", class: "btn small hsa-stop", onclick: stop }, "Stop");
+  const list = el("div", { class: "hsa-list", role: "log", "aria-live": "polite" });
+  const working = el("div", { class: "hsa-working", hidden: true },
+    el("span", { class: "hsa-spinner", "aria-hidden": "true" }), el("span", {}, "working…"), stopBtn);
+  const modeCard = el("div", { class: "hsa-modes", hidden: true });
+  const chip = el("button", { type: "button", class: "hsa-chip", title: "How freely it acts · Settings → Assistant",
+    onclick: () => { location.hash = "#/settings/assistant"; } });
+  const menu = el("details", { class: "hsa-menu" },
+    el("summary", { class: "hsa-icon-btn", "aria-label": "More", title: "More" }, "⋯"),
+    el("div", { class: "hsa-menu-panel" },
+      el("button", { type: "button", onclick: () => { menu.open = false; newChat(); } }, "New chat"),
+      el("button", { type: "button", onclick: () => { menu.open = false; location.hash = "#/settings/assistant"; } }, "Settings")));
+  const expandBtn = el("button", { type: "button", class: "hsa-icon-btn", onclick: () => setExpanded(!panel.classList.contains("expanded")) });
+  const minBtn = el("button", { type: "button", class: "hsa-icon-btn", "aria-label": "Minimize", title: "Minimize",
+    onclick: () => setOpen(false) }, "–");
+  const panel = el("section", { class: "hs-assistant-panel", role: "dialog", "aria-label": "HobStack assistant", hidden: true },
+    el("header", { class: "hsa-head" },
+      el("span", { class: "hsa-mark", "aria-hidden": "true" }, "✦"),
+      el("h2", { class: "hsa-title" }, "HobStack"),
+      chip,
+      el("span", { class: "grow" }),
+      menu, expandBtn, minBtn),
+    list,
+    working,
+    modeCard,
+    el("div", { class: "hsa-compose" }, input, sendBtn));
+  const dot = el("span", { class: "hsa-unread", hidden: true, "aria-hidden": "true" });
+  const button = el("button", { type: "button", class: "hs-assistant-button", "aria-label": "Ask HobStack", title: "Ask HobStack",
+    onclick: () => setOpen(true) }, el("span", { "aria-hidden": "true" }, "✦"), dot);
+
+  input.addEventListener("input", grow);
+  // keys stay in the panel: Enter / Esc must not reach a task modal or the board underneath
+  panel.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Escape") { e.preventDefault(); if (menu.open) menu.open = false; else setOpen(false); }
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
+  });
+  document.addEventListener("click", (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+
+  s.ui = { panel, button, dot, list, working, modeCard, chip, expandBtn, input, sendBtn };
+  document.body.append(button, panel);
+  setExpanded(!!readState().expanded, false);
+  watchPlacement();
+}
+
+function grow() {
+  const i = s.ui.input;
+  i.style.height = "auto";
+  i.style.height = Math.min(i.scrollHeight, 180) + "px";
+}
+
+function setOpen(on, { focus = true } = {}) {
+  if (!s.ui) return;
+  const { panel, button } = s.ui;
+  if (on) {
+    // opened over a modal (task, code explorer...) only on purpose: it goes above that modal's overlay
+    panel.classList.toggle("over-modal", !!document.querySelector(".modal-overlay, .fv-overlay"));
+    panel.hidden = false;
+    s.unread = false;
+    render();
+    scrollDown();
+    if (focus) s.ui.input.focus();
+  } else {
+    panel.hidden = true;
+    panel.classList.remove("over-modal");
+    if (panel.contains(document.activeElement)) button.focus();
+  }
+  button.hidden = on || !!s.prefs.hidden;
+  saveState({ open: on });
+  placeButton();
+}
+
+function setExpanded(on, save = true) {
+  const { panel, expandBtn } = s.ui;
+  panel.classList.toggle("expanded", on);
+  expandBtn.textContent = on ? "⤡" : "⤢";
+  expandBtn.setAttribute("aria-label", on ? "Make smaller" : "Expand");
+  expandBtn.title = on ? "Make smaller" : "Expand";
+  if (save) saveState({ expanded: on });
+  scrollDown();
+}
+
+// placeButton: the button and the panel move left of the agent panel when it covers the bottom-right corner
+// (drawer, docked or floating chat: whatever the layout, its box on screen decides)
+let placeQueued = false;
+function placeButton() {
+  if (placeQueued) return;
+  placeQueued = true;
+  requestAnimationFrame(() => {
+    placeQueued = false;
+    let right = 0;
+    const c = [...document.querySelectorAll(".console")].find((n) => !n.hidden && n.isConnected && !n.closest(".view-pending"));
+    if (c) {
+      const r = c.getBoundingClientRect();
+      const W = window.innerWidth, H = window.innerHeight;
+      if (r.width && r.right > W - 80 && r.bottom > H - 80 && r.left > 0) right = Math.max(0, W - r.left);
+    }
+    document.documentElement.style.setProperty("--hsa-right", right + "px");
+  });
+}
+function watchPlacement() {
+  new MutationObserver(placeButton).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden"] });
+  window.addEventListener("resize", placeButton);
+  placeButton();
+}
+
+function scrollDown() {
+  if (!s.ui) return;
+  requestAnimationFrame(() => { s.ui.list.scrollTop = s.ui.list.scrollHeight; });
+}
+
+// render: the whole panel from the state (the conversation is short: up to 200 rows)
+function render() {
+  if (!s.ui) return;
+  const { list, working, modeCard, chip, button, dot, sendBtn } = s.ui;
+  const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+  button.hidden = !s.ui.panel.hidden || !!s.prefs.hidden;
+  dot.hidden = !s.unread;
+  chip.textContent = modeLabel(s.prefs.mode);
+  chip.classList.toggle("unset", !s.prefs.mode);
+
+  const rows = [];
+  if (!s.messages.length) rows.push(emptyNode());
+  const local = [...s.local];
+  for (const m of s.messages) {
+    rows.push(messageNode(m));
+    while (local.length && local[0].after <= (m.id || 0)) rows.push(openedNode(local.shift()));
+  }
+  for (const o of local) rows.push(openedNode(o));
+  list.replaceChildren(...rows);
+
+  working.hidden = !s.status.working;
+  sendBtn.textContent = s.status.working ? "Queue" : "Send";
+  sendBtn.title = s.status.working ? "It answers after the current answer" : "";
+  drawModes(modeCard);
+  if (stick) scrollDown();
+}
+
+function emptyNode() {
+  const ask = (q) => el("button", { type: "button", class: "hsa-suggest", onclick: () => send(q) }, q);
+  return el("div", { class: "hsa-empty" },
+    el("p", {}, "I know HobStack: where things are, how they work, and why something is stuck. I can open the right page for you."),
+    el("div", { class: "hsa-suggests" },
+      ask("How do I add a hook?"),
+      ask("Why did my team stop?"),
+      ask("Where do I change the Claude account?")));
+}
+
+function messageNode(m) {
+  if (m.role === "user") {
+    return el("div", { class: "hsa-msg hsa-user" }, el("div", { class: "hsa-bubble" }, userText(m.text || "")));
+  }
+  if (m.role === "event") {
+    const needsAccount = /sign|log ?in|account|not installed|cannot start|claude/i.test(m.text || "");
+    return el("div", { class: "hsa-msg hsa-event" }, el("span", {}, m.text || ""),
+      needsAccount ? el("a", { href: "#/settings/accounts", class: "hsa-route" }, "Claude accounts →") : null);
+  }
+  const body = renderMarkdown(m.text || "");
+  linkRoutes(body);
+  return el("div", { class: "hsa-msg hsa-answer" }, body);
+}
+
+function openedNode(o) {
+  return el("div", { class: "hsa-msg hsa-event" }, el("span", {}, "Opened the page"),
+    el("a", { href: o.route, class: "hsa-route", title: o.route }, "Open it again →"));
+}
+
+// linkRoutes: app routes written in an answer ("#/p/3/hooks", `#/p/3/hooks`, [Hooks](#/p/3/hooks)) become links
+function linkRoutes(root) {
+  for (const code of [...root.querySelectorAll("code")]) {
+    if (code.closest("pre")) continue;
+    if (isRoute(code.textContent)) code.replaceWith(routeLink(code.textContent.trim(), ""));
+  }
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (n.parentElement?.closest("pre, code, a") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+  });
+  const texts = [];
+  while (walker.nextNode()) texts.push(walker.currentNode);
+  for (const t of texts) {
+    const parts = splitRoutes(t.nodeValue);
+    if (parts.length === 1 && typeof parts[0] === "string") continue;
+    t.replaceWith(...parts.map((p) => (typeof p === "string" ? p : routeLink(p.route, p.label))));
+  }
+}
+function routeLink(route, label) {
+  return el("a", { href: route, class: "hsa-route", title: route }, (label || "Open it") + " →");
+}
+
+// drawModes: the first-use card (no mode chosen yet), above the input; the input works before choosing
+function drawModes(box) {
+  if (s.prefs.mode) { box.hidden = true; box.replaceChildren(); return; }
+  if (!box.hidden && box.childElementCount) return; // already drawn: keep the focus on its buttons
+  box.hidden = false;
+  box.replaceChildren(
+    el("p", { class: "hsa-modes-title" }, "How should I work?"),
+    el("p", { class: "hint" }, "Until you choose, every change is proposed. You can change it in Settings → Assistant."),
+    el("div", { class: "hsa-mode-list" }, MODES.map(([key, title, text]) =>
+      el("button", { type: "button", class: "hsa-mode", onclick: () => chooseMode(key) },
+        el("strong", {}, title), el("span", {}, text)))));
+}
+
+async function chooseMode(mode) {
+  try {
+    s.prefs = await api("/api/assistant/settings", { method: "PUT", body: { mode } });
+    s.status = { ...s.status, mode };
+    render();
+    s.ui.input.focus();
+  } catch (err) { toast(err.message); }
+}
+
+async function submit() {
+  const text = s.ui.input.value.trim();
+  if (!text) return;
+  if (await send(text)) {
+    s.ui.input.value = "";
+    grow();
+  }
+}
+
+async function send(text) {
+  try {
+    const msg = await api("/api/assistant/messages", { method: "POST", body: { text, page: currentPage() } });
+    if (msg?.id && !s.ids.has(msg.id)) {
+      s.ids.add(msg.id);
+      s.messages.push(msg);
+    }
+    s.status = { ...s.status, working: true }; // the status event follows; the row shows at once
+    render();
+    scrollDown();
+    return true;
+  } catch (err) {
+    toast(err.message);
+    return false;
+  }
+}
+
+async function stop() {
+  try { await api("/api/assistant/stop", { method: "POST" }); } catch (err) { toast(err.message); }
+}
+
+// newChat: a new Claude session; the earlier messages stay saved but leave the panel
+export async function newChat() {
+  try {
+    await api("/api/assistant/new-chat", { method: "POST" });
+  } catch (err) {
+    toast(err.status === 409 ? "Wait for the answer (or Stop it), then start a new chat" : err.message);
+    return false;
+  }
+  s.local = [];
+  await refreshAssistant();
+  return true;
+}

@@ -2,10 +2,14 @@
 HobStack's own helper: it answers questions about the app, opens the right page, and explains why something does not work.
 
 ## Opening it
-- The round ✦ button at the bottom right of every page opens a chat panel (Expand makes it bigger, Minimize goes back to
-  the button; the conversation stays).
+- The round ✦ button at the bottom right of every page opens a chat panel titled "HobStack" (Expand makes it bigger,
+  Minimize goes back to the button; the conversation stays). The ⋯ menu in its header has New chat and Settings; the chip
+  next to the title shows the mode. When an agent's panel is open, the button sits to its left.
 - In the ⌘K / Ctrl+K field on the top bar, a question (ending with "?", or a sentence starting with how, where, why, what...)
-  goes to the assistant with Enter ("✦ Ask HobStack"). One or two words still search projects and tasks.
+  goes to the assistant with Enter (the first row reads ✦ Ask HobStack: "<your text>"). One or two words still search
+  projects and tasks.
+- Enter sends a message, Shift+Enter starts a new line; while it answers ("working…") Stop ends the answer, and a message
+  sent meanwhile waits its turn. A page it opens for you also shows as "Open it again →" in the panel.
 
 ## What it does
 - **Guide**: tells you where something is, with the exact labels, and can open the page for you.
@@ -15,7 +19,8 @@ HobStack's own helper: it answers questions about the app, opens the right page,
 - It does not read or change your project's code or files (agents do that).
 
 ## How freely it acts
-At first use it asks how it should work; change it later in Settings → Assistant:
+At first use a card above the input asks how it should work (the input works before you choose); change it later in
+Settings → Assistant (`#/settings/assistant`):
 - **Ask me every time**: every change is proposed first; nothing changes until you Apply.
 - **Mixed**: opening pages and reading happen directly; configuration changes are proposed.
 - **Direct**: what you ask happens directly.
@@ -24,6 +29,7 @@ assistant), installing an MCP server that runs a command, installing a skill, an
 
 ## More
 - **New chat** starts a fresh conversation; earlier messages stay saved.
-- Settings → Assistant also has the model, effort, the Claude account it uses, the floating button switch and its spend.
+- Settings → Assistant also has Model, Effort, Claude account, Show the floating button (off: only ⌘K opens it), Spend
+  (this month / all time) and New chat.
   Its cost is not counted in any project's Total cost.
 - If it cannot start (Claude not installed or not signed in), see Claude accounts.

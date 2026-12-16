@@ -2,7 +2,7 @@ import { el, topbar } from "./ui.js";
 import { globalCommands } from "./commands.js";
 import { accountsSettings } from "./accounts.js";
 import { updateSettings } from "./update.js";
-import { generalSettings, interfaceSettings, notificationSettings } from "./app-settings.js";
+import { generalSettings, interfaceSettings, notificationSettings, assistantSettings } from "./app-settings.js";
 import { appearanceSettings } from "./appearance-settings.js";
 import { modsSettings } from "./mods-settings.js";
 
@@ -15,6 +15,7 @@ export const SETTINGS_SECTIONS = [
   ["appearance", "Appearance", appearanceSettings],
   ["mods", "Mods", modsSettings],
   ["notifications", "Notifications", notificationSettings],
+  ["assistant", "Assistant", assistantSettings],
   ["accounts", "Claude accounts", accountsSettings],
   ["commands", "Commands", globalCommands],
   ["updates", "Updates", updateSettings],

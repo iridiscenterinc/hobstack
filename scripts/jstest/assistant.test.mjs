@@ -28,3 +28,16 @@ test("pageContext: old agent link and mod tab", () => {
   assert.equal(a.agentName, "Rex");
   assert.equal(pageContext("#/p/3/mod/hello.abc", {}).section, "mod");
 });
+
+test("splitRoutes and isRoute", async () => {
+  const { splitRoutes, isRoute } = await import("../../internal/web/static/js/assistant-logic.js");
+  assert.deepEqual(splitRoutes("Open #/p/3/hooks. Then add one."), ["Open ", { route: "#/p/3/hooks", label: "" }, ". Then add one."]);
+  assert.deepEqual(splitRoutes("Go to [Hooks](#/p/3/hooks), then"), ["Go to ", { route: "#/p/3/hooks", label: "Hooks" }, ", then"]);
+  assert.deepEqual(splitRoutes("see #/settings/assistant"), ["see ", { route: "#/settings/assistant", label: "" }]);
+  assert.deepEqual(splitRoutes("Edit #/p/3/edit?tab=mcp"), ["Edit ", { route: "#/p/3/edit?tab=mcp", label: "" }]);
+  assert.deepEqual(splitRoutes("no route, a #hashtag or http://x/#/a"), ["no route, a #hashtag or http://x/#/a"]);
+  assert.deepEqual(splitRoutes(""), []);
+  assert.equal(isRoute(" #/p/3/hooks "), true);
+  assert.equal(isRoute("#/p/3/hooks and more"), false);
+  assert.equal(isRoute("[x](#/p/3)"), false);
+});

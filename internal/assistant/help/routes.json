@@ -36,6 +36,7 @@
   {"route": "#/settings/appearance", "page": "Settings · Appearance", "what": "Theme (import, From GitHub, export, remove) and Layout (navigation, board, chat, cards, density...)."},
   {"route": "#/settings/mods", "page": "Settings · Mods", "what": "Load mods switch and managing installed mods (settings, update, export, remove)."},
   {"route": "#/settings/notifications", "page": "Settings · Notifications", "what": "System notifications: When a project finishes, When something needs me."},
+  {"route": "#/settings/assistant", "page": "Settings · Assistant", "what": "The assistant's Mode (Ask me every time / Mixed / Direct), Model, Effort, Claude account, Show the floating button, Spend, New chat."},
   {"route": "#/settings/accounts", "page": "Settings · Claude accounts", "what": "Default (the logged-in CLI) and extra Claude accounts: + Add account, Check, Replace token, Delete."},
   {"route": "#/settings/commands", "page": "Settings · Commands", "what": "Global command rules for agents' shell commands: Allow / Ask / Block, Reset to defaults."},
   {"route": "#/settings/updates", "page": "Settings · Updates", "what": "The running version, Check now, Release notes, Update automatically, Skipped version."}

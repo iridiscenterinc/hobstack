@@ -67,3 +67,28 @@ export function pageContext(hash, { project, task, agent, item } = {}) {
   }
   return ctx;
 }
+
+// ROUTE_RE: a markdown link to an app route "[label](#/p/3/hooks)", or a bare route "#/p/3/hooks" (not inside a word or
+// a URL; a trailing "." or "," is not part of it).
+const ROUTE_RE = /\[([^\]\n]+)\]\((#\/[^\s)]*)\)|(?<![\w/#])(#\/[\w\-./?=&%]*[\w/=])/g;
+
+// splitRoutes: the text of an assistant answer cut into plain text and the app routes it names, so the panel can draw
+// each route as an "Open it" link. -> [string | {route, label}] (label = the markdown link's text, "" for a bare route).
+export function splitRoutes(text) {
+  const s = String(text || "");
+  const out = [];
+  let last = 0;
+  for (const m of s.matchAll(ROUTE_RE)) {
+    if (m.index > last) out.push(s.slice(last, m.index));
+    out.push(m[1] != null ? { route: m[2], label: m[1] } : { route: m[3], label: "" });
+    last = m.index + m[0].length;
+  }
+  if (last < s.length) out.push(s.slice(last));
+  return out;
+}
+
+// isRoute: the whole text is one app route ("`#/settings/assistant`" in an answer becomes a link).
+export function isRoute(text) {
+  const parts = splitRoutes(String(text || "").trim());
+  return parts.length === 1 && typeof parts[0] === "object" && !parts[0].label;
+}

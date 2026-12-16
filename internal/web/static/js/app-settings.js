@@ -1,13 +1,14 @@
 import { api } from "./api.js";
-import { el, toast } from "./ui.js";
+import { el, toast, effortSelect } from "./ui.js";
 import { railEnabled, setRailEnabled } from "./recent-rail.js";
 import { tabsEnabled, setTabsEnabled, tabMaxAge, setTabMaxAge } from "./project-tabs.js";
 import { TAB_AGES } from "./project-tabs-logic.js";
 import { resetOnboarding, maybeShowIntro } from "./onboarding.js";
 import { feedbackRows } from "./feedback.js";
+import { MODES, refreshAssistant, newChat } from "./assistant.js";
 
 // app-settings.js: the app's own settings, one section each in Settings: General (start at login, window,
-// floating button, feedback, quit), Interface (tabs, recent projects, tips) and Notifications. HobStack runs without a
+// floating button, feedback, quit), Interface (tabs, recent projects, tips), Notifications and Assistant. HobStack runs without a
 // terminal (on Windows the console is hidden), so it is stopped from General; started again, it opens the UI.
 
 // fill: replaceChildren without the holes from conditions (native replaceChildren writes false / null as text)
@@ -163,5 +164,87 @@ export function notificationSettings() {
   }
   draw();
   s.load();
+  return box;
+}
+
+// assistantSettings: Settings → Assistant (HobStack's own assistant; app.json assistant, PUT /api/assistant/settings)
+export function assistantSettings() {
+  const box = el("section", { class: "section set-section" });
+  let d = null, info = { models: [], efforts: [] }, accounts = [], busy = false, failed = "";
+
+  async function load() {
+    try {
+      [d, info, accounts] = await Promise.all([
+        api("/api/assistant"),
+        api("/api/info").catch(() => ({ models: [], efforts: [] })),
+        api("/api/accounts").catch(() => []),
+      ]);
+    } catch (err) { failed = err.message; }
+    draw();
+  }
+  async function put(body) {
+    busy = true; draw();
+    try {
+      d.prefs = await api("/api/assistant/settings", { method: "PUT", body });
+      refreshAssistant(); // the panel and the button follow at once
+    } catch (err) { toast(err.message); }
+    busy = false; draw();
+  }
+
+  function draw() {
+    if (!d) {
+      fill(box, sectionHead("Assistant"), el("p", { class: "hint" }, failed ? `The assistant is not available: ${failed}` : "Loading…"));
+      return;
+    }
+    const p = d.prefs || {};
+    const modes = el("div", { class: "set-modes", role: "radiogroup", "aria-label": "Mode" },
+      MODES.map(([key, title, text]) => el("label", { class: "set-mode" + (p.mode === key ? " on" : "") },
+        el("input", { type: "radio", name: "hsa-mode", value: key, checked: p.mode === key, disabled: busy,
+          onchange: () => put({ mode: key }) }),
+        el("span", {}, el("strong", {}, title), el("span", { class: "hint" }, text)))));
+
+    const models = info.models || [];
+    const model = el("select", { class: "select-small", "aria-label": "Model", disabled: busy,
+      onchange: (e) => put({ model: e.target.value }) },
+      el("option", { value: "" }, "Default (Sonnet)"),
+      models.map((m) => el("option", { value: m.id }, m.label)),
+      p.model && !models.some((m) => m.id === p.model) ? el("option", { value: p.model }, p.model) : null);
+    model.value = p.model || "";
+    const effort = effortSelect(info.efforts, p.effort || "");
+    effort.classList.add("select-small");
+    effort.disabled = busy;
+    effort.addEventListener("change", () => put({ effort: effort.value }));
+    const account = el("select", { class: "select-small", "aria-label": "Claude account", disabled: busy,
+      onchange: (e) => put({ accountId: Number(e.target.value) }) },
+      el("option", { value: "0" }, "Default"),
+      (accounts || []).map((a) => el("option", { value: String(a.id) }, a.name)));
+    account.value = String(p.accountId || 0);
+
+    const usd = (n) => "$" + (Number(n) || 0).toFixed(2);
+    const sp = d.spend || {};
+    fill(box,
+      sectionHead("Assistant", "HobStack's own helper: the ✦ button at the bottom right of every page, or a question in the ⌘K field. It answers questions about the app, opens the right page, and explains why something does not work."),
+      el("h3", { class: "set-sub" }, "Mode"),
+      el("div", { class: "set-group" }, el("div", { class: "set-row set-modes-row" }, modes)),
+      el("p", { class: "hint set-note" }, "In every mode, anything with a key or token, installing an MCP server that runs a command, installing a skill and turning on Full autonomy always wait for you."),
+      el("h3", { class: "set-sub" }, "Model"),
+      el("div", { class: "set-group" },
+        settingRow("Model", "The Claude model that answers. Sonnet by default.", model),
+        settingRow("Effort", "How hard it thinks before answering. Higher is better on hard questions, but slower and costs more. Default lets Claude Code choose.", effort),
+        settingRow("Claude account", "Default uses the Claude Code you are signed in with. Add other accounts in Settings → Claude accounts.", account)),
+      el("h3", { class: "set-sub" }, "Panel"),
+      el("div", { class: "set-group" },
+        settingRow("Show the floating button", "The round ✦ button at the bottom right of every page. Off: only ⌘K opens the assistant.",
+          toggle(!p.hidden, "Show the floating button", (on) => put({ hidden: !on }), busy)),
+        settingRow("Spend", "What the assistant cost. It is not counted in any project's Total cost.",
+          el("span", { class: "set-spend" }, el("span", {}, el("strong", {}, usd(sp.monthUsd)), " this month"),
+            el("span", {}, el("strong", {}, usd(sp.totalUsd)), " all time"))),
+        settingRow("New chat", "Starts a fresh conversation. Earlier messages stay saved.",
+          el("button", { type: "button", class: "btn small", disabled: busy, onclick: async () => {
+            if (await newChat()) toast("New chat started", "ok");
+          } }, "New chat"))));
+  }
+  draw();
+  load();
   return box;
 }
