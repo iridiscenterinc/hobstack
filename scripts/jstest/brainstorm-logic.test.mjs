@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   selectionSummary, consensusCounts, topicBadge, nestReactions, toneLabel, roundPill, verdictSteps,
-  mentionPrefill, segments, selectedFragments, verdictGate, topicSlug, memoryDraft, taskDraft, clip, cardState,
+  mentionPrefill, segments, selectedFragments, verdictGate, moreGate, topicSlug, memoryDraft, taskDraft, clip, cardState,
   signoffRows, signCount, tasksOn, acceptLabel, acceptedText, verdictMemoryDraft, sourceName, readTotals,
 } from "../../internal/web/static/js/brainstorm-logic.js";
 
@@ -175,6 +175,36 @@ test("verdictGate tells why the verdict cannot be asked yet", () => {
   writing.cards.push({ id: 300, roundId: 11, kind: "verdict", status: "running" });
   assert.match(verdictGate(writing).why, /being written/);
   assert.equal(verdictGate({ topic: { archived: true }, rounds: [], cards: [], moderations: [] }).ok, false);
+});
+
+test("moreGate: One more round only after the latest round was read (as the server)", () => {
+  assert.deepEqual(moreGate(debate()), { ok: true, why: "" });
+  const busy = debate();
+  busy.cards[2].status = "waiting"; // a reaction still on its way
+  assert.equal(moreGate(busy).ok, false);
+  assert.match(moreGate(busy).why, /answered/);
+  const reading = debate();
+  reading.moderations[1].status = "running";
+  assert.match(moreGate(reading).why, /moderator/);
+  const waitingMod = debate();
+  waitingMod.moderations[1].status = "waiting";
+  assert.equal(moreGate(waitingMod).ok, false);
+  // a new reaction round just added: its cards wait, the old reading is done
+  const stacked = debate();
+  stacked.rounds.push({ id: 12, kind: "react", auto: false, text: "" });
+  stacked.cards.push(react(104, 12, 1, "Atlas", [], { status: "waiting" }));
+  assert.equal(moreGate(stacked).ok, false);
+  // the verdict and its sign-offs being written do not hold it back
+  const signing = debate();
+  signing.verdict = { id: 3, cardId: 300, acceptedAt: null };
+  signing.cards.push({ id: 300, roundId: 11, kind: "verdict", status: "done", verdictId: 3 });
+  signing.cards.push({ id: 301, roundId: 11, kind: "signoff", status: "running", verdictId: 3 });
+  assert.equal(moreGate(signing).ok, true);
+  // a superseded answer does not count
+  const replaced = debate();
+  replaced.cards.push(ans(105, 10, 1, "Atlas", [], { status: "running", superseded: true }));
+  assert.equal(moreGate(replaced).ok, true);
+  assert.equal(moreGate({ topic: { archived: true }, rounds: [], cards: [], moderations: [] }).ok, false);
 });
 
 test("topicSlug and the memory draft", () => {

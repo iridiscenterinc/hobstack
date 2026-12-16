@@ -133,11 +133,119 @@ func (t *Team) moreRoundLocked(topicID int64) (int64, error) {
 	if len(ids) < 2 {
 		return 0, BrainstormError("One more round needs at least two participants.")
 	}
+	// repeated clicks would stack paid rounds: one at a time, after the moderator read the latest one
+	if err := t.roundInFlight(topic.ID); err != nil {
+		return 0, err
+	}
 	r := store.BrainstormRound{TopicID: topic.ID, Kind: store.RoundReact}
 	if _, err := t.st.AddRoundKind(&r, ids, store.CardReaction); err != nil {
 		return 0, err
 	}
 	return topic.ProjectID, t.reopenTopic(topic)
+}
+
+// roundInFlight refuses (CardStateError) while an answer or a reaction of the topic has not ended or the moderator
+// is reading: the same checks as the verdict's, without the verdict and its sign-offs. Called with t.work held.
+func (t *Team) roundInFlight(topicID int64) error {
+	cards, err := t.st.TopicCards(topicID)
+	if err != nil {
+		return err
+	}
+	for _, c := range cards {
+		if c.Superseded || c.VerdictID != nil || (c.Status != store.CardWaiting && c.Status != store.CardRunning) {
+			continue
+		}
+		if k := cardKind(c); k != store.CardVerdict && k != store.CardSignoff {
+			return CardStateError("Wait until every agent has answered.")
+		}
+	}
+	mods, err := t.st.TopicModerations(topicID)
+	if err != nil {
+		return err
+	}
+	if m, ok := latestModeration(mods); ok && (m.Status == modWaiting || m.Status == modRunning) {
+		return CardStateError("The moderator is still reading the round.")
+	}
+	return nil
+}
+
+// UpdateTopic saves the topic's name, description, participants, archived flag and automatic rounds (validated by
+// the caller). The automatic rounds change only while the sequence has not ended, checked with the write under
+// t.work. Unarchiving resumes the topic: a round that ended while archived gets its moderation, and a reading that
+// finished meanwhile continues the automatic sequence.
+func (t *Team) UpdateTopic(next store.BrainstormTopic) error {
+	t.work.Lock()
+	err := t.updateTopicLocked(next)
+	t.work.Unlock()
+	if err != nil {
+		return err
+	}
+	t.topicChanged(next.ProjectID, next.ID) // removed participants: their waiting cards are skipped at the reconciliation
+	return nil
+}
+
+func (t *Team) updateTopicLocked(next store.BrainstormTopic) error {
+	cur, err := t.st.GetTopic(next.ID)
+	if err != nil {
+		return err
+	}
+	if next.AutoRounds != 0 && next.AutoRounds != cur.AutoRounds {
+		ended, err := t.autoRoundsEnded(cur.ID)
+		if err != nil {
+			return err
+		}
+		if ended {
+			return BrainstormError("The automatic rounds already ended.")
+		}
+	}
+	if err := t.st.UpdateTopic(next); err != nil {
+		return err
+	}
+	if cur.Archived && !next.Archived {
+		return t.resumeTopic(cur.ID)
+	}
+	return nil
+}
+
+// resumeTopic picks an unarchived topic up where it stopped: the latest round's moderation when the round ended
+// while archived, then the next automatic round when its reading is done. Called with t.work held.
+func (t *Team) resumeTopic(topicID int64) error {
+	rounds, err := t.st.TopicRounds(topicID)
+	if err != nil || len(rounds) == 0 {
+		return err
+	}
+	last := rounds[len(rounds)-1].ID
+	if err := t.checkRoundErr(topicID, last); err != nil {
+		return err
+	}
+	m, ok, err := t.st.RoundModeration(last)
+	if err != nil || !ok || m.Status != modDone {
+		return err
+	}
+	_, err = t.nextAutoRound(topicID, m.ID)
+	return err
+}
+
+// autoRoundsEnded says whether the topic's automatic sequence is over, so its length can no longer change. It is
+// over once a user round followed the first one, or the latest round is automatic and its moderation is done (when
+// that reading calls for another automatic round, the round is created at once, so it is the latest instead). Before
+// the first round, while answers or the reading are running, and after a failed reading (Retry continues) it is not.
+// A topic whose first round was not automatic (made before the debate) never had a sequence. Called with t.work held.
+func (t *Team) autoRoundsEnded(topicID int64) (bool, error) {
+	rounds, err := t.st.TopicRounds(topicID)
+	if err != nil || len(rounds) == 0 {
+		return false, err
+	}
+	if !rounds[0].Auto {
+		return true, nil
+	}
+	for _, r := range rounds[1:] {
+		if !r.Auto {
+			return true, nil
+		}
+	}
+	m, ok, err := t.st.RoundModeration(rounds[len(rounds)-1].ID)
+	return ok && m.Status == modDone, err
 }
 
 // AnotherAnswer asks the agent for a different answer in the same round: a new answer card that replaces the old

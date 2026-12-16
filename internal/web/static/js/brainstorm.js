@@ -13,7 +13,7 @@ import { openReadAll, syncReadAll, closeReadAll } from "./brainstorm-read.js";
 import { verdictView, failNote } from "./brainstorm-verdict.js";
 import {
   selectionSummary, consensusCounts, topicBadge, nestReactions, toneLabel, roundPill, mentionPrefill, segments,
-  selectedFragments, verdictGate, verdictCard, latestModeration, memoryDraft, taskDraft, cardState, readTotals,
+  selectedFragments, verdictGate, moreGate, verdictCard, latestModeration, memoryDraft, taskDraft, cardState, readTotals,
   verdictMemoryDraft,
 } from "./brainstorm-logic.js";
 
@@ -624,7 +624,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
           style: `--c:${tone(o.agent)}`, disabled: locked || st.busy.has(`choice:${m.id}`) || null,
           onclick: () => run(`choice:${m.id}`, () => api(`/api/brainstorm/moderations/${m.id}/choice`, { method: "PUT", body: { choice: m.choice === i ? null : i } })),
         }, el("strong", {}, o.title), o.text)),
-        actBtn("more", "One more round", () => post(`/api/brainstorm/${st.data.topic.id}/more`), "btn bs-more", locked)));
+        actBtn("more", "One more round", () => post(`/api/brainstorm/${st.data.topic.id}/more`), "btn bs-more", locked || !moreGate(st.data).ok)));
   }
 
   // ---------- the verdict's state (the verdict view draws the verdict itself) ----------

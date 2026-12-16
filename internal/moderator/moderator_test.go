@@ -154,7 +154,7 @@ func TestModeratorArgs(t *testing.T) {
 	if !slices.Equal(set.Permissions.Allow, []string{"mcp__team__brainstorm_moderate"}) {
 		t.Errorf("allow: %v", set.Permissions.Allow)
 	}
-	for _, d := range []string{"Read", "Glob", "Grep", "Bash", "Write", "Edit", "WebFetch", "WebSearch", "Agent"} {
+	for _, d := range []string{"Read", "Glob", "Grep", "Bash", "Write", "Edit", "WebFetch", "WebSearch", "Agent", "Skill", "ToolSearch"} {
 		if !slices.Contains(set.Permissions.Deny, d) {
 			t.Errorf("deny lacks %s", d)
 		}

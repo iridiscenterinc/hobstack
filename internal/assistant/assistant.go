@@ -302,7 +302,7 @@ func (m *Manager) args(r *run, p appprefs.Assistant, state store.AssistantState)
 		"allow": allow,
 		// no built-in tool: it cannot read files, run commands or browse
 		"deny": []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash",
-			"WebFetch", "WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite"},
+			"WebFetch", "WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Skill", "ToolSearch"},
 	}})
 	model := p.Model
 	if model == "" {

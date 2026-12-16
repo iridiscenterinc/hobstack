@@ -106,6 +106,7 @@ func predecessor(cards []store.BrainstormCard, card store.BrainstormCard) (store
 // answerDone runs after an answer card is done: the answer it replaces (Another answer) is superseded and the
 // round's moderation goes stale. Errors are only logged: the answer itself is saved. Called with t.work held.
 func (t *Team) answerDone(card store.BrainstormCard) {
+	defer t.roundChanged(card)
 	cards, err := t.st.TopicCards(card.TopicID)
 	if err != nil {
 		log.Printf("brainstorm card %d: %v", card.ID, err)
@@ -117,8 +118,13 @@ func (t *Team) answerDone(card store.BrainstormCard) {
 	}
 	if err := t.st.SupersedeCard(prev.ID); err != nil {
 		log.Printf("brainstorm card %d: superseding %d: %v", card.ID, prev.ID, err)
-		return
 	}
+}
+
+// roundChanged runs after an answer or a reaction of the round is done: a reading of the round that already
+// finished (the card came late: a Retry, Another answer) goes stale. A round's first cards end before its
+// moderation exists, so they never mark it. Called with t.work held.
+func (t *Team) roundChanged(card store.BrainstormCard) {
 	if err := t.st.MarkModerationStale(card.RoundID); err != nil {
 		log.Printf("brainstorm card %d: %v", card.ID, err)
 	}
@@ -552,6 +558,7 @@ func (t *Team) BrainstormReact(c mcp.Caller, in mcp.BrainstormReactInput) (strin
 		}
 		return "", err
 	}
+	t.roundChanged(card)
 	t.cardEnded(card)
 	t.emit(c.ProjectID, "brainstorm", map[string]int64{"topicId": card.TopicID})
 	return "Your reaction is on the topic. Stop here.", nil

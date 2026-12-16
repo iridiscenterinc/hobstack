@@ -123,11 +123,16 @@ func TestNewRoundMentionsAndReopen(t *testing.T) {
 
 func TestMoreRoundAndAnotherAnswer(t *testing.T) {
 	f := setup(t)
-	tp := topicWith(t, f, f.rook, f.vera)
-	r, _, err := f.tm.NewRound(tp.ID, "How?", nil, false)
+	withModerator(f)
+	// One more round (after the round was read: TestMoreRoundRefusedInFlight)
+	done := topicWith(t, f, f.rook, f.vera)
+	r0, _, err := f.tm.NewRound(done.ID, "How?", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
+	finishRoundCards(t, f, done.ID, r0.ID)
+	moderate(t, f, r0.ID, "common")
+	tp := done
 	if err := f.st.SetTopicStatus(tp.ID, store.TopicDecided); err != nil {
 		t.Fatal(err)
 	}
@@ -140,6 +145,15 @@ func TestMoreRoundAndAnotherAnswer(t *testing.T) {
 	}
 	if got, _ := f.st.GetTopic(tp.ID); got.Status != store.TopicOpen {
 		t.Fatal("more round left the topic decided")
+	}
+	// Another answer, on a topic whose round is still answering
+	tp = store.BrainstormTopic{ProjectID: f.p.ID, Name: "Another", Participants: []int64{f.rook.ID, f.vera.ID}}
+	if err := f.st.CreateTopic(&tp); err != nil {
+		t.Fatal(err)
+	}
+	r, _, err := f.tm.NewRound(tp.ID, "How?", nil, false)
+	if err != nil {
+		t.Fatal(err)
 	}
 	cards, _ := f.st.TopicCards(tp.ID)
 	var waiting store.BrainstormCard

@@ -235,7 +235,7 @@ func TestRunArgs(t *testing.T) {
 	if len(set.Permissions.Allow) != 8 {
 		t.Errorf("allow = %v", set.Permissions.Allow)
 	}
-	for _, d := range []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite"} {
+	for _, d := range []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Skill", "ToolSearch"} {
 		if !slices.Contains(set.Permissions.Deny, d) {
 			t.Errorf("deny lacks %s", d)
 		}

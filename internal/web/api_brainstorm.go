@@ -247,16 +247,7 @@ func (s *Server) patchTopic(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
-		ended, err := s.autoRoundsEnded(t.ID)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		if ended {
-			fail(w, badRequest("The automatic rounds already ended."))
-			return
-		}
-		t.AutoRounds = *in.AutoRounds
+		t.AutoRounds = *in.AutoRounds // the team refuses it once the automatic sequence ended
 	}
 	if in.Name != nil {
 		t.Name = *in.Name
@@ -278,39 +269,16 @@ func (s *Server) patchTopic(w http.ResponseWriter, r *http.Request) {
 	if in.Archived != nil {
 		t.Archived = *in.Archived
 	}
-	if err := s.st.UpdateTopic(t); errors.Is(err, store.ErrConflict) {
+	// the team checks the automatic rounds with the write, publishes the change and wakes the project (removed
+	// participants: their waiting cards become skipped at the reconciliation; an unarchived topic resumes)
+	if err := s.team.UpdateTopic(t); errors.Is(err, store.ErrConflict) {
 		writeErr(w, http.StatusConflict, "a topic with this name already exists")
 		return
 	} else if err != nil {
 		fail(w, err)
 		return
 	}
-	s.publishTopic(t.ProjectID, t.ID)
-	// removed participants: their waiting cards become skipped at the reconciliation now
-	s.team.Kick(t.ProjectID)
 	writeJSON(w, http.StatusOK, t)
-}
-
-// autoRoundsEnded says whether the topic's automatic sequence is over, so its length can no longer change. It is
-// over once a user round followed the first one, or the latest round is automatic and its moderation is done (when
-// that reading calls for another automatic round, the round is created at once, so it is the latest instead). Before
-// the first round, while answers or the reading are running, and after a failed reading (Retry continues) it is not.
-// A topic whose first round was not automatic (made before the debate) never had a sequence.
-func (s *Server) autoRoundsEnded(topicID int64) (bool, error) {
-	rounds, err := s.st.TopicRounds(topicID)
-	if err != nil || len(rounds) == 0 {
-		return false, err
-	}
-	if !rounds[0].Auto {
-		return true, nil
-	}
-	for _, r := range rounds[1:] {
-		if !r.Auto {
-			return true, nil
-		}
-	}
-	m, ok, err := s.st.RoundModeration(rounds[len(rounds)-1].ID)
-	return ok && m.Status == "done", err
 }
 
 // cardView is a card as the page reads it. Cards made before the debate (idea / wild / question / combined) come

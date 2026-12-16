@@ -5,6 +5,7 @@ import (
 	"log"
 	"slices"
 
+	"hobstack/internal/config"
 	"hobstack/internal/moderator"
 	"hobstack/internal/store"
 )
@@ -204,6 +205,9 @@ func (t *Team) moderationInput(topic store.BrainstormTopic, m store.BrainstormMo
 // startWaitingModerations starts the project's waiting moderations (after a restart, a hold, or a start that
 // had no moderator yet). Called from Reconcile with t.work held.
 func (t *Team) startWaitingModerations(projectID int64) error {
+	if !config.Brainstorm { // Brainstorm is off: moderations stay as they are, like the cards
+		return nil
+	}
 	mods, err := t.st.WaitingModerations(projectID)
 	if err != nil {
 		return err
@@ -261,6 +265,16 @@ func (t *Team) nextAutoRound(topicID, moderationID int64) (bool, error) {
 	}
 	if used >= topic.AutoRounds || !openPoints(m) {
 		return false, nil
+	}
+	// a verdict asked between the finished reading and this call (it sits in the latest round) ends the sequence
+	cards, err := t.st.TopicCards(topicID)
+	if err != nil {
+		return false, err
+	}
+	for _, c := range cards {
+		if c.RoundID == latest.ID && (c.VerdictID != nil || cardKind(c) == store.CardVerdict) {
+			return false, nil
+		}
 	}
 	agents, err := t.st.ListAgents(topic.ProjectID)
 	if err != nil {
@@ -346,6 +360,9 @@ func (t *Team) rerunModeration(moderationID int64, ok func(store.BrainstormModer
 // without one gets one (waiting; Reconcile starts them), and a finished reading of the latest round that should have
 // started the next automatic round starts it. Called with t.work held.
 func (t *Team) recoverModerations(projects []store.Project) error {
+	if !config.Brainstorm { // Brainstorm is off: nothing of it starts or changes
+		return nil
+	}
 	if err := t.st.RequeueRunningModerations(); err != nil {
 		return err
 	}

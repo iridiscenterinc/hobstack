@@ -5,7 +5,7 @@
 // Accept, the banner with Undo. brainstorm.js owns the state and the requests; this file only builds the DOM.
 import { el } from "./ui.js";
 import {
-  verdictSteps, verdictCard, signoffRows, signCount, tasksOn, acceptLabel, acceptedText, sourceName, cardState,
+  verdictSteps, verdictCard, signoffRows, signCount, tasksOn, acceptLabel, acceptedText, sourceName, cardState, moreGate,
 } from "./brainstorm-logic.js";
 
 const MAX_DECISIONS = 10;
@@ -197,7 +197,7 @@ function footer(view, a, accepted) {
         type: "button", class: "btn big", "data-focus-key": "vedit", disabled: a.locked || !!a.edit || null, onclick: a.startEdit,
       }, "Edit the verdict"),
       el("span", { class: "grow" }),
-      a.actBtn("vmore", "One more round", a.req.more, "btn big bs-more", a.locked)),
+      a.actBtn("vmore", "One more round", a.req.more, "btn big bs-more", a.locked || !moreGate(view).ok)),
     a.memory);
 }
 

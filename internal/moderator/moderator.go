@@ -157,7 +157,7 @@ func (m *Manager) args(r *run) []string {
 		"allow": []string{"mcp__team__brainstorm_moderate"},
 		// no built-in tool: everything it needs is in the turn
 		"deny": []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash",
-			"WebFetch", "WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite"},
+			"WebFetch", "WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Skill", "ToolSearch"},
 	}})
 	return []string{
 		"-p", // the turn goes on stdin (runner.Spec.Prompt): Windows caps a command line at 32767 characters

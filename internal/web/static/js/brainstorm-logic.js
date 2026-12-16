@@ -197,6 +197,18 @@ export function verdictGate(view) {
   return { ok: true, why: "" };
 }
 
+// moreGate: can One more round start now? Only once the latest round was read: no answer or reaction on its way
+// and the moderator not reading (the server's checks, so repeated clicks do not stack paid rounds). The verdict
+// and its sign-offs do not hold it back.
+export function moreGate(view) {
+  const no = (why) => ({ ok: false, why });
+  if (view?.topic?.archived) return no("The topic is archived.");
+  if (liveCards(view).some((c) => c.verdictId == null && ACTIVE.has(c.status))) return no("Wait until every agent has answered.");
+  const m = latestModeration(view);
+  if (m && ACTIVE.has(m.status)) return no("Wait for the consensus: the moderator is still reading the round.");
+  return { ok: true, why: "" };
+}
+
 // topicSlug: the topic's name for a memory key (lowercase ASCII, dashes, max 51 so "decision.<slug>" fits 60)
 export function topicSlug(topic) {
   const s = String(topic?.name || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
