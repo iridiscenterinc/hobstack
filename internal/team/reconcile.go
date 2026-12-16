@@ -104,6 +104,14 @@ func (t *Team) Reconcile(projectID int64) error {
 		return err
 	} else if n > 0 {
 		t.emit(projectID, "brainstorm", map[string]int64{"topicId": 0}) // 0 = several topics
+		// a skipped card may have been the last open one of its round
+		if err := t.checkProjectRounds(projectID); err != nil {
+			return err
+		}
+	}
+	// moderations left waiting (a restart, a hold) start now; they work with the team stopped too
+	if err := t.startWaitingModerations(projectID); err != nil {
+		return err
 	}
 	tasks, err := t.st.ListTasks(projectID)
 	if err != nil {
@@ -848,6 +856,10 @@ func (t *Team) Recover() error {
 	t.recordRequeued(ids)
 	projects, err := t.st.ListProjects()
 	if err != nil {
+		return err
+	}
+	// moderations: the running ones wait again, complete rounds without one get one (Reconcile starts them)
+	if err := t.recoverModerations(projects); err != nil {
 		return err
 	}
 	for _, p := range projects {

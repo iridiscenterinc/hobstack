@@ -171,6 +171,15 @@ func writeDebateBase(b *strings.Builder, c DebateContext, withRounds bool) {
 	}
 }
 
+// DebateRoundsText writes the rounds as the agents see them (for the moderator's turn).
+func DebateRoundsText(rounds []DebateRound) string {
+	var b strings.Builder
+	for _, r := range rounds {
+		writeRound(&b, r)
+	}
+	return b.String()
+}
+
 func writeRound(b *strings.Builder, r DebateRound) {
 	if len(r.Answers) == 0 && len(r.Reactions) == 0 {
 		if r.Consensus != "" {

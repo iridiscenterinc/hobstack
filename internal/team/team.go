@@ -56,6 +56,8 @@ type Team struct {
 	hooks HookSink
 	// hookExe is the hobstack binary the project's Claude Code hooks (group A) run; empty = none (tests).
 	hookExe string
+	// moderator reads a brainstorm round once all its cards ended; nil = moderations stay waiting (tests).
+	moderator ModeratorStarter
 
 	// now gives the current time (time.Now); the stuck-task detector's ticker
 	// and the web use it through Now.

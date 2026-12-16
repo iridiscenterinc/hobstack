@@ -36,6 +36,7 @@ import (
 	"hobstack/internal/mcp"
 	"hobstack/internal/mcpauth"
 	"hobstack/internal/mcpregistry"
+	"hobstack/internal/moderator"
 	"hobstack/internal/mods"
 	"hobstack/internal/opener"
 	"hobstack/internal/picker"
@@ -342,6 +343,12 @@ func start(args []string) error {
 	ma := mcpauth.New(st, url)
 	lib.ProxyURL = ma.ProxyURL
 	tm.SetLibrary(lib)
+	// the brainstorm moderator: reads a round once all its cards ended (set before Recover, which may leave
+	// moderations waiting for the first Reconcile); its MCP tokens are resolved before the team's
+	mm := moderator.New(mgr, st, func(pid, tid int64) { hub.Publish(pid, "brainstorm", map[string]int64{"topicId": tid}) },
+		url, filepath.Join(paths.Root, "setup"))
+	mm.OnDone(tm.ModerationDone)
+	tm.SetModerator(mm)
 	// after a restart: old runs become "interrupted", tasks in progress go back to the queue
 	// and the teams start by themselves (the pause is set only by the user, with Stop team)
 	if err := tm.Recover(); err != nil {
@@ -384,7 +391,7 @@ func start(args []string) error {
 		LogTail: func(n int) []string { return webSrv.LogTail(n) },
 		Publish: func(ev assistant.Event) { hub.PublishApp("assistant", ev) },
 	})
-	webSrv = web.New(st, tm, mgr, hub, mcp.NewServer(am.Wrap(nm.Wrap(cm.Wrap(dm.Wrap(sm.Wrap(tm)))))),
+	webSrv = web.New(st, tm, mgr, hub, mcp.NewServer(am.Wrap(nm.Wrap(cm.Wrap(dm.Wrap(sm.Wrap(mm.Wrap(tm))))))),
 		web.Dirs{Projects: paths.Projects, Workspaces: paths.Workspaces, Themes: filepath.Join(paths.Root, "themes")}, picker.Pick, picker.Available())
 	webSrv.SetSetup(sm)
 	webSrv.SetAssistant(am)

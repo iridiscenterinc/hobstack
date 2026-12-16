@@ -26,6 +26,8 @@ func (t *Team) brainstormRun(p store.Project, a store.Agent, agents []store.Agen
 		// the run did not start: the card stays failed (with Retry), it is not retried endlessly
 		if serr := t.st.SetCardState(card.ID, store.CardFailed, "", err.Error()); serr != nil {
 			log.Printf("brainstorm card %d: %v", card.ID, serr)
+		} else {
+			t.cardEnded(card)
 		}
 		t.emit(p.ID, "brainstorm", map[string]int64{"topicId": card.TopicID})
 	}
@@ -59,6 +61,8 @@ func (t *Team) finishCard(ar activeRun, agentID int64, hash string, o runner.Out
 		log.Printf("brainstorm card %d: %v", ar.cardID, err)
 		return nil // the emit above still goes out: the UI rereads the topic
 	}
+	// whatever state the card ends in, its round may be complete now (runs before the emit above)
+	defer t.cardEnded(card)
 	// combining starts without a session and does not save it: the topic's session stays that of the ideas
 	if o.SessionID != "" && !card.Combined() {
 		if err := t.st.SetBrainstormSession(ar.topicID, agentID, o.SessionID, hash); err != nil {
@@ -150,7 +154,14 @@ func (t *Team) NewRound(topicID int64, text string) (store.BrainstormRound, []st
 		t.work.Unlock()
 		return store.BrainstormRound{}, nil, BrainstormError("The topic has no participants.")
 	}
-	r := store.BrainstormRound{TopicID: topic.ID, Text: text}
+	rounds, err := t.st.TopicRounds(topic.ID)
+	if err != nil {
+		t.work.Unlock()
+		return store.BrainstormRound{}, nil, err
+	}
+	// the topic's first question opens the automatic sequence (answers, then reaction rounds while
+	// something is disputed); later user messages never start one
+	r := store.BrainstormRound{TopicID: topic.ID, Text: text, Auto: len(rounds) == 0}
 	cards, err := t.st.AddRound(&r, ids)
 	t.work.Unlock()
 	if err != nil {

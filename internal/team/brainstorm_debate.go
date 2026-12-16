@@ -503,6 +503,7 @@ func (t *Team) BrainstormAnswer(c mcp.Caller, in mcp.BrainstormAnswerInput) (str
 		return "", err
 	}
 	t.answerDone(card)
+	t.cardEnded(card)
 	t.emit(c.ProjectID, "brainstorm", map[string]int64{"topicId": card.TopicID})
 	return "Your answer is on the topic. Stop here.", nil
 }
@@ -551,6 +552,7 @@ func (t *Team) BrainstormReact(c mcp.Caller, in mcp.BrainstormReactInput) (strin
 		}
 		return "", err
 	}
+	t.cardEnded(card)
 	t.emit(c.ProjectID, "brainstorm", map[string]int64{"topicId": card.TopicID})
 	return "Your reaction is on the topic. Stop here.", nil
 }

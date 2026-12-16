@@ -242,6 +242,40 @@ func TestModerationRoundTrip(t *testing.T) {
 
 func intPtr(i int) *int { return &i }
 
+func TestWaitingModerationsAndCost(t *testing.T) {
+	s, tp, r, _ := debateSetup(t)
+	a, _ := s.AddModeration(tp.ID, r.ID)
+	b, _ := s.AddModeration(tp.ID, r.ID)
+	if err := s.SetModerationState(b.ID, "running", "r", ""); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.WaitingModerations(tp.ProjectID)
+	if err != nil || len(got) != 1 || got[0].ID != a.ID {
+		t.Fatalf("waiting = %+v err=%v", got, err)
+	}
+	if got, _ := s.WaitingModerations(tp.ProjectID + 1); len(got) != 0 {
+		t.Fatalf("other project = %+v", got)
+	}
+	for _, c := range []float64{0.01, 0.02} {
+		if err := s.AddModerationCost(a.ID, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := s.GetModeration(a.ID); got.CostUSD < 0.0299 || got.CostUSD > 0.0301 {
+		t.Fatalf("cost = %v", got.CostUSD)
+	}
+	if err := s.AddModerationCost(99999, 1); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing = %v", err)
+	}
+	tp.Archived = true
+	if err := s.UpdateTopic(tp); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.WaitingModerations(tp.ProjectID); len(got) != 0 {
+		t.Fatalf("archived topic = %+v", got)
+	}
+}
+
 func TestVerdictRoundTrip(t *testing.T) {
 	s, tp, r, cards := debateSetup(t)
 	v1 := BrainstormVerdict{TopicID: tp.ID, AuthorID: cards[0].AgentID, Headline: "first",

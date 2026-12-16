@@ -364,6 +364,30 @@ func (s *Store) MarkModerationStale(roundID int64) error {
 	return err
 }
 
+// AddModerationCost adds the cost of a moderator run to the moderation (a retry adds to the earlier attempts).
+func (s *Store) AddModerationCost(id int64, cost float64) error {
+	return mustAffect(s.db.Exec(`UPDATE brainstorm_moderations SET cost_usd = cost_usd + ? WHERE id = ?`, cost, id))
+}
+
+// WaitingModerations returns the project's waiting moderations on topics that are not archived, oldest first.
+func (s *Store) WaitingModerations(projectID int64) ([]BrainstormModeration, error) {
+	rows, err := s.db.Query(`SELECT `+moderationCols+` FROM brainstorm_moderations WHERE status = 'waiting'
+		AND topic_id IN (SELECT id FROM brainstorm_topics WHERE project_id = ? AND archived = 0) ORDER BY id`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []BrainstormModeration{}
+	for rows.Next() {
+		m, err := scanModeration(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
 // RequeueRunningModerations: at restart, running moderations go back to waiting.
 func (s *Store) RequeueRunningModerations() error {
 	_, err := s.db.Exec(`UPDATE brainstorm_moderations SET status = 'waiting', run_id = '', updated_at = ? WHERE status = 'running'`, now())

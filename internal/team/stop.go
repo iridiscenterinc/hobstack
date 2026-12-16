@@ -95,7 +95,11 @@ func (t *Team) StopCard(cardID int64) error {
 		if card.Status != store.CardWaiting {
 			return CardStateError("This card is not waiting or running.")
 		}
-		return t.st.SetCardState(card.ID, store.CardStopped, "", "")
+		if err := t.st.SetCardState(card.ID, store.CardStopped, "", ""); err != nil {
+			return err
+		}
+		t.cardEnded(card)
+		return nil
 	})
 }
 
