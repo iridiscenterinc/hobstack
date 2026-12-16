@@ -182,3 +182,34 @@ func (s *Store) TaskUsage(taskID int64) (TaskUsage, error) {
 	}
 	return u, rows.Err()
 }
+
+// FailedRuns returns the failed runs of the project's agents, newest first.
+func (s *Store) FailedRuns(projectID int64, limit int) ([]Run, error) {
+	rows, err := s.db.Query(`SELECT r.id, r.agent_id, r.task_id, r.status, r.started_at, r.ended_at, r.cost_usd, r.error
+		FROM runs r JOIN agents a ON a.id = r.agent_id
+		WHERE a.project_id = ? AND r.status = 'failed' ORDER BY r.started_at DESC, r.rowid DESC LIMIT ?`, projectID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Run
+	for rows.Next() {
+		var r Run
+		var task sql.NullInt64
+		var started string
+		var ended sql.NullString
+		var cost sql.NullFloat64
+		if err := rows.Scan(&r.ID, &r.AgentID, &task, &r.Status, &started, &ended, &cost, &r.Error); err != nil {
+			return nil, err
+		}
+		r.TaskID = task.Int64
+		r.StartedAt = parseTime(started)
+		if ended.Valid {
+			t := parseTime(ended.String)
+			r.EndedAt = &t
+		}
+		r.CostUSD = cost.Float64
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
