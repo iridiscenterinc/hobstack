@@ -68,6 +68,8 @@ type env struct {
 	events []Event
 	log    []string
 	api    func(path string) (int, []byte)
+	// onPublish runs after each event is recorded, outside e.mu (it may call the Manager)
+	onPublish func(Event)
 }
 
 func newEnv(t *testing.T) *env {
@@ -97,7 +99,11 @@ func newEnv(t *testing.T) *env {
 		Publish: func(ev Event) {
 			e.mu.Lock()
 			e.events = append(e.events, ev)
+			hook := e.onPublish
 			e.mu.Unlock()
+			if hook != nil {
+				hook(ev)
+			}
 		},
 	})
 	return e
@@ -388,7 +394,7 @@ func TestStartErrorIsAMessage(t *testing.T) {
 func TestNewChatRefusedWhileWorking(t *testing.T) {
 	e := newEnv(t)
 	e.m.Send("hi", Page{})
-	if err := e.m.NewChat(); err == nil || !strings.Contains(err.Error(), "Stop it first") {
+	if err := e.m.NewChat(); !errors.Is(err, ErrWorking) || !strings.Contains(err.Error(), "Stop it first") {
 		t.Fatalf("new chat while working: %v", err)
 	}
 	e.f.finish(0, runner.Outcome{Status: "done", Result: "ok", SessionID: "s1"})
@@ -477,4 +483,122 @@ func TestRunTimeout(t *testing.T) {
 		t.Fatalf("the queue did not continue: %d", e.f.count())
 	}
 	e.f.finish(1, runner.Outcome{Status: "done", Result: "ok"})
+}
+
+func TestCloseStartsNoMoreRuns(t *testing.T) {
+	e := newEnv(t)
+	e.m.Send("first", Page{})
+	e.m.Send("queued", Page{})
+	e.m.Close()
+	// the shutdown kills the running run: its finish must not start the queued message
+	e.f.finish(0, runner.Outcome{Status: "failed", Error: "killed"})
+	if e.f.count() != 1 {
+		t.Fatalf("a run started after Close: %d", e.f.count())
+	}
+	if e.m.Status().Working {
+		t.Fatal("still working after Close")
+	}
+	if _, err := e.m.Send("late", Page{}); !errors.Is(err, ErrClosed) {
+		t.Fatalf("send after close: %v", err)
+	}
+	if e.f.count() != 1 {
+		t.Fatalf("starts = %d", e.f.count())
+	}
+}
+
+// finish saves the session before it forgets the run: a message sent while the answer is being saved waits and
+// its run resumes the new session.
+func TestFinishSavesSessionBeforeDroppingTheRun(t *testing.T) {
+	e := newEnv(t)
+	e.m.Send("hi", Page{})
+	var workingAtAnswer bool
+	e.onPublish = func(ev Event) {
+		if msg, ok := ev.Data.(store.AssistantMessage); ok && ev.Kind == "message" && msg.Role == "assistant" {
+			e.onPublish = nil
+			workingAtAnswer = e.m.Status().Working
+			e.m.Send("follow-up", Page{}) // arrives before the run is dropped
+		}
+	}
+	e.f.finish(0, runner.Outcome{Status: "done", Result: "ok", SessionID: "s-new"})
+	if !workingAtAnswer {
+		t.Fatal("the run was dropped before its answer and session were saved")
+	}
+	if e.f.count() != 2 {
+		t.Fatalf("the follow-up did not start a run: %d", e.f.count())
+	}
+	args := strings.Join(e.f.specs[1].Args, " ")
+	if !strings.Contains(args, "--resume s-new") || !strings.Contains(e.f.specs[1].Prompt, "follow-up") {
+		t.Fatalf("the follow-up run: %s", args)
+	}
+}
+
+// open_page and draft_bug_report act in the page that asked the run's question, not in a page whose message waits
+func TestToolsActInTheRunsOwnPage(t *testing.T) {
+	e := newEnv(t)
+	e.m.Send("question from A", Page{ClientID: "tab-A"})
+	b, c := e.caller(t)
+	e.m.Send("question from B", Page{ClientID: "tab-B"}) // queued behind A's run
+	ab := b.(mcp.AssistantBackend)
+	if _, err := ab.AssistantTool(c, "open_page", map[string]any{"route": "#/p/3/hooks"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ab.AssistantTool(c, "draft_bug_report", map[string]any{"title": "x", "body": "y"}); err != nil {
+		t.Fatal(err)
+	}
+	nav, bug := e.eventsOf("navigate"), e.eventsOf("bug_report")
+	if len(nav) != 1 || nav[0].Data.(map[string]any)["clientId"] != "tab-A" {
+		t.Fatalf("navigate: %+v", nav)
+	}
+	if len(bug) != 1 || bug[0].Data.(map[string]any)["clientId"] != "tab-A" {
+		t.Fatalf("bug_report: %+v", bug)
+	}
+	// B's run then acts in B
+	e.f.finish(0, runner.Outcome{Status: "done", Result: "ok"})
+	b, c = e.caller(t)
+	b.(mcp.AssistantBackend).AssistantTool(c, "open_page", map[string]any{"route": "#/p/3/hooks"})
+	if nav = e.eventsOf("navigate"); len(nav) != 2 || nav[1].Data.(map[string]any)["clientId"] != "tab-B" {
+		t.Fatalf("navigate: %+v", nav)
+	}
+}
+
+func TestDeletedAccountIsAPlainMessage(t *testing.T) {
+	e := newEnv(t)
+	e.m.d.AccountEnv = func(id int64) ([]string, error) { // as in cmd/hobstack: the store's error, unwrapped
+		a, err := e.st.Account(id)
+		if err != nil {
+			return nil, err
+		}
+		return a.Env(), nil
+	}
+	e.prefs.AccountID = 42
+	e.m.Send("hi", Page{})
+	msgs := e.messages(t)
+	last := msgs[len(msgs)-1]
+	want := "The Claude account chosen in Settings → Assistant was deleted; choose another: #/settings/assistant"
+	if last.Role != "event" || last.Text != want || e.m.Status().Error != want {
+		t.Fatalf("event: %+v, status %+v", last, e.m.Status())
+	}
+	if e.f.count() != 0 {
+		t.Fatal("a run started")
+	}
+	// another account error keeps its own text
+	e.m.d.AccountEnv = func(int64) ([]string, error) { return nil, errors.New("disk on fire") }
+	e.m.Send("hi", Page{})
+	msgs = e.messages(t)
+	if last = msgs[len(msgs)-1]; !strings.Contains(last.Text, "cannot be used: disk on fire") {
+		t.Fatalf("other error: %q", last.Text)
+	}
+}
+
+func TestSettingsChangedPublishes(t *testing.T) {
+	e := newEnv(t)
+	e.prefs = appprefs.Assistant{Mode: "mixed", Hidden: true}
+	e.m.SettingsChanged(e.prefs)
+	set := e.eventsOf("settings")
+	if len(set) != 1 || set[0].Data.(appprefs.Assistant).Mode != "mixed" || !set[0].Data.(appprefs.Assistant).Hidden {
+		t.Fatalf("settings: %+v", set)
+	}
+	if st := e.eventsOf("status"); len(st) != 1 || st[0].Data.(Status).Mode != "mixed" {
+		t.Fatalf("status: %+v", st)
+	}
 }

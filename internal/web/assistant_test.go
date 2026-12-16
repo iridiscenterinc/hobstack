@@ -19,29 +19,38 @@ import (
 type asstStarter struct {
 	mu    sync.Mutex
 	count int
+	fail  error // every Start fails with it
 }
 
 func (f *asstStarter) Start(runner.Spec, func(runner.Outcome)) (*runner.Run, error) {
 	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.fail != nil {
+		return nil, f.fail
+	}
 	f.count++
-	f.mu.Unlock()
 	return nil, nil
 }
 func (f *asstStarter) Stop(string) error { return nil }
 
 // asstEnv: a test server with an assistant on a fake starter and an app.json in a temporary folder.
 func asstEnv(t *testing.T) (*env, string) {
+	e, root, _ := asstEnvWith(t, &asstStarter{})
+	return e, root
+}
+
+func asstEnvWith(t *testing.T, f *asstStarter) (*env, string, *assistant.Manager) {
 	t.Helper()
 	e := setup(t)
 	root := t.TempDir()
 	e.srv.SetApp("", t.TempDir(), root, "", func() {})
 	am := assistant.New(assistant.Deps{
-		Starter: &asstStarter{}, DB: e.st, BaseURL: "http://127.0.0.1:1", Dir: filepath.Join(t.TempDir(), "assistant"),
+		Starter: f, DB: e.st, BaseURL: "http://127.0.0.1:1", Dir: filepath.Join(t.TempDir(), "assistant"),
 		Prefs:   func() appprefs.Assistant { return appprefs.Assistant{} },
 		Publish: func(ev assistant.Event) { e.srv.hub.PublishApp("assistant", ev) },
 	})
 	e.srv.SetAssistant(am)
-	return e, root
+	return e, root, am
 }
 
 func TestAssistantUnavailable(t *testing.T) {
@@ -59,6 +68,17 @@ func TestAssistantAPIRoundTrip(t *testing.T) {
 	code, raw := e.do(t, "POST", "/api/assistant/messages", map[string]any{"text": "  hello  ", "page": map[string]any{"route": "#/", "clientId": "c1"}})
 	if code != 200 {
 		t.Fatalf("post = %d %s", code, raw)
+	}
+	var posted struct {
+		Message struct {
+			ID         int64
+			Role, Text string
+		} `json:"message"`
+		Status struct{ Working bool } `json:"status"`
+	}
+	json.Unmarshal(raw, &posted)
+	if posted.Message.ID == 0 || posted.Message.Role != "user" || posted.Message.Text != "hello" || !posted.Status.Working {
+		t.Fatalf("post answer %s", raw)
 	}
 	var out struct {
 		Status   struct{ Working bool } `json:"status"`
@@ -159,5 +179,66 @@ func TestInternalGet(t *testing.T) {
 	}
 	if code, _ := e.srv.InternalGet("/api/nothing-here"); code != 404 && code != 200 {
 		t.Fatalf("unknown = %d", code)
+	}
+}
+
+// a run that cannot start: the POST answer already says not working, with the error (the page uses it as it is)
+func TestAssistantPostAfterStartFailure(t *testing.T) {
+	e, _, _ := asstEnvWith(t, &asstStarter{fail: runner.ErrNoClaude})
+	code, raw := e.do(t, "POST", "/api/assistant/messages", map[string]any{"text": "hi"})
+	var out struct {
+		Message struct{ Text string } `json:"message"`
+		Status  struct {
+			Working bool
+			Error   string
+		} `json:"status"`
+	}
+	json.Unmarshal(raw, &out)
+	if code != 200 || out.Message.Text != "hi" || out.Status.Working || !strings.Contains(out.Status.Error, "not installed") {
+		t.Fatalf("post = %d %s", code, raw)
+	}
+}
+
+func TestAssistantPostAfterClose(t *testing.T) {
+	e, _, am := asstEnvWith(t, &asstStarter{})
+	am.Close()
+	if code, raw := e.do(t, "POST", "/api/assistant/messages", map[string]any{"text": "hi"}); code != 503 {
+		t.Fatalf("post after close = %d %s", code, raw)
+	}
+}
+
+// a settings change reaches the other open pages through the app stream
+func TestAssistantSettingsEvent(t *testing.T) {
+	e, _ := asstEnv(t)
+	res, err := http.Get(e.ts.URL + "/api/events")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	rd := bufio.NewReader(res.Body)
+	rd.ReadString('\n') // ": connected"
+	found := make(chan string, 1)
+	go func() {
+		for {
+			line, err := rd.ReadString('\n')
+			if err != nil {
+				return
+			}
+			if strings.Contains(line, `"kind":"settings"`) {
+				found <- line
+				return
+			}
+		}
+	}()
+	if code, raw := e.do(t, "PUT", "/api/assistant/settings", map[string]any{"mode": "direct", "hidden": true}); code != 200 {
+		t.Fatalf("put = %d %s", code, raw)
+	}
+	select {
+	case line := <-found:
+		if !strings.Contains(line, `"mode":"direct"`) || !strings.Contains(line, `"hidden":true`) {
+			t.Fatalf("event %s", line)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no settings event on /api/events")
 	}
 }

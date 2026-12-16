@@ -10,6 +10,7 @@ package assistant
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -38,6 +39,21 @@ const TimeoutAnswer = "The answer took too long and was stopped. Ask again."
 // AccountsRoute: where the user fixes a Claude account.
 const AccountsRoute = "#/settings/accounts"
 
+// SettingsRoute: Settings → Assistant.
+const SettingsRoute = "#/settings/assistant"
+
+// DeletedAccountText: the event row when the account chosen in Settings → Assistant no longer exists.
+const DeletedAccountText = "The Claude account chosen in Settings → Assistant was deleted; choose another: " + SettingsRoute
+
+// ErrWorking: NewChat while a run works.
+var ErrWorking = errors.New("the assistant is working. Stop it first")
+
+// errDeletedAccount: start could not use the chosen account because it no longer exists.
+var errDeletedAccount = errors.New("the chosen Claude account was deleted")
+
+// ErrClosed: Send after Close (the app is stopping or restarting).
+var ErrClosed = errors.New("HobStack is stopping; the assistant takes no more messages")
+
 type Starter interface {
 	Start(spec runner.Spec, onDone func(runner.Outcome)) (*runner.Run, error)
 	Stop(runID string) error
@@ -51,14 +67,14 @@ type Deps struct {
 	Dir     string // <data>/assistant: the run's cwd (created if missing)
 
 	Prefs      func() appprefs.Assistant               // the current prefs (zero value = defaults)
-	AccountEnv func(accountID int64) ([]string, error) // 0 = nil (Default); a deleted account = an error
+	AccountEnv func(accountID int64) ([]string, error) // 0 = nil (Default); a deleted account = store.ErrNotFound (or sql.ErrNoRows)
 	APIGet     func(path string) (status int, body []byte)
 	LogTail    func(lines int) []string // the app log's last lines (already redacted by web)
 	Publish    func(ev Event)           // the app-level SSE stream, type "assistant"
 }
 
 // Event is published to the open pages: Kind "message" (Data = store.AssistantMessage), "status" (Status),
-// "navigate" ({route, clientId}) or "bug_report" ({title, body, includeLog, clientId}).
+// "settings" (appprefs.Assistant, after Settings → Assistant changed), "navigate" ({route, clientId}) or "bug_report" ({title, body, includeLog, clientId}).
 type Event struct {
 	Kind string `json:"kind"`
 	Data any    `json:"data"`
@@ -89,6 +105,8 @@ type run struct {
 	id, token string
 	startedAt time.Time
 	msgs      []store.AssistantMessage // the user messages this run answers, oldest first
+	clientID  string                   // the page that sent the last of msgs: open_page / draft_bug_report act there
+	finishing bool                     // finish started (under m.mu): a second finish is ignored
 	timer     *time.Timer              // RunTimeout; stopped when the run finishes
 	timedOut  bool                     // set under m.mu when the timer stopped the run
 }
@@ -96,12 +114,12 @@ type run struct {
 type Manager struct {
 	d Deps
 
-	mu       sync.Mutex
-	cur      *run                     // the run that works; nil = idle
-	pending  []store.AssistantMessage // user messages waiting for the next run
-	clientID string                   // the page that sent the latest user message
-	lastErr  string
-	tokens   map[string]*run // the MCP token of the current run
+	mu      sync.Mutex
+	cur     *run                     // the run that works; nil = idle
+	pending []store.AssistantMessage // user messages waiting for the next run
+	lastErr string
+	tokens  map[string]*run // the MCP token of the current run
+	closed  bool            // Close was called: no new run starts
 }
 
 func New(d Deps) *Manager {
@@ -141,6 +159,12 @@ func (m *Manager) Send(text string, page Page) (store.AssistantMessage, error) {
 	if text == "" {
 		return store.AssistantMessage{}, errors.New("the message is empty")
 	}
+	m.mu.Lock()
+	closed := m.closed
+	m.mu.Unlock()
+	if closed {
+		return store.AssistantMessage{}, ErrClosed
+	}
 	pageJSON, _ := json.Marshal(page)
 	msg := store.AssistantMessage{Role: "user", Text: text, Page: string(pageJSON)}
 	if err := m.d.DB.AddAssistantMessage(&msg); err != nil {
@@ -149,7 +173,6 @@ func (m *Manager) Send(text string, page Page) (store.AssistantMessage, error) {
 	m.publish("message", msg)
 	m.mu.Lock()
 	m.pending = append(m.pending, msg)
-	m.clientID = page.ClientID
 	m.mu.Unlock()
 	m.next()
 	return msg, nil
@@ -158,11 +181,12 @@ func (m *Manager) Send(text string, page Page) (store.AssistantMessage, error) {
 // next starts a run with every waiting message, if none works now.
 func (m *Manager) next() {
 	m.mu.Lock()
-	if m.cur != nil || len(m.pending) == 0 {
+	if m.cur != nil || len(m.pending) == 0 || m.closed {
 		m.mu.Unlock()
 		return
 	}
-	r := &run{id: runner.NewID(), token: randomHex(16), startedAt: time.Now().UTC(), msgs: m.pending}
+	r := &run{id: runner.NewID(), token: randomHex(16), startedAt: time.Now().UTC(), msgs: m.pending,
+		clientID: pageOf(m.pending[len(m.pending)-1]).ClientID}
 	m.pending = nil
 	m.cur = r
 	m.tokens[r.token] = r
@@ -190,6 +214,21 @@ func (m *Manager) next() {
 	m.publish("status", m.Status())
 }
 
+// Close: the app stops or restarts. No run starts after it (a queued message stays saved, unanswered) and Send
+// refuses new messages; the run that works is left to the runner's shutdown. Call it before runner.Manager.Shutdown.
+func (m *Manager) Close() {
+	m.mu.Lock()
+	m.closed = true
+	m.mu.Unlock()
+}
+
+// pageOf: the page saved with a user message (a row without one: an unknown page)
+func pageOf(msg store.AssistantMessage) Page {
+	var page Page
+	_ = json.Unmarshal([]byte(msg.Page), &page)
+	return page
+}
+
 // timeout stops a run that is still the current one; finish then writes TimeoutAnswer.
 func (m *Manager) timeout(r *run) {
 	m.mu.Lock()
@@ -204,6 +243,9 @@ func (m *Manager) timeout(r *run) {
 }
 
 func startErrorText(err error) string {
+	if errors.Is(err, errDeletedAccount) {
+		return DeletedAccountText
+	}
 	if errors.Is(err, runner.ErrNoClaude) {
 		// the start page (claude-setup.js) is an overlay with no route of its own: it opens when the app loads
 		return "Claude Code is not installed or not found. Open HobStack's start page to install it."
@@ -216,7 +258,9 @@ func (m *Manager) start(r *run) error {
 	var env []string
 	if m.d.AccountEnv != nil {
 		var err error
-		if env, err = m.d.AccountEnv(p.AccountID); err != nil {
+		if env, err = m.d.AccountEnv(p.AccountID); errors.Is(err, store.ErrNotFound) || errors.Is(err, sql.ErrNoRows) {
+			return errDeletedAccount
+		} else if err != nil {
 			return fmt.Errorf("the Claude account chosen in Settings → Assistant cannot be used: %w", err)
 		}
 	}
@@ -227,10 +271,7 @@ func (m *Manager) start(r *run) error {
 	if err := os.MkdirAll(m.d.Dir, 0o700); err != nil {
 		return err
 	}
-	var page Page
-	last := r.msgs[len(r.msgs)-1]
-	_ = json.Unmarshal([]byte(last.Page), &page) // a row without a page: an unknown page
-	t := turn(page, p.Mode, r.msgs)
+	t := turn(pageOf(r.msgs[len(r.msgs)-1]), p.Mode, r.msgs)
 	spec := runner.Spec{ID: r.id, Key: "assistant", Dir: m.d.Dir, Args: m.args(r, p, state), Prompt: t, Env: env}
 	_, err = m.d.Starter.Start(spec, func(o runner.Outcome) { m.finish(r, o) })
 	return err
@@ -280,13 +321,15 @@ func (m *Manager) drop(r *run) {
 	delete(m.tokens, r.token)
 }
 
+// finish saves the run's answer, session and spend, and only then forgets the run: a Send that arrives meanwhile
+// waits for the next run, which resumes the session just saved.
 func (m *Manager) finish(r *run, o runner.Outcome) {
 	m.mu.Lock()
-	if m.cur != r {
+	if m.cur != r || r.finishing {
 		m.mu.Unlock()
 		return
 	}
-	m.drop(r)
+	r.finishing = true
 	timedOut := r.timedOut
 	if r.timer != nil {
 		r.timer.Stop()
@@ -308,6 +351,7 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 		m.publish("message", msg)
 	}
 	m.mu.Lock()
+	m.drop(r)
 	m.lastErr = errText
 	m.mu.Unlock()
 	m.publish("status", m.Status())
@@ -362,11 +406,17 @@ func (m *Manager) NewChat() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.cur != nil {
-		return errors.New("the assistant is working. Stop it first")
+		return ErrWorking
 	}
 	m.pending = nil // messages that could not start belong to the old chat
 	m.lastErr = ""
 	return m.d.DB.AssistantNewChat()
+}
+
+// SettingsChanged tells the open pages that Settings → Assistant changed (mode, hidden button...), with the new prefs.
+func (m *Manager) SettingsChanged(p appprefs.Assistant) {
+	m.publish("settings", p)
+	m.publish("status", m.Status())
 }
 
 func (m *Manager) Status() Status {

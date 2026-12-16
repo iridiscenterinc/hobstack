@@ -56,7 +56,8 @@ func (b *backend) Resolve(token string) (mcp.Caller, bool) {
 
 func (b *backend) AssistantTool(c mcp.Caller, name string, args map[string]any) (string, error) {
 	b.m.mu.Lock()
-	running := b.m.cur != nil && b.m.cur.id == c.AssistantRunID
+	r := b.m.cur
+	running := r != nil && r.id == c.AssistantRunID
 	b.m.mu.Unlock()
 	if !running {
 		return "", errors.New("this run is no longer running")
@@ -75,9 +76,9 @@ func (b *backend) AssistantTool(c mcp.Caller, name string, args map[string]any) 
 	case "read_app_log":
 		return b.m.readLog(args["lines"]), nil
 	case "open_page":
-		return b.m.openPage(argString(args, "route"))
+		return b.m.openPage(r, argString(args, "route"))
 	case "draft_bug_report":
-		return b.m.bugReport(argString(args, "title"), argString(args, "body"), args["include_log"] == true), nil
+		return b.m.bugReport(r, argString(args, "title"), argString(args, "body"), args["include_log"] == true), nil
 	}
 	return "", fmt.Errorf("unknown tool %q", name)
 }
@@ -384,6 +385,7 @@ func refusedRoute(segs []string) string {
 		return "event streams never end; they are not readable"
 	case at(0) == "projects" && (at(2) == "raw" || at(2) == "code-file" || at(2) == "avatar"),
 		at(0) == "tasks" && at(2) == "file",
+		at(0) == "tasks" && at(2) == "changes", // the Edit / Write diffs carry whole file contents
 		at(0) == "library" && at(2) == "files",
 		at(0) == "library" && at(1) == "skills" && at(2) == "prepare":
 		return "file contents are not readable through api_get"
@@ -527,23 +529,20 @@ func (m *Manager) readLog(arg any) string {
 
 // ---- open_page and draft_bug_report ----
 
-func (m *Manager) latestClient() string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.clientID
-}
+// open_page and draft_bug_report act in the page that sent the run's last message (r.clientID), not in the page
+// that sent the latest message overall: that one may be waiting for the next run.
 
-func (m *Manager) openPage(route string) (string, error) {
-	r, ok := ResolveRoute(route)
+func (m *Manager) openPage(r *run, route string) (string, error) {
+	to, ok := ResolveRoute(route)
 	if !ok {
 		return "", fmt.Errorf("%q is not a HobStack page; use a route from the route map (read_help), with numbers in place of the placeholders", route)
 	}
-	m.publish("navigate", map[string]any{"route": r, "clientId": m.latestClient()})
-	return "Opened " + r + " in the user's window.", nil
+	m.publish("navigate", map[string]any{"route": to, "clientId": r.clientID})
+	return "Opened " + to + " in the user's window.", nil
 }
 
-func (m *Manager) bugReport(title, body string, includeLog bool) string {
+func (m *Manager) bugReport(r *run, title, body string, includeLog bool) string {
 	m.publish("bug_report", map[string]any{"title": redactText(title), "body": redactText(body), "includeLog": includeLog,
-		"clientId": m.latestClient()})
+		"clientId": r.clientID})
 	return "The form is open for the user"
 }

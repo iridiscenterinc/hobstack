@@ -532,6 +532,7 @@ func start(args []string) error {
 	case err := <-errCh:
 		if !errors.Is(err, http.ErrServerClosed) {
 			hookMgr.KillAll() // the process ends here too
+			am.Close()        // a queued assistant message must not start a run after the shutdown
 			mgr.Shutdown()
 			return err
 		}
@@ -542,6 +543,7 @@ func start(args []string) error {
 	// KillAll is permanent, so it must not come earlier
 	hookMgr.KillAll()
 	log.Println("stopping active agents...")
+	am.Close() // the assistant's finish would otherwise start a queued message's run after the shutdown
 	mgr.Shutdown()
 	shCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

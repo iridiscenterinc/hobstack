@@ -5,7 +5,7 @@ import { tabsEnabled, setTabsEnabled, tabMaxAge, setTabMaxAge } from "./project-
 import { TAB_AGES } from "./project-tabs-logic.js";
 import { resetOnboarding, maybeShowIntro } from "./onboarding.js";
 import { feedbackRows } from "./feedback.js";
-import { MODES, refreshAssistant, newChat } from "./assistant.js";
+import { MODES, MODES_NOW, refreshAssistant, newChat } from "./assistant.js";
 
 // app-settings.js: the app's own settings, one section each in Settings: General (start at login, window,
 // floating button, feedback, quit), Interface (tabs, recent projects, tips), Notifications and Assistant. HobStack runs without a
@@ -217,7 +217,10 @@ export function assistantSettings() {
     const account = el("select", { class: "select-small", "aria-label": "Claude account", disabled: busy,
       onchange: (e) => put({ accountId: Number(e.target.value) }) },
       el("option", { value: "0" }, "Default"),
-      (accounts || []).map((a) => el("option", { value: String(a.id) }, a.name)));
+      (accounts || []).map((a) => el("option", { value: String(a.id) }, a.name)),
+      // an account deleted after it was chosen: shown, so the select is not blank (the assistant says it was deleted)
+      p.accountId && !(accounts || []).some((a) => a.id === p.accountId)
+        ? el("option", { value: String(p.accountId) }, "(deleted account)") : null);
     account.value = String(p.accountId || 0);
 
     const usd = (n) => "$" + (Number(n) || 0).toFixed(2);
@@ -226,6 +229,7 @@ export function assistantSettings() {
       sectionHead("Assistant", "HobStack's own helper: the ✦ button at the bottom right of every page, or a question in the ⌘K field. It answers questions about the app, opens the right page, and explains why something does not work."),
       el("h3", { class: "set-sub" }, "Mode"),
       el("div", { class: "set-group" }, el("div", { class: "set-row set-modes-row" }, modes)),
+      el("p", { class: "hint set-note" }, MODES_NOW),
       el("p", { class: "hint set-note" }, "In every mode, anything with a key or token, installing an MCP server that runs a command, installing a skill and turning on Full autonomy always wait for you."),
       el("h3", { class: "set-sub" }, "Model"),
       el("div", { class: "set-group" },

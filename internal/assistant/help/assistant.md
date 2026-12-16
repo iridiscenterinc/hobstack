@@ -24,6 +24,7 @@ Settings → Assistant (`#/settings/assistant`):
 - **Ask me every time**: every change is proposed first; nothing changes until you Apply.
 - **Mixed**: opening pages and reading happen directly; configuration changes are proposed.
 - **Direct**: what you ask happens directly.
+For now it guides you and opens pages; making changes for you comes in a later version (the mode takes effect then).
 Some things always need your confirmation in every mode: anything with a key or token (you type the value, never the
 assistant), installing an MCP server that runs a command, installing a skill, and turning on Full autonomy.
 
@@ -33,3 +34,4 @@ assistant), installing an MCP server that runs a command, installing a skill, an
   (this month / all time) and New chat.
   Its cost is not counted in any project's Total cost.
 - If it cannot start (Claude not installed or not signed in), see Claude accounts.
+- If the Claude account chosen in Settings → Assistant was deleted, it says so: choose another account there.

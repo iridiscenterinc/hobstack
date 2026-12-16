@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -78,7 +79,9 @@ func (s *Server) getAssistant(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// postAssistantMessage: POST /api/assistant/messages {text, page} -> the saved row.
+// postAssistantMessage: POST /api/assistant/messages {text, page} -> {message: the saved row, status}. The status is
+// read after Send, so a run that could not start answers working false with its error (the "status" event went
+// out before this answer, and the page must not overwrite it with a guess).
 func (s *Server) postAssistantMessage(w http.ResponseWriter, r *http.Request) {
 	if !s.assistantReady(w) {
 		return
@@ -101,11 +104,14 @@ func (s *Server) postAssistantMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg, err := s.assistant.Send(text, in.Page)
-	if err != nil {
+	if errors.Is(err, assistant.ErrClosed) {
+		writeErr(w, http.StatusServiceUnavailable, err.Error())
+		return
+	} else if err != nil {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, msg)
+	writeJSON(w, http.StatusOK, map[string]any{"message": msg, "status": s.assistant.Status()})
 }
 
 func (s *Server) stopAssistant(w http.ResponseWriter, r *http.Request) {
@@ -124,8 +130,11 @@ func (s *Server) assistantNewChat(w http.ResponseWriter, r *http.Request) {
 	if !s.assistantReady(w) {
 		return
 	}
-	if err := s.assistant.NewChat(); err != nil {
+	if err := s.assistant.NewChat(); errors.Is(err, assistant.ErrWorking) {
 		writeErr(w, http.StatusConflict, err.Error())
+		return
+	} else if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -200,6 +209,7 @@ func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.assistant.SettingsChanged(out) // the other open pages follow (mode, the floating button)
 	writeJSON(w, http.StatusOK, out)
 }
 

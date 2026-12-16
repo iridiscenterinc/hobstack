@@ -648,7 +648,9 @@ buttons at the right edge (Open, Instructions, + Task on a project; Open has "Co
 "Chat with <root>" are gone from the project page. The field: Cmd/Ctrl+K focuses it from anywhere (the bar rises over the modals while
 focused, body.omni-up); empty = recent projects; typing = the current project's tasks (the board's rule: title without diacritics or
 T-N; open first, then Done by most recent; max 6) and the projects (max 5); Enter opens the task's modal / the project (Cmd/Ctrl+Enter
-= new browser tab); with no match Enter sends the text to the root lead as a chat message and opens that chat. The Projects page keeps
+= new browser tab). With the assistant available, a "✦ Ask HobStack" row comes first when nothing matches or the text looks like a
+sentence (Enter opens the assistant's panel with the question sent), the matches below it, and "Send to <root>" (the text as a chat message
+to the root lead, opening that chat) is the last row; without the assistant, no match = Send to <root> only. The Projects page keeps
 its own table search instead (Cmd/Ctrl+K focuses it). The pure logic is in omnibox-logic.js, tested with
 `node --test scripts/jstest/*.test.mjs` (Node 22; a directory argument does not work).
 Done (promo demo kit, W-73 from Probe Videos): agentdash/.demo/ (gitignored) is an isolated demo instance. run.sh starts it with
@@ -933,9 +935,14 @@ too long"). --resume of the saved session only while its system_hash matches the
 <route> (<project> › <section> › T-N…)", "Mode: …"), so changing it keeps the session. The account's env comes from Settings → Assistant; a sign-in
 failure or a missing claude becomes an event row and status.error with the way to fix it, nothing else pauses. The cost goes only into the assistant's
 spend (never a project's Total cost). Routes: GET /api/assistant {status, mode, prefs, spend, messages since chat_from}, POST /api/assistant/messages
-{text (max 8000), page}, POST /stop, POST /new-chat (refused while working), PUT /api/assistant/settings. The app event "assistant" on /api/events:
-message, status, navigate {route, clientId} and bug_report {title, body, includeLog, clientId}; navigate and bug_report act only in the tab whose
-clientId (sessionStorage "hobstack-client-id") sent the latest message. UI: assistant.js (the ✦ button .hs-assistant-button and the floating panel
+{text (max 8000), page} -> {message, status} (the status read after Send: a run that could not start is already working false + error; 503 after
+Manager.Close), POST /stop, POST /new-chat (409 only on assistant.ErrWorking), PUT /api/assistant/settings (publishes "settings" with the prefs + "status",
+so every open tab follows). The app event "assistant" on /api/events: message, status, settings, navigate {route, clientId} and bug_report {title, body,
+includeLog, clientId}; navigate and bug_report act only in the tab whose clientId (sessionStorage "hobstack-client-id") sent the run's own last
+message (run.clientID), not a message queued behind it. finish saves the answer, session and spend before it drops the run; cmd/hobstack calls
+Manager.Close before the runner's Shutdown on every exit / restart (no queued message starts a run after it). A deleted account chosen in
+Settings → Assistant gives the row "...was deleted; choose another: #/settings/assistant", and the select shows "(deleted account)". Phase 1 has
+no change tools: the first-use card and Settings → Assistant add "For now I guide you and open pages; making changes for you comes in a later version." UI: assistant.js (the ✦ button .hs-assistant-button and the floating panel
 .hs-assistant-panel, both stable theme hooks in docs/themes.md, Expand / Minimize kept in localStorage "hobstack-assistant", --hsa-right keeps
 them clear of the agent panel; markdown answers with the routes they name as links, "working…" + Stop, New chat, the first-use mode card), Settings
 → Assistant (app-settings.js assistantSettings: mode, model, effort, account, the button switch, spend, New chat). ⌘K: assistant-logic.js

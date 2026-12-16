@@ -20,6 +20,8 @@ export const MODES = [
   ["mixed", "Mixed", "Opening pages and reading happen directly; configuration changes are proposed."],
   ["direct", "Direct", "What you ask happens directly."],
 ];
+// MODES_NOW: the line under the modes (first-use card, Settings → Assistant): phase 1 has no change tools yet
+export const MODES_NOW = "For now I guide you and open pages; making changes for you comes in a later version.";
 export const modeLabel = (m) => MODES.find(([k]) => k === m)?.[1] || "Mode not chosen";
 
 const s = {
@@ -131,6 +133,11 @@ export function assistantEvent(ev) {
     render();
   } else if (ev.kind === "status") {
     s.status = { ...s.status, ...d };
+    render();
+  } else if (ev.kind === "settings") {
+    // Settings → Assistant changed (maybe in another tab): the mode chip, the first-use card, the floating button
+    s.prefs = d;
+    s.status = { ...s.status, mode: d.mode || "" };
     render();
   } else if (ev.kind === "navigate") {
     // only the tab that asked moves; another open tab (or a closed one) ignores it
@@ -308,8 +315,11 @@ function messageNode(m) {
     return el("div", { class: "hsa-msg hsa-user" }, el("div", { class: "hsa-bubble" }, userText(m.text || "")));
   }
   if (m.role === "event") {
-    const needsAccount = /sign|log ?in|account|not installed|cannot start|claude/i.test(m.text || "");
-    return el("div", { class: "hsa-msg hsa-event" }, el("span", {}, m.text || ""),
+    const span = el("span", {}, m.text || "");
+    linkRoutes(span); // e.g. the deleted account's row names #/settings/assistant
+    const linked = !!span.querySelector("a");
+    const needsAccount = !linked && /sign|log ?in|account|not installed|cannot start|claude/i.test(m.text || "");
+    return el("div", { class: "hsa-msg hsa-event" }, span,
       needsAccount ? el("a", { href: "#/settings/accounts", class: "hsa-route" }, "Claude accounts →") : null);
   }
   const body = renderMarkdown(m.text || "");
@@ -353,7 +363,8 @@ function drawModes(box) {
     el("p", { class: "hint" }, "Until you choose, every change is proposed. You can change it in Settings → Assistant."),
     el("div", { class: "hsa-mode-list" }, MODES.map(([key, title, text]) =>
       el("button", { type: "button", class: "hsa-mode", onclick: () => chooseMode(key) },
-        el("strong", {}, title), el("span", {}, text)))));
+        el("strong", {}, title), el("span", {}, text)))),
+    el("p", { class: "hint hsa-modes-now" }, MODES_NOW));
 }
 
 async function chooseMode(mode) {
@@ -376,12 +387,15 @@ async function submit() {
 
 async function send(text) {
   try {
-    const msg = await api("/api/assistant/messages", { method: "POST", body: { text, page: currentPage() } });
+    const d = await api("/api/assistant/messages", { method: "POST", body: { text, page: currentPage() } });
+    const msg = d?.message;
     if (msg?.id && !s.ids.has(msg.id)) {
       s.ids.add(msg.id);
       s.messages.push(msg);
     }
-    s.status = { ...s.status, working: true }; // the status event follows; the row shows at once
+    // the server's status after Send: a run that could not start is already working false with its error
+    // (its status event may have come before this answer, so no guess here)
+    if (d?.status) s.status = { ...s.status, ...d.status };
     render();
     scrollDown();
     return true;

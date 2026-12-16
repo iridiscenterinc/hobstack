@@ -258,13 +258,13 @@ type RememberInput struct {
 	Paths                    []string
 }
 
-// Backend does the actual work. Returned errors reach the agent as
-// a result with isError, so they must be clear messages for it.
 // AssistantBackend answers the assistant's tools (the assistant's wrapper is the outermost backend).
 type AssistantBackend interface {
 	AssistantTool(c Caller, name string, args map[string]any) (string, error)
 }
 
+// Backend does the actual work. Returned errors reach the agent as
+// a result with isError, so they must be clear messages for it.
 type Backend interface {
 	Resolve(token string) (Caller, bool)
 	CreateTask(c Caller, title, description, assignee, continues, stage string, b TaskBrief) (string, error)
