@@ -231,7 +231,7 @@ func readJS(t *testing.T, name string) string {
 	return string(data)
 }
 
-var placeholderRE = regexp.MustCompile(`\{(project|task|item|agent)\}`)
+var placeholderRE = regexp.MustCompile(`\{(project|task|item|agent|topic)\}`)
 
 func TestRoutesMatchTheRouter(t *testing.T) {
 	var router []*regexp.Regexp

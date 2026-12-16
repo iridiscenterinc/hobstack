@@ -23,7 +23,7 @@ type HelpTopic struct{ Key, Title, Summary string }
 // HelpHit is one line of a page that contains every word of a search.
 type HelpHit struct{ Key, Title, Line string }
 
-// Route is one entry of the route map: a hash route (with {project}, {task}, {item}, {agent} placeholders), the page's
+// Route is one entry of the route map: a hash route (with {project}, {task}, {item}, {agent}, {topic} placeholders), the page's
 // name and what the user finds there.
 type Route struct {
 	Route string `json:"route"`
@@ -63,7 +63,7 @@ func loadHelp() {
 		}
 		for _, r := range helpRoutes {
 			pattern := regexp.QuoteMeta(r.Route)
-			for _, p := range []string{"project", "task", "item", "agent"} {
+			for _, p := range []string{"project", "task", "item", "agent", "topic"} {
 				pattern = strings.ReplaceAll(pattern, regexp.QuoteMeta("{"+p+"}"), "[0-9]+")
 			}
 			routeREs = append(routeREs, regexp.MustCompile("^"+pattern+"$"))
