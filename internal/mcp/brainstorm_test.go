@@ -58,7 +58,7 @@ func TestBrainstormArgsParsed(t *testing.T) {
 		{"bs-verdict", `{"name":"brainstorm_verdict","arguments":{"headline":"H","decisions":[{"text":"D","sources":["Rook","you"]}],"excluded":[{"agent":"Vera","text":"x","why":"y"}],"tasks":[{"owner":"Rook","title":"T","description":"d"}]}}`,
 			`brainstorm_verdict|7|{Headline:H Decisions:[{Text:D Sources:[Rook you]}] Excluded:[{Agent:Vera Text:x Why:y}] Tasks:[{Owner:Rook Title:T Description:d}]}`},
 		{"moderator", `{"name":"brainstorm_moderate","arguments":{"headline":"H","points":[{"text":"p","kind":"disputed","agents":["Rook"]}],"dispute":{"question":"Q?","options":[{"agent":"Rook","title":"A","text":"a"},{"agent":"Vera","title":"B","text":"b"}]},"prompts":["more?"]}}`,
-			`brainstorm_moderate|9|{Headline:H Points:[{Text:p Kind:disputed Agents:[Rook]}] Dispute:0x`},
+			`brainstorm_moderate|9|{Headline:H Points:[{Text:p Kind:disputed Agents:[Rook]}] Dispute:<nil> Prompts:[more?]}|{Question:Q? Options:[{Agent:Rook Title:A Text:a} {Agent:Vera Title:B Text:b}]}`},
 	}
 	for _, tc := range calls {
 		fb, ts := setup(t)
@@ -128,6 +128,24 @@ func TestBrainstormArgsRejected(t *testing.T) {
 				"prompts": []any{"a", "b", "c", "d"}})
 			return err
 		}, []string{"points[1].kind must be one of common, single, disputed", "dispute.options needs 2-4 items, got 1", "prompts has 4 items, at most 3"}},
+		{"moderate missing points", func() error {
+			_, err := argModerate(map[string]any{"headline": "H"})
+			return err
+		}, []string{"points is required"}},
+		{"moderate point without agents", func() error {
+			_, err := argModerate(map[string]any{"headline": "H", "points": []any{map[string]any{"text": "p", "kind": "common"}}})
+			return err
+		}, []string{"points[1].agents is required"}},
+		{"verdict without sources and why", func() error {
+			_, err := argBrainstormVerdict(map[string]any{"headline": "H",
+				"decisions": []any{map[string]any{"text": "d"}},
+				"excluded":  []any{map[string]any{"agent": "A", "text": "x"}}})
+			return err
+		}, []string{"decisions[1].sources is required", "excluded[1].why is required"}},
+		{"reserve without a note", func() error {
+			_, err := argBrainstormSignoff(map[string]any{"status": "reserve", "note": "  ", "task": map[string]any{}})
+			return err
+		}, []string{"note is required with reserve", "task.title is required"}},
 	}
 	for _, tc := range cases {
 		err := tc.call()
@@ -150,5 +168,20 @@ func TestBrainstormRefusedBeforeBackend(t *testing.T) {
 	text, isErr := toolText(t, resp)
 	if !isErr || !strings.Contains(text, "fragments must be an array of objects") || len(fb.calls) != 0 {
 		t.Fatalf("%v %q %v", isErr, text, fb.calls)
+	}
+}
+
+func TestBrainstormEmptyListsAllowed(t *testing.T) {
+	if _, err := argModerate(map[string]any{"headline": "H", "points": []any{}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := argModerate(map[string]any{"headline": "H", "points": []any{map[string]any{"text": "p", "kind": "single", "agents": []any{}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := argBrainstormVerdict(map[string]any{"headline": "H", "decisions": []any{map[string]any{"text": "d", "sources": []any{}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := argBrainstormSignoff(map[string]any{"status": "agree"}); err != nil {
+		t.Fatal(err)
 	}
 }

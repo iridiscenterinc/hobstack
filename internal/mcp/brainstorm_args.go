@@ -116,6 +116,13 @@ func (p *problems) required(obj map[string]any, path, key string) string {
 	return s
 }
 
+// present reports a required key that is missing or null (an empty list is fine).
+func (p *problems) present(obj map[string]any, path, key string) {
+	if v, ok := obj[key]; !ok || v == nil {
+		p.add("%s%s is required (an empty list is allowed)", path, key)
+	}
+}
+
 // strings reads a list of strings: missing / null = empty.
 func (p *problems) strings(obj map[string]any, path, key string, max int) []string {
 	v, ok := obj[key]
@@ -251,6 +258,9 @@ func argBrainstormSignoff(args map[string]any) (BrainstormSignoffInput, error) {
 	in.Status = p.required(args, "", "status")
 	p.enum("", "status", in.Status, "agree", "reserve")
 	in.Note = p.text(args, "", "note")
+	if in.Status == "reserve" && strings.TrimSpace(in.Note) == "" {
+		p.add("note is required with reserve")
+	}
 	if t := p.object(args, "", "task", "{title, description}"); t != nil {
 		p.unknown(t, "task.", "title", "description")
 		in.Task = &TaskProposal{Title: p.required(t, "task.", "title"), Description: p.text(t, "task.", "description")}
@@ -265,11 +275,12 @@ func argBrainstormVerdict(args map[string]any) (BrainstormVerdictInput, error) {
 	in.Headline = p.required(args, "", "headline")
 	for i, d := range p.objects(args, "", "decisions", 1, 10, "{text, sources}") {
 		path := fmt.Sprintf("decisions[%d].", i+1)
+		p.present(d, path, "sources")
 		in.Decisions = append(in.Decisions, VerdictDecisionIn{Text: p.required(d, path, "text"), Sources: p.strings(d, path, "sources", 20)})
 	}
 	for i, e := range p.objects(args, "", "excluded", 0, 10, "{agent, text, why}") {
 		path := fmt.Sprintf("excluded[%d].", i+1)
-		in.Excluded = append(in.Excluded, ExcludedIn{Agent: p.required(e, path, "agent"), Text: p.required(e, path, "text"), Why: p.text(e, path, "why")})
+		in.Excluded = append(in.Excluded, ExcludedIn{Agent: p.required(e, path, "agent"), Text: p.required(e, path, "text"), Why: p.required(e, path, "why")})
 	}
 	for i, t := range p.objects(args, "", "tasks", 0, 8, "{owner, title, description}") {
 		path := fmt.Sprintf("tasks[%d].", i+1)
@@ -283,8 +294,10 @@ func argModerate(args map[string]any) (ModerateInput, error) {
 	var in ModerateInput
 	p.unknown(args, "", "headline", "points", "dispute", "prompts")
 	in.Headline = p.required(args, "", "headline")
+	p.present(args, "", "points")
 	for i, pt := range p.objects(args, "", "points", 0, 15, "{text, kind, agents}") {
 		path := fmt.Sprintf("points[%d].", i+1)
+		p.present(pt, path, "agents")
 		x := PointIn{Text: p.required(pt, path, "text"), Kind: p.required(pt, path, "kind"), Agents: p.strings(pt, path, "agents", 20)}
 		p.enum(path, "kind", x.Kind, "common", "single", "disputed")
 		in.Points = append(in.Points, x)

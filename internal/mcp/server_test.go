@@ -148,7 +148,13 @@ func (f *fakeBackend) BrainstormVerdict(c Caller, in BrainstormVerdictInput) (st
 }
 
 func (f *fakeBackend) BrainstormModerate(c Caller, in ModerateInput) (string, error) {
-	f.calls = append(f.calls, fmt.Sprintf("brainstorm_moderate|%d|%+v|%+v", c.ModerationID, in, in.Dispute))
+	// the dispute is printed by value, not as a pointer
+	var dispute DisputeIn
+	if in.Dispute != nil {
+		dispute = *in.Dispute
+	}
+	in.Dispute = nil
+	f.calls = append(f.calls, fmt.Sprintf("brainstorm_moderate|%d|%+v|%+v", c.ModerationID, in, dispute))
 	return "ok", f.err
 }
 
