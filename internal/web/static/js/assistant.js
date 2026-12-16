@@ -210,8 +210,8 @@ function setOpen(on, { focus = true } = {}) {
   if (!s.ui) return;
   const { panel, button } = s.ui;
   if (on) {
-    // opened over a modal (task, code explorer...) only on purpose: it goes above that modal's overlay
-    panel.classList.toggle("over-modal", !!document.querySelector(".modal-overlay, .fv-overlay"));
+    // opened over a modal (task, file view, code explorer) only on purpose: it goes above that modal's overlay
+    panel.classList.toggle("over-modal", !!document.querySelector(".modal-overlay, .fv-overlay, .cx-overlay"));
     panel.hidden = false;
     s.unread = false;
     render();

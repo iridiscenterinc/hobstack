@@ -2737,7 +2737,8 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 /* ---------- HobStack's assistant (assistant.js) ----------
    .hs-assistant-button / .hs-assistant-panel are theme hooks (docs/themes.md). --hsa-right = the width of the agent panel when it
    covers the bottom-right corner (set by assistant.js), so neither covers the chat input. Under the modals (30) unless the
-   panel was opened over one (.over-modal); the button stays clickable over a modal's dim background. */
+   panel was opened over one (.over-modal); the button stays clickable over a modal's dim background (not over the code
+   explorer, where ⌘K's ask row opens it). code-explorer.js / file-view.js leave the keys typed in the panel alone. */
 .hs-assistant-button { position: fixed; right: calc(var(--hsa-right, 0px) + 18px); bottom: 18px; z-index: 31; width: 44px; height: 44px;
   border-radius: 50%; border: var(--border-w) solid var(--line-2); background: var(--card); color: var(--amber); font-size: 19px; line-height: 1;
   display: grid; place-items: center; cursor: pointer; padding: 0;
@@ -2755,7 +2756,7 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
   animation: hsa-in .16s ease-out; transition: right .18s ease, width .18s ease, height .18s ease; }
 .hs-assistant-panel[hidden] { display: none; }
 .hs-assistant-panel.expanded { width: min(760px, 100vw - var(--hsa-right, 0px) - var(--nav-w) - 32px); height: calc(100vh - var(--topbar-h) - 32px); }
-.hs-assistant-panel.over-modal { z-index: 31; }
+.hs-assistant-panel.over-modal { z-index: 72; } /* over the modals, the file view (60) and the code explorer (70); under the image viewer (75) and the toast (80) */
 @keyframes hsa-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   .hs-assistant-panel { animation: none; transition: none; }
