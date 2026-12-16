@@ -313,3 +313,35 @@ func TestTurnIsNeutral(t *testing.T) {
 		}
 	}
 }
+
+// An agent that answered the round and then left the topic can still be named in the reading.
+func TestModerateNamesRoundAuthors(t *testing.T) {
+	e := newEnv(t)
+	cards, err := e.st.TopicCards(e.topic.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cards {
+		if c.AgentID != e.rook.ID {
+			continue
+		}
+		if err := e.st.SetCardState(c.ID, store.CardRunning, "r", ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.st.FinishAnswer(c.ID, "s", "t", "sum", "", []store.BrainstormFragment{{Label: "L", Text: "T"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.topic.Participants = []int64{e.lead.ID}
+	if err := e.st.UpdateTopic(e.topic); err != nil {
+		t.Fatal(err)
+	}
+	c := e.start(t)
+	in := mcp.ModerateInput{Headline: "Rook alone", Points: []mcp.PointIn{{Text: "rollback", Kind: "single", Agents: []string{"Rook"}}}}
+	if _, err := e.m.Wrap(inner{}).BrainstormModerate(c, in); err != nil {
+		t.Fatal(err)
+	}
+	if m := e.state(t); len(m.Points) != 1 || len(m.Points[0].Agents) != 1 || m.Points[0].Agents[0] != e.rook.ID {
+		t.Fatalf("points: %+v", m.Points)
+	}
+}

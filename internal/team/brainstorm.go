@@ -1,12 +1,8 @@
 package team
 
 import (
-	"errors"
-	"fmt"
 	"log"
-	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
@@ -32,22 +28,6 @@ func (t *Team) brainstormRun(p store.Project, a store.Agent, agents []store.Agen
 		t.emit(p.ID, "brainstorm", map[string]int64{"topicId": card.TopicID})
 	}
 	return err
-}
-
-// combinedFrom: "A + B" (the titles of the sources) for a combined idea, otherwise empty.
-func combinedFrom(cards []store.BrainstormCard, c store.BrainstormCard) string {
-	if !c.Combined() {
-		return ""
-	}
-	title := func(id *int64) string {
-		for _, x := range cards {
-			if x.ID == *id {
-				return x.Title
-			}
-		}
-		return "?"
-	}
-	return title(c.SourceA) + " + " + title(c.SourceB)
 }
 
 // finishCard is the end of a brainstorming run (from recordOutcome, after FinishRun and tokens):
@@ -116,61 +96,10 @@ type BrainstormError string
 
 func (e BrainstormError) Error() string { return string(e) }
 
-// CardStateError: the action does not match the card's state (e.g. Pick on a waiting card).
+// CardStateError: the action does not match the state of the card, round or verdict (e.g. Retry on a running card).
 type CardStateError string
 
 func (e CardStateError) Error() string { return string(e) }
-
-// NewRound saves the user's message in the topic and one waiting card for each
-// participant that still exists; the cards start when the agents are free (Reconcile).
-func (t *Team) NewRound(topicID int64, text string) (store.BrainstormRound, []store.BrainstormCard, error) {
-	text = strings.TrimSpace(text)
-	if text == "" || utf8.RuneCountInString(text) > 4000 {
-		return store.BrainstormRound{}, nil, BrainstormError("The message must have 1-4000 characters.")
-	}
-	t.work.Lock()
-	topic, err := t.st.GetTopic(topicID)
-	if err != nil {
-		t.work.Unlock()
-		return store.BrainstormRound{}, nil, err
-	}
-	if topic.Archived {
-		t.work.Unlock()
-		return store.BrainstormRound{}, nil, BrainstormError("The topic is archived.")
-	}
-	// ListAgents does not return deleted agents
-	agents, err := t.st.ListAgents(topic.ProjectID)
-	if err != nil {
-		t.work.Unlock()
-		return store.BrainstormRound{}, nil, err
-	}
-	var ids []int64
-	for _, a := range agents {
-		if slices.Contains(topic.Participants, a.ID) {
-			ids = append(ids, a.ID)
-		}
-	}
-	if len(ids) == 0 {
-		t.work.Unlock()
-		return store.BrainstormRound{}, nil, BrainstormError("The topic has no participants.")
-	}
-	rounds, err := t.st.TopicRounds(topic.ID)
-	if err != nil {
-		t.work.Unlock()
-		return store.BrainstormRound{}, nil, err
-	}
-	// the topic's first question opens the automatic sequence (answers, then reaction rounds while
-	// something is disputed); later user messages never start one
-	r := store.BrainstormRound{TopicID: topic.ID, Text: text, Auto: len(rounds) == 0}
-	cards, err := t.st.AddRound(&r, ids)
-	t.work.Unlock()
-	if err != nil {
-		return store.BrainstormRound{}, nil, err
-	}
-	t.emit(topic.ProjectID, "brainstorm", map[string]int64{"topicId": topic.ID})
-	t.Kick(topic.ProjectID)
-	return r, cards, nil
-}
 
 // cardAction is the common path of actions on a card: under t.work it reads the card and applies fn,
 // then notifies the UI and wakes the project (a new or resumed card may start).
@@ -198,115 +127,6 @@ func (t *Team) cardAction(cardID int64, active bool, fn func(card store.Brainsto
 	return nil
 }
 
-// isIdea: the card is a finished idea (regular or wild).
-func isIdea(c store.BrainstormCard) bool {
-	return c.Status == store.CardDone && (c.Kind == store.CardIdea || c.Kind == store.CardWild)
-}
-
-// AnswerCardQuestion saves the user's answer to the agent's question and puts a new card
-// waiting for the same agent and round: on the next run the agent comes with the idea.
-// (The name AnswerQuestion is taken by the ask_user questions.)
-func (t *Team) AnswerCardQuestion(cardID int64, answer string) error {
-	answer = strings.TrimSpace(answer)
-	if answer == "" || utf8.RuneCountInString(answer) > 4000 {
-		return BrainstormError("The answer must have 1-4000 characters.")
-	}
-	return t.cardAction(cardID, false, func(card store.BrainstormCard) error {
-		// the answer and the new card in one transaction: no saved answer with an agent that no longer comes
-		if _, err := t.st.AnswerCardWithFollowUp(card.ID, answer); err != nil {
-			if errors.Is(err, store.ErrConflict) {
-				return CardStateError("This card is not an open question.")
-			}
-			return err
-		}
-		return nil
-	})
-}
-
-// AnotherIdea asks the agent for one more idea on the same message (new card in the same round).
-func (t *Team) AnotherIdea(cardID int64) error {
-	return t.cardAction(cardID, true, func(card store.BrainstormCard) error {
-		if !isIdea(card) {
-			return CardStateError("Another idea works only on an idea.")
-		}
-		if card.Combined() {
-			return CardStateError("Another idea does not work on a combined idea.")
-		}
-		next := store.BrainstormCard{TopicID: card.TopicID, RoundID: card.RoundID, AgentID: card.AgentID}
-		return t.st.AddCard(&next)
-	})
-}
-
-// Combine puts a new card (waiting) in which the chosen agent combines two finished ideas of the topic.
-func (t *Team) Combine(topicID, aID, bID, agentID int64) (store.BrainstormCard, error) {
-	t.work.Lock()
-	card, projectID, err := t.combineLocked(topicID, aID, bID, agentID)
-	t.work.Unlock()
-	if err != nil {
-		return store.BrainstormCard{}, err
-	}
-	t.emit(projectID, "brainstorm", map[string]int64{"topicId": topicID})
-	t.Kick(projectID)
-	return card, nil
-}
-
-func (t *Team) combineLocked(topicID, aID, bID, agentID int64) (store.BrainstormCard, int64, error) {
-	topic, err := t.st.GetTopic(topicID)
-	if err != nil {
-		return store.BrainstormCard{}, 0, err
-	}
-	if topic.Archived {
-		return store.BrainstormCard{}, 0, CardStateError("The topic is archived.")
-	}
-	if aID == bID {
-		return store.BrainstormCard{}, 0, CardStateError("Pick two different ideas to combine.")
-	}
-	var src [2]store.BrainstormCard
-	for i, id := range []int64{aID, bID} {
-		c, err := t.st.GetCard(id)
-		if err != nil {
-			return store.BrainstormCard{}, 0, err
-		}
-		if c.TopicID != topicID || !isIdea(c) {
-			return store.BrainstormCard{}, 0, CardStateError("Only finished ideas of this topic can be combined.")
-		}
-		src[i] = c
-	}
-	agents, err := t.st.ListAgents(topic.ProjectID)
-	if err != nil {
-		return store.BrainstormCard{}, 0, err
-	}
-	if _, ok := store.FindAgent(agents, agentID); !ok || !slices.Contains(topic.Participants, agentID) {
-		return store.BrainstormCard{}, 0, BrainstormError("The agent is not a participant of this topic.")
-	}
-	card := store.BrainstormCard{TopicID: topicID, RoundID: max(src[0].RoundID, src[1].RoundID), AgentID: agentID,
-		SourceA: &src[0].ID, SourceB: &src[1].ID}
-	if err := t.st.AddCard(&card); err != nil {
-		return store.BrainstormCard{}, 0, err
-	}
-	return card, topic.ProjectID, nil
-}
-
-// EditCombined changes the title and text of a finished combined idea (edited by the user).
-func (t *Team) EditCombined(cardID int64, title, text string) error {
-	title, text = strings.TrimSpace(title), strings.TrimSpace(text)
-	if title == "" || utf8.RuneCountInString(title) > 120 {
-		return BrainstormError("The title must have 1-120 characters.")
-	}
-	if text == "" || utf8.RuneCountInString(text) > 4000 {
-		return BrainstormError("The text must have 1-4000 characters.")
-	}
-	return t.cardAction(cardID, false, func(card store.BrainstormCard) error {
-		if err := t.st.EditCard(card.ID, title, text); err != nil {
-			if errors.Is(err, store.ErrConflict) {
-				return CardStateError("Only a finished combined idea can be edited.")
-			}
-			return err
-		}
-		return nil
-	})
-}
-
 // RunNow: the card starts ahead of the agent's next queued task (after the current run).
 func (t *Team) RunNow(cardID int64) error {
 	return t.cardAction(cardID, true, func(card store.BrainstormCard) error {
@@ -327,150 +147,12 @@ func (t *Team) RetryCard(cardID int64) error {
 	})
 }
 
-// PickCard pins (or unpins) the idea in the topic's Picked area.
-func (t *Team) PickCard(cardID int64, picked bool) error {
-	return t.cardAction(cardID, false, func(card store.BrainstormCard) error {
-		if !isIdea(card) {
-			return CardStateError("Only ideas can be picked.")
-		}
-		return t.st.SetCardPicked(card.ID, picked)
-	})
-}
-
-// pickedIdeas returns the topic's picked ideas, in creation order.
-func (t *Team) pickedIdeas(topicID int64) ([]store.BrainstormCard, error) {
-	cards, err := t.st.TopicCards(topicID)
-	if err != nil {
-		return nil, err
-	}
-	var out []store.BrainstormCard
-	for _, c := range cards {
-		if isIdea(c) && c.Picked {
-			out = append(out, c)
-		}
-	}
-	return out, nil
-}
-
 // authorOf: the name of the agent that gave the card, also for a deleted agent.
 func (t *Team) authorOf(agentID int64) string {
 	if a, err := t.st.GetAgent(agentID); err == nil {
 		return a.Name
 	}
 	return "Unknown agent"
-}
-
-// SendToLead sends the picked ideas to the chosen lead, as a user message: it is a chat request,
-// so the lead can start tasks from it (start_task / create_task).
-func (t *Team) SendToLead(topicID, leadID int64) (store.Message, error) {
-	t.work.Lock()
-	m, projectID, err := t.sendToLeadLocked(topicID, leadID)
-	t.work.Unlock()
-	if err != nil {
-		return store.Message{}, err
-	}
-	t.Kick(projectID)
-	return m, nil
-}
-
-func (t *Team) sendToLeadLocked(topicID, leadID int64) (store.Message, int64, error) {
-	topic, err := t.st.GetTopic(topicID)
-	if err != nil {
-		return store.Message{}, 0, err
-	}
-	agents, err := t.st.ListAgents(topic.ProjectID)
-	if err != nil {
-		return store.Message{}, 0, err
-	}
-	lead, ok := store.FindAgent(agents, leadID)
-	if !ok {
-		return store.Message{}, 0, BrainstormError("The lead is not in this project.")
-	}
-	if r := store.RolesOf(lead, agents); !r.IsLead && !r.IsRoot {
-		return store.Message{}, 0, BrainstormError(lead.Name + " is not a lead.")
-	}
-	ideas, err := t.pickedIdeas(topic.ID)
-	if err != nil {
-		return store.Message{}, 0, err
-	}
-	if len(ideas) == 0 {
-		return store.Message{}, 0, BrainstormError("Pick at least one idea first.")
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "From the brainstorm %q: turn these picked ideas into tasks.", topic.Name)
-	// link to the topic (UI route), so the user can get back from chat
-	fmt.Fprintf(&b, "\nTopic: #/p/%d/brainstorm/%d", topic.ProjectID, topic.ID)
-	all, err := t.st.TopicCards(topic.ID)
-	if err != nil {
-		return store.Message{}, 0, err
-	}
-	for i, c := range ideas {
-		fmt.Fprintf(&b, "\n\n%d. %s (by %s)\n%s", i+1, c.Title, t.authorOf(c.AgentID), c.Text)
-		if from := combinedFrom(all, c); from != "" {
-			fmt.Fprintf(&b, "\nCombined from: %s", from)
-		}
-	}
-	m, err := t.addUserMessage(lead, b.String(), nil, false, false)
-	return m, topic.ProjectID, err
-}
-
-// BrainstormMarkdown writes the topic summary for Files: the description, the picked ideas and
-// the answered questions. The name is fixed per topic (with the id, so two topics with the same
-// slug do not overwrite each other), so a new save replaces it.
-func (t *Team) BrainstormMarkdown(topicID int64) (string, []byte, error) {
-	t.work.Lock()
-	defer t.work.Unlock()
-	topic, err := t.st.GetTopic(topicID)
-	if err != nil {
-		return "", nil, err
-	}
-	cards, err := t.st.TopicCards(topic.ID)
-	if err != nil {
-		return "", nil, err
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "# %s\n", topic.Name)
-	if topic.Description != "" {
-		fmt.Fprintf(&b, "\n%s\n", topic.Description)
-	}
-	b.WriteString("\n## Picked ideas\n")
-	n := 0
-	for _, c := range cards {
-		if !isIdea(c) || !c.Picked {
-			continue
-		}
-		n++
-		wild := ""
-		if c.Kind == store.CardWild {
-			wild = " (wild)"
-		}
-		fmt.Fprintf(&b, "\n### %s%s\n\n*By %s*\n\n%s\n", c.Title, wild, t.authorOf(c.AgentID), c.Text)
-		if from := combinedFrom(cards, c); from != "" {
-			fmt.Fprintf(&b, "\nCombined from: %s\n", from)
-		}
-		if c.Basis != "" {
-			fmt.Fprintf(&b, "\nBased on: %s\n", c.Basis)
-		}
-	}
-	if n == 0 {
-		b.WriteString("\nNo picked ideas yet.\n")
-	}
-	header := false
-	for _, c := range cards {
-		if c.Status != store.CardDone || c.Kind != store.CardQuestion || c.Answer == "" {
-			continue
-		}
-		if !header {
-			b.WriteString("\n## Questions\n")
-			header = true
-		}
-		q := c.Title
-		if c.Text != "" && c.Text != c.Title {
-			q += " " + c.Text
-		}
-		fmt.Fprintf(&b, "\n**%s** (%s)\n\nAnswer: %s\n", q, t.authorOf(c.AgentID), c.Answer)
-	}
-	return fmt.Sprintf("brainstorm-%d-%s.md", topic.ID, topicSlug(topic.Name)), []byte(b.String()), nil
 }
 
 // topicSlug turns the topic name into a file name: lowercase letters, digits and "-".

@@ -3,7 +3,6 @@ package team
 import (
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -277,7 +276,7 @@ func TestBrainstormArchivedTopic(t *testing.T) {
 	f := setup(t)
 	tp := topicWith(t, f, f.rook)
 	card := roundFor(t, f, tp, f.rook)
-	idea := pickedIdea(t, f, card, f.rook, store.CardIdea, "Rollback netcode")
+	idea := doneAnswer(t, f, tp, card.RoundID, f.rook, "Rollback netcode", "Predict inputs.")
 	failed := store.BrainstormCard{TopicID: tp.ID, RoundID: card.RoundID, AgentID: f.rook.ID, Status: store.CardFailed}
 	if err := f.st.AddCard(&failed); err != nil {
 		t.Fatal(err)
@@ -294,9 +293,9 @@ func TestBrainstormArchivedTopic(t *testing.T) {
 		t.Fatal("run on an archived topic")
 	}
 	for name, fn := range map[string]func() error{
-		"Another idea": func() error { return f.tm.AnotherIdea(idea.ID) },
-		"Run now":      func() error { return f.tm.RunNow(card.ID) },
-		"Retry":        func() error { return f.tm.RetryCard(failed.ID) },
+		"Another answer": func() error { return f.tm.AnotherAnswer(idea.ID) },
+		"Run now":        func() error { return f.tm.RunNow(card.ID) },
+		"Retry":          func() error { return f.tm.RetryCard(failed.ID) },
 	} {
 		var cse CardStateError
 		if err := fn(); !errors.As(err, &cse) || !strings.Contains(err.Error(), "archived") {
@@ -454,122 +453,13 @@ func TestBrainstormRecoverRequeues(t *testing.T) {
 	}
 }
 
-func TestBrainstormAnswerFollowUp(t *testing.T) {
-	f := setup(t)
-	tp := topicWith(t, f, f.rook)
-	card := roundFor(t, f, tp, f.rook)
-	q := store.BrainstormCard{TopicID: tp.ID, RoundID: card.RoundID, AgentID: f.rook.ID, Status: store.CardDone,
-		Kind: store.CardQuestion, Title: "PvP or co-op?", Options: []string{"PvP", "Co-op"}}
-	if err := f.st.AddCard(&q); err != nil {
-		t.Fatal(err)
-	}
-	if open, _ := f.st.OpenQuestions(f.p.ID); open[tp.ID] != 1 {
-		t.Fatalf("open questions: %v", open)
-	}
-	if err := f.tm.AnswerCardQuestion(q.ID, "Co-op"); err != nil {
-		t.Fatal(err)
-	}
-	cards, err := f.st.TopicCards(tp.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	last := cards[len(cards)-1]
-	if last.Status != store.CardWaiting || last.FollowsID == nil || *last.FollowsID != q.ID ||
-		last.AgentID != f.rook.ID || last.RoundID != card.RoundID {
-		t.Fatalf("new card: %+v", last)
-	}
-	if open, _ := f.st.OpenQuestions(f.p.ID); open[tp.ID] != 0 {
-		t.Fatalf("open questions: %v", open)
-	}
-	if err := f.tm.AnswerCardQuestion(q.ID, "PvP"); err == nil {
-		t.Fatal("second reply")
-	}
-}
-
-// pickedIdea adds a finished, picked idea.
-func pickedIdea(t *testing.T, f *fixture, card store.BrainstormCard, a store.Agent, kind, title string) store.BrainstormCard {
-	t.Helper()
-	c := store.BrainstormCard{TopicID: card.TopicID, RoundID: card.RoundID, AgentID: a.ID, Status: store.CardDone,
-		Kind: kind, Title: title, Text: title + " in detail.", Basis: "net/sync.go"}
-	if err := f.st.AddCard(&c); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.tm.PickCard(c.ID, true); err != nil {
-		t.Fatal(err)
-	}
-	return c
-}
-
-func TestBrainstormSendToLead(t *testing.T) {
-	f := setup(t)
-	tp := topicWith(t, f, f.rook, f.vera)
-	card := roundFor(t, f, tp, f.rook)
-	a := pickedIdea(t, f, card, f.rook, store.CardIdea, "Rollback netcode")
-	b := pickedIdea(t, f, card, f.vera, store.CardWild, "Lockstep replays")
-	m, err := f.tm.SendToLead(tp.ID, f.lead.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if m.Author != store.AuthorUser || m.AgentID != f.lead.ID ||
-		!strings.Contains(m.Text, "Rollback netcode") || !strings.Contains(m.Text, "Lockstep replays") {
-		t.Fatalf("message: %+v", m)
-	}
-	if link := fmt.Sprintf("\nTopic: #/p/%d/brainstorm/%d\n", f.p.ID, tp.ID); !strings.Contains(m.Text, link) {
-		t.Fatalf("the link to the topic is missing: %q", m.Text)
-	}
-	if !f.hasMessage(f.lead.ID, "Rollback netcode") {
-		t.Fatal("the message is not in the lead's chat")
-	}
-	if _, err := f.tm.SendToLead(tp.ID, f.rook.ID); err == nil {
-		t.Fatal("a worker with no team received the ideas")
-	}
-	for _, c := range []store.BrainstormCard{a, b} {
-		if err := f.tm.PickCard(c.ID, false); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := f.tm.SendToLead(tp.ID, f.lead.ID); err == nil || !strings.Contains(err.Error(), "Pick at least one idea") {
-		t.Fatalf("no ideas picked: %v", err)
-	}
-	if err := f.tm.PickCard(card.ID, true); err == nil {
-		t.Fatal("Pick on a waiting card")
-	}
-}
-
-func TestBrainstormMarkdown(t *testing.T) {
-	f := setup(t)
-	tp := topicWith(t, f, f.rook)
-	card := roundFor(t, f, tp, f.rook)
-	pickedIdea(t, f, card, f.rook, store.CardWild, "Lockstep replays")
-	q := store.BrainstormCard{TopicID: tp.ID, RoundID: card.RoundID, AgentID: f.rook.ID, Status: store.CardDone,
-		Kind: store.CardQuestion, Title: "PvP or co-op?", Options: []string{"PvP", "Co-op"}}
-	if err := f.st.AddCard(&q); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.st.AnswerCard(q.ID, "Co-op"); err != nil {
-		t.Fatal(err)
-	}
-	name, body, err := f.tm.BrainstormMarkdown(tp.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := fmt.Sprintf("brainstorm-%d-netcode.md", tp.ID); name != want {
-		t.Fatalf("name: %q", name)
-	}
-	for _, want := range []string{"# Netcode", "How do we sync players?", "Lockstep replays", "Rook", "wild", "net/sync.go", "PvP or co-op?", "Co-op"} {
-		if !strings.Contains(string(body), want) {
-			t.Fatalf("missing %q:\n%s", want, body)
-		}
-	}
-}
-
 func TestBrainstormNewRound(t *testing.T) {
 	f := setup(t)
 	tp := topicWith(t, f, f.rook, f.vera)
-	if _, _, err := f.tm.NewRound(tp.ID, "  "); err == nil {
+	if _, _, err := f.tm.NewRound(tp.ID, "  ", nil, false); err == nil {
 		t.Fatal("round with no text")
 	}
-	r, cards, err := f.tm.NewRound(tp.ID, "Ideas for multiplayer?")
+	r, cards, err := f.tm.NewRound(tp.ID, "Ideas for multiplayer?", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -580,26 +470,8 @@ func TestBrainstormNewRound(t *testing.T) {
 	if err := f.st.UpdateTopic(tp); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.tm.NewRound(tp.ID, "More?"); err == nil {
+	if _, _, err := f.tm.NewRound(tp.ID, "More?", nil, false); err == nil {
 		t.Fatal("round on an archived topic")
-	}
-}
-
-func TestBrainstormAnotherIdea(t *testing.T) {
-	f := setup(t)
-	tp := topicWith(t, f, f.rook)
-	card := roundFor(t, f, tp, f.rook)
-	if err := f.tm.AnotherIdea(card.ID); err == nil {
-		t.Fatal("Another idea on a waiting card")
-	}
-	idea := pickedIdea(t, f, card, f.rook, store.CardIdea, "Rollback netcode")
-	if err := f.tm.AnotherIdea(idea.ID); err != nil {
-		t.Fatal(err)
-	}
-	cards, _ := f.st.TopicCards(tp.ID)
-	last := cards[len(cards)-1]
-	if last.Status != store.CardWaiting || last.AgentID != f.rook.ID || last.RoundID != card.RoundID {
-		t.Fatalf("new card: %+v", last)
 	}
 }
 
@@ -648,85 +520,17 @@ func doneIdea(t *testing.T, f *fixture, tp store.BrainstormTopic, roundID int64,
 	return c
 }
 
-// twoIdeas: two done ideas from different rounds (the second round is newer).
-func twoIdeas(t *testing.T, f *fixture, tp store.BrainstormTopic) (a, b store.BrainstormCard) {
-	t.Helper()
-	r1 := roundFor(t, f, tp, f.rook)
-	r2 := roundFor(t, f, tp, f.rook)
-	return doneIdea(t, f, tp, r1.RoundID, f.rook, "Rollback netcode"), doneIdea(t, f, tp, r2.RoundID, f.vera, "Lockstep replays")
-}
-
-func TestCombineCreatesWaitingCard(t *testing.T) {
-	f := setup(t)
-	tp := topicWith(t, f, f.rook, f.vera)
-	a, b := twoIdeas(t, f, tp)
-	c, err := f.tm.Combine(tp.ID, a.ID, b.ID, f.rook.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := cardOf(t, f, c.ID)
-	if got.Status != store.CardWaiting || got.AgentID != f.rook.ID || got.RoundID != b.RoundID ||
-		got.SourceA == nil || *got.SourceA != a.ID || got.SourceB == nil || *got.SourceB != b.ID {
-		t.Fatalf("card: %+v", got)
-	}
-}
-
-func TestCombineRejects(t *testing.T) {
-	f := setup(t)
-	tp := topicWith(t, f, f.rook, f.vera)
-	a, b := twoIdeas(t, f, tp)
-	waiting := roundFor(t, f, tp, f.rook)
-	q := store.BrainstormCard{TopicID: tp.ID, RoundID: a.RoundID, AgentID: f.rook.ID, Status: store.CardDone,
-		Kind: store.CardQuestion, Title: "Q?", Options: []string{"a", "b"}}
-	if err := f.st.AddCard(&q); err != nil {
-		t.Fatal(err)
-	}
-	other := store.BrainstormTopic{ProjectID: f.p.ID, Name: "Other topic", Participants: []int64{f.rook.ID}}
-	if err := f.st.CreateTopic(&other); err != nil {
-		t.Fatal(err)
-	}
-	oc := doneIdea(t, f, other, roundFor(t, f, other, f.rook).RoundID, f.rook, "Elsewhere")
-	for name, ids := range map[string][2]int64{
-		"same":       {a.ID, a.ID},
-		"question":   {a.ID, q.ID},
-		"waiting":    {a.ID, waiting.ID},
-		"othertopic": {a.ID, oc.ID},
-	} {
-		var cse CardStateError
-		if _, err := f.tm.Combine(tp.ID, ids[0], ids[1], f.rook.ID); !errors.As(err, &cse) {
-			t.Fatalf("%s: %v", name, err)
-		}
-	}
-	// an agent that is not a participant
-	var be BrainstormError
-	if _, err := f.tm.Combine(tp.ID, a.ID, b.ID, f.lead.ID); !errors.As(err, &be) {
-		t.Fatalf("non-participant: %v", err)
-	}
-	// archived topic
-	tp.Archived = true
-	if err := f.st.UpdateTopic(tp); err != nil {
-		t.Fatal(err)
-	}
-	var cse CardStateError
-	if _, err := f.tm.Combine(tp.ID, a.ID, b.ID, f.rook.ID); !errors.As(err, &cse) {
-		t.Fatalf("archived: %v", err)
-	}
-}
-
-func TestCombineRunNoSession(t *testing.T) {
+func TestOldCombinedRunsWithoutSession(t *testing.T) {
 	f := setup(t)
 	tp := topicWith(t, f, f.rook, f.vera)
 	card := roundFor(t, f, tp, f.rook)
 	run := startCard(t, f, f.rook, card)
 	f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone, Result: "Use rollback netcode", SessionID: "S"})
-	// the answer above saved the session; the two sources are old ideas (Combine takes only those)
+	// the answer above saved the session; an old combined card (from before the debate) of two old ideas
 	a := doneIdea(t, f, tp, card.RoundID, f.rook, "Rollback netcode")
 	b := doneIdea(t, f, tp, card.RoundID, f.vera, "Lockstep replays")
 
-	c, err := f.tm.Combine(tp.ID, a.ID, b.ID, f.rook.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := oldCombined(t, f, a, b, f.rook)
 	run = startCard(t, f, f.rook, c)
 	if hasFlag(run.Args, "--resume") {
 		t.Fatalf("the combine resumes the session: %v", run.Args)
@@ -744,103 +548,14 @@ func TestCombineRunNoSession(t *testing.T) {
 	}
 }
 
-func TestAnotherIdeaOnCombined(t *testing.T) {
-	f := setup(t)
-	tp := topicWith(t, f, f.rook, f.vera)
-	a, b := twoIdeas(t, f, tp)
-	c, err := f.tm.Combine(tp.ID, a.ID, b.ID, f.rook.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.st.FinishCard(c.ID, store.CardIdea, "Both", "Mixed.", "", nil); err != nil {
-		t.Fatal(err)
-	}
-	var cse CardStateError
-	if err := f.tm.AnotherIdea(c.ID); !errors.As(err, &cse) {
-		t.Fatalf("AnotherIdea: %v", err)
-	}
-}
-
-func TestEditCombined(t *testing.T) {
-	f := setup(t)
-	tp := topicWith(t, f, f.rook, f.vera)
-	a, b := twoIdeas(t, f, tp)
-	c, err := f.tm.Combine(tp.ID, a.ID, b.ID, f.rook.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var cse CardStateError
-	if err := f.tm.EditCombined(c.ID, "New", "Text"); !errors.As(err, &cse) {
-		t.Fatalf("waiting card: %v", err)
-	}
-	if err := f.st.FinishCard(c.ID, store.CardIdea, "Both", "Mixed.", "", nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.tm.EditCombined(c.ID, "  New title ", " New text "); err != nil {
-		t.Fatal(err)
-	}
-	if got := cardOf(t, f, c.ID); got.Title != "New title" || got.Text != "New text" || !got.Edited {
-		t.Fatalf("card: %+v", got)
-	}
-	var be BrainstormError
-	for name, in := range map[string][2]string{
-		"title empty": {" ", "x"}, "title long": {strings.Repeat("a", 121), "x"},
-		"text empty": {"x", " "}, "text long": {"x", strings.Repeat("a", 4001)},
-	} {
-		if err := f.tm.EditCombined(c.ID, in[0], in[1]); !errors.As(err, &be) {
-			t.Fatalf("%s: %v", name, err)
-		}
-	}
-	if err := f.tm.EditCombined(a.ID, "x", "y"); !errors.As(err, &cse) {
-		t.Fatalf("normal card: %v", err)
-	}
-}
-
-func TestContextShowsCombinedFrom(t *testing.T) {
-	f := setup(t)
-	tp := topicWith(t, f, f.rook, f.vera)
-	a, b := twoIdeas(t, f, tp)
-	c, err := f.tm.Combine(tp.ID, a.ID, b.ID, f.rook.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.st.FinishCard(c.ID, store.CardIdea, "Both", "Mixed.", "", nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.tm.PickCard(c.ID, true); err != nil {
-		t.Fatal(err)
-	}
-	const from = "Rollback netcode + Lockstep replays"
-	// the next normal turn
-	r := store.BrainstormRound{TopicID: tp.ID, Text: "More?"}
-	cards, err := f.st.AddRound(&r, []int64{f.vera.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// the debate turn shows the combined card as an answer (its title); the sources stay in Files and Send to lead
-	run := startCard(t, f, f.vera, cards[0])
-	if !strings.Contains(run.Prompt, "Rook: Both") {
-		t.Fatalf("turn: %q", run.Prompt)
-	}
-	_, body, err := f.tm.BrainstormMarkdown(tp.ID)
-	if err != nil || !strings.Contains(string(body), "Combined from: "+from) {
-		t.Fatalf("markdown: %v\n%s", err, body)
-	}
-	m, err := f.tm.SendToLead(tp.ID, f.lead.ID)
-	if err != nil || !strings.Contains(m.Text, "Combined from: "+from) {
-		t.Fatalf("message: %v %q", err, m.Text)
-	}
-}
-
 // A finished combined idea does not count as "another answer" for the same agent's normal card in the round.
 func TestCombinedCardNotAnotherIdea(t *testing.T) {
 	f := setup(t)
 	tp := topicWith(t, f, f.rook, f.vera)
-	a, b := twoIdeas(t, f, tp)
-	c, err := f.tm.Combine(tp.ID, a.ID, b.ID, f.rook.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
+	// the sources: Rook's idea in an earlier round, Vera's in the round of the combined card
+	a := doneIdea(t, f, tp, roundFor(t, f, tp, f.rook).RoundID, f.rook, "Rollback netcode")
+	b := doneIdea(t, f, tp, roundFor(t, f, tp, f.rook).RoundID, f.vera, "Lockstep replays")
+	c := oldCombined(t, f, a, b, f.rook)
 	if err := f.st.FinishCard(c.ID, store.CardIdea, "Both", "Mixed.", "", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -852,4 +567,14 @@ func TestCombinedCardNotAnotherIdea(t *testing.T) {
 	if turn := run.Prompt; strings.Contains(turn, "different answer") {
 		t.Fatalf("the turn asks for another answer: %q", turn)
 	}
+}
+
+// oldCombined adds a waiting combined card of a and b, as Combine made them before the debate.
+func oldCombined(t *testing.T, f *fixture, a, b store.BrainstormCard, by store.Agent) store.BrainstormCard {
+	t.Helper()
+	c := store.BrainstormCard{TopicID: a.TopicID, RoundID: max(a.RoundID, b.RoundID), AgentID: by.ID, SourceA: &a.ID, SourceB: &b.ID}
+	if err := f.st.AddCard(&c); err != nil {
+		t.Fatal(err)
+	}
+	return c
 }

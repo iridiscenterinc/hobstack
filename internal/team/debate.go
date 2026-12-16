@@ -3,6 +3,7 @@ package team
 import (
 	"errors"
 	"log"
+	"slices"
 
 	"hobstack/internal/moderator"
 	"hobstack/internal/store"
@@ -171,6 +172,23 @@ func (t *Team) moderationInput(topic store.BrainstormTopic, m store.BrainstormMo
 	for _, a := range participantsOf(topic, agents) {
 		participants = append(participants, a.Name)
 	}
+	// an agent that answered the round and then left the topic (or the project) can still be named
+	for _, x := range cards {
+		if x.RoundID != m.RoundID || x.Status != store.CardDone || x.Superseded || x.VerdictID != nil {
+			continue
+		}
+		name, ok := names[x.AgentID]
+		if !ok { // a deleted agent: ListAgents leaves it out
+			a, err := t.st.GetAgent(x.AgentID)
+			if err != nil {
+				continue
+			}
+			name = a.Name
+		}
+		if !slices.Contains(participants, name) {
+			participants = append(participants, name)
+		}
+	}
 	acct, err := t.st.ProjectAccount(topic.ProjectID)
 	if err != nil {
 		return moderator.Input{}, errors.New("Claude account: " + err.Error())
@@ -324,8 +342,9 @@ func (t *Team) rerunModeration(moderationID int64, ok func(store.BrainstormModer
 	return nil
 }
 
-// recoverModerations: at restart, running moderations go back to waiting, and the latest round of each topic
-// that ended without one gets one (waiting); Reconcile starts them. Called with t.work held.
+// recoverModerations: at restart, running moderations go back to waiting, the latest round of each topic that ended
+// without one gets one (waiting; Reconcile starts them), and a finished reading of the latest round that should have
+// started the next automatic round starts it. Called with t.work held.
 func (t *Team) recoverModerations(projects []store.Project) error {
 	if err := t.st.RequeueRunningModerations(); err != nil {
 		return err
@@ -354,9 +373,15 @@ func (t *Team) recoverModerations(projects []store.Project) error {
 			if !complete {
 				continue
 			}
-			if _, ok, err := t.st.RoundModeration(last); err != nil || ok {
-				if err != nil {
-					return err
+			if m, ok, err := t.st.RoundModeration(last); err != nil {
+				return err
+			} else if ok {
+				// a restart between a finished reading and the next automatic round would end the sequence:
+				// continue it (nextAutoRound adds nothing when a later round exists or nothing is open)
+				if m.Status == modDone {
+					if _, err := t.nextAutoRound(tp.ID, m.ID); err != nil {
+						return err
+					}
 				}
 				continue
 			}

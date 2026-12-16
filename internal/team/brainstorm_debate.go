@@ -123,9 +123,6 @@ func (t *Team) answerDone(card store.BrainstormCard) {
 	}
 }
 
-// onVerdictDone runs when a verdict card saved its verdict (Task 6 creates the sign-off cards). Called with t.work held.
-func (t *Team) onVerdictDone(v store.BrainstormVerdict) {}
-
 // brainstormTurn writes the agent's turn for the card, by its kind, with what it may see of the topic.
 func (t *Team) brainstormTurn(p store.Project, a store.Agent, agents []store.Agent, card store.BrainstormCard) (string, error) {
 	topic, err := t.st.GetTopic(card.TopicID)
@@ -304,13 +301,15 @@ func asAnswer(x store.BrainstormCard, author func(int64) string) (prompt.DebateA
 }
 
 // debateContext is what the card's agent sees of the topic: the question, the rounds up to the card's (the latest 3
-// in full, older ones as their moderation headline), the user's dispute choices and the selected fragments.
+// in full, older ones as their moderation headline; the verdict sees every round in full), the user's dispute choices
+// and the fragments selected in those rounds.
 // The answers of the card's own round are left out for an answer card (answers run in parallel and stay
 // independent), except the agent's own earlier answer (Another answer). Self and Files are set by the caller.
 func (t *Team) debateContext(topic store.BrainstormTopic, cards []store.BrainstormCard, rounds []store.BrainstormRound,
 	mods []store.BrainstormModeration, card store.BrainstormCard, names map[int64]string) prompt.DebateContext {
 	author := t.authorFn(names)
 	answerCard := cardKind(card) == store.CardAnswer
+	allRounds := cardKind(card) == store.CardVerdict // the verdict weighs the whole debate
 	c := prompt.DebateContext{Topic: topic.Name, Description: topic.Description}
 	if len(rounds) > 0 {
 		c.Question = rounds[0].Text
@@ -340,7 +339,7 @@ func (t *Team) debateContext(topic store.BrainstormTopic, cards []store.Brainsto
 		if current {
 			c.OnlySelection = answerCard && r.Selection
 		}
-		if i >= len(upto)-fullRounds {
+		if allRounds || i >= len(upto)-fullRounds {
 			for _, x := range cards {
 				if x.RoundID != r.ID || x.Status != store.CardDone || x.Superseded || x.ID == card.ID {
 					continue
@@ -380,8 +379,8 @@ func (t *Team) debateContext(topic store.BrainstormTopic, cards []store.Brainsto
 		}
 	}
 	for _, x := range cards {
-		if x.Superseded {
-			continue
+		if x.Superseded || x.RoundID > card.RoundID {
+			continue // a later round's fragments are not part of what this card answers
 		}
 		for _, f := range x.Fragments {
 			if f.Selected {

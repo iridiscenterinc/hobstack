@@ -27,6 +27,11 @@ func (e RestoreError) Error() string { return string(e) }
 func (t *Team) ArchiveTask(taskID int64) (int, error) {
 	t.work.Lock()
 	defer t.work.Unlock()
+	return t.archiveTaskLocked(taskID)
+}
+
+// archiveTaskLocked is the body of ArchiveTask; it is called with t.work held.
+func (t *Team) archiveTaskLocked(taskID int64) (int, error) {
 	task, err := t.st.GetTask(taskID)
 	if err != nil {
 		return 0, err

@@ -323,7 +323,7 @@ var brainstormAnswerTool = Tool{
 				"text":  str("The piece itself, max 600 characters"),
 			}),
 		},
-		"basis": str("What you base it on: files, attachments, what you found in the project"),
+		"basis": str("What you base it on: files, attachments, what you found in the project; max 500 characters"),
 	}),
 }
 
@@ -337,7 +337,7 @@ var brainstormReactTool = Tool{
 			"items": schema([]string{"to", "tone", "text"}, map[string]any{
 				"to":   str("The name of another participant"),
 				"tone": map[string]any{"type": "string", "enum": []string{"agree", "partial", "dispute"}, "description": "agree, partial (you agree in part) or dispute"},
-				"text": str("What you say to them"),
+				"text": str("What you say to them, max 600 characters"),
 			}),
 		},
 		"stance": str("Your position after reading them, max 40 characters"),
@@ -349,11 +349,11 @@ var brainstormSignoffTool = Tool{
 	Description: "Submits your sign-off on the verdict. Call it exactly once per run. A note is required with reserve. If you get an error, fix the call and call it again.",
 	InputSchema: schema([]string{"status"}, map[string]any{
 		"status": map[string]any{"type": "string", "enum": []string{"agree", "reserve"}, "description": "agree, or reserve (you agree with a reservation)"},
-		"note":   str("Your note; required with reserve"),
+		"note":   str("Your note, max 600 characters; required with reserve"),
 		"task": map[string]any{
 			"type":        "object",
 			"description": "Optional: a task you propose",
-			"properties":  map[string]any{"title": str("Task title"), "description": str("What the task is")},
+			"properties":  map[string]any{"title": str("Task title, max 120 characters"), "description": str("What the task is, max 2000 characters")},
 			"required":    []string{"title"},
 		},
 	}),
@@ -368,7 +368,7 @@ var brainstormVerdictTool = Tool{
 			"type":        "array",
 			"description": "1-10 decisions",
 			"items": schema([]string{"text", "sources"}, map[string]any{
-				"text":    str("The decision"),
+				"text":    str("The decision, max 300 characters"),
 				"sources": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Names of the participants it comes from, or \"you\""},
 			}),
 		},
@@ -377,8 +377,8 @@ var brainstormVerdictTool = Tool{
 			"description": "Up to 10 things left out",
 			"items": schema([]string{"agent", "text", "why"}, map[string]any{
 				"agent": str("Whose it was"),
-				"text":  str("What was left out"),
-				"why":   str("Why"),
+				"text":  str("What was left out, max 300 characters"),
+				"why":   str("Why, max 300 characters"),
 			}),
 		},
 		"tasks": map[string]any{
@@ -386,8 +386,8 @@ var brainstormVerdictTool = Tool{
 			"description": "Up to 8 tasks that follow",
 			"items": schema([]string{"owner", "title"}, map[string]any{
 				"owner":       str("The name of the participant who does it"),
-				"title":       str("Task title"),
-				"description": str("What to do"),
+				"title":       str("Task title, max 120 characters"),
+				"description": str("What to do, max 2000 characters"),
 			}),
 		},
 	}),

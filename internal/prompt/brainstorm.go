@@ -71,7 +71,7 @@ func AnswerTurn(c DebateContext) string {
 	}
 	b.WriteString("- Split your answer into 1-8 fragments the user can select one by one: each a short label (max 60 characters) and its text (max 600).\n")
 	b.WriteString("- stance is your position in a few words (max 40 characters), title max 120, summary one or two sentences (max 240).\n")
-	b.WriteString("- Say in basis what you rely on (files, attachments, what you found in the project).\n")
+	b.WriteString("- Say in basis what you rely on (files, attachments, what you found in the project), max 500 characters.\n")
 	b.WriteString("- Reply with exactly one brainstorm_answer call.")
 	return b.String()
 }
@@ -107,7 +107,7 @@ func VerdictTurn(c DebateContext, participants []string) string {
 	b.WriteString("- headline: the verdict in one line (max 200 characters).\n")
 	b.WriteString("- decisions: 1-10, each max 300 characters; sources = the names of the participants it comes from, or \"you\" for the user's choice.\n")
 	b.WriteString("- Follow the user's decisions on the disputes and build on the fragments the user selected.\n")
-	b.WriteString("- excluded: up to 10 things proposed and left out: whose it was (agent), what (text) and why.\n")
+	b.WriteString("- excluded: up to 10 things proposed and left out: whose it was (agent), what (text, max 300 characters) and why (max 300).\n")
 	b.WriteString("- tasks: up to 8 tasks that follow, each with an owner from the participants, a title (max 120) and a description (max 2000).\n")
 	b.WriteString("- Reply with exactly one brainstorm_verdict call.")
 	return b.String()

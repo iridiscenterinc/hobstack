@@ -281,7 +281,7 @@ func (b *backend) BrainstormModerate(c mcp.Caller, in mcp.ModerateInput) (string
 	if mod.Status != "running" || mod.RunID != c.RunID {
 		return "", errors.New("You already gave your reading of this round. Stop here.")
 	}
-	names, list, err := b.participants(mod.TopicID)
+	names, list, err := b.participants(mod)
 	if err != nil {
 		return "", err
 	}
@@ -340,9 +340,11 @@ func (b *backend) BrainstormModerate(c mcp.Caller, in mcp.ModerateInput) (string
 	return "Your reading of the round is saved. Stop here.", nil
 }
 
-// participants maps the topic's participants (that still exist) by lower-case name, and lists their names.
-func (b *backend) participants(topicID int64) (map[string]int64, string, error) {
-	topic, err := b.m.db.GetTopic(topicID)
+// participants maps the names the reading may use by lower case: the topic's participants that still exist, then
+// the authors of the round's finished cards (an agent that answered and then left the topic or the project).
+// It also lists the names.
+func (b *backend) participants(mod store.BrainstormModeration) (map[string]int64, string, error) {
+	topic, err := b.m.db.GetTopic(mod.TopicID)
 	if err != nil {
 		return nil, "", err
 	}
@@ -354,6 +356,23 @@ func (b *backend) participants(topicID int64) (map[string]int64, string, error) 
 	var names []string
 	for _, a := range store.TeamOrder(agents) {
 		if slices.Contains(topic.Participants, a.ID) {
+			byName[strings.ToLower(a.Name)] = a.ID
+			names = append(names, a.Name)
+		}
+	}
+	cards, err := b.m.db.TopicCards(mod.TopicID)
+	if err != nil {
+		return nil, "", err
+	}
+	for _, c := range cards {
+		if c.RoundID != mod.RoundID || c.Status != store.CardDone || c.Superseded || c.VerdictID != nil {
+			continue
+		}
+		a, err := b.m.db.GetAgent(c.AgentID) // a deleted agent still has its row
+		if err != nil {
+			continue
+		}
+		if _, ok := byName[strings.ToLower(a.Name)]; !ok {
 			byName[strings.ToLower(a.Name)] = a.ID
 			names = append(names, a.Name)
 		}

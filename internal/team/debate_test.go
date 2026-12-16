@@ -95,7 +95,7 @@ func TestRoundCompleteStartsModerator(t *testing.T) {
 	f := setup(t)
 	fm := withModerator(f)
 	tp := topicWith(t, f, f.rook, f.vera)
-	r, cards, err := f.tm.NewRound(tp.ID, "How do we sync?")
+	r, cards, err := f.tm.NewRound(tp.ID, "How do we sync?", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestRoundStoppedCardStartsModerator(t *testing.T) {
 	f := setup(t)
 	fm := withModerator(f)
 	tp := topicWith(t, f, f.rook, f.vera)
-	r, cards, err := f.tm.NewRound(tp.ID, "How?")
+	r, cards, err := f.tm.NewRound(tp.ID, "How?", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestRoundWithNoAnswerHasNoModerator(t *testing.T) {
 	f := setup(t)
 	fm := withModerator(f)
 	tp := topicWith(t, f, f.rook)
-	_, cards, err := f.tm.NewRound(tp.ID, "How?")
+	_, cards, err := f.tm.NewRound(tp.ID, "How?", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestAutoReactionRounds(t *testing.T) {
 	f := setup(t)
 	withModerator(f)
 	tp := topicWith(t, f, f.vera, f.rook, f.lead) // auto rounds: 3 (the default)
-	r1, _, err := f.tm.NewRound(tp.ID, "How do we sync?")
+	r1, _, err := f.tm.NewRound(tp.ID, "How do we sync?", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestAutoReactionRounds(t *testing.T) {
 	}
 
 	// a user round never starts a reaction round, even with something disputed
-	r4, _, err := f.tm.NewRound(tp.ID, "And the costs?")
+	r4, _, err := f.tm.NewRound(tp.ID, "And the costs?", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +262,7 @@ func TestAutoRoundsStopWhenAllCommon(t *testing.T) {
 	f := setup(t)
 	withModerator(f)
 	tp := topicWith(t, f, f.rook, f.vera)
-	r1, _, err := f.tm.NewRound(tp.ID, "How?")
+	r1, _, err := f.tm.NewRound(tp.ID, "How?", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +277,7 @@ func TestFailedModerationStopsSequence(t *testing.T) {
 	f := setup(t)
 	fm := withModerator(f)
 	tp := topicWith(t, f, f.rook, f.vera)
-	r1, _, err := f.tm.NewRound(tp.ID, "How?")
+	r1, _, err := f.tm.NewRound(tp.ID, "How?", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +313,7 @@ func TestRefreshStaleModeration(t *testing.T) {
 	f := setup(t)
 	fm := withModerator(f)
 	tp := topicWith(t, f, f.rook)
-	r1, _, err := f.tm.NewRound(tp.ID, "How?")
+	r1, _, err := f.tm.NewRound(tp.ID, "How?", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,7 +338,7 @@ func TestRecoverModeration(t *testing.T) {
 	fm := withModerator(f)
 	// a moderation left running by the restart
 	tp1 := topicWith(t, f, f.rook)
-	r1, _, err := f.tm.NewRound(tp1.ID, "One?")
+	r1, _, err := f.tm.NewRound(tp1.ID, "One?", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}

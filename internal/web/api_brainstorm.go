@@ -168,7 +168,7 @@ func (s *Server) createTopic(w http.ResponseWriter, r *http.Request) {
 	if kickoff == "" {
 		kickoff = fmt.Sprintf("Share your first ideas on %q.", name)
 	}
-	if _, _, err := s.team.NewRound(t.ID, kickoff); err != nil {
+	if _, _, err := s.team.NewRound(t.ID, kickoff, nil, false); err != nil {
 		log.Printf("brainstorm: first round of topic %d: %v", t.ID, err) // the topic stays; the round is started from chat
 	}
 	s.publishTopic(pid, t.ID)
@@ -422,7 +422,7 @@ func (s *Server) newRound(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	round, cards, err := s.team.NewRound(t.ID, r.FormValue("text"))
+	round, cards, err := s.team.NewRound(t.ID, r.FormValue("text"), nil, false)
 	if err != nil {
 		// the round did not happen: the files added now are removed
 		for _, f := range saved {
@@ -438,29 +438,6 @@ func (s *Server) newRound(w http.ResponseWriter, r *http.Request) {
 		s.publishTopic(t.ProjectID, t.ID)
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"round": round, "cards": cards})
-}
-
-// combineCards: a participant combines two finished ideas of the topic into a new card.
-func (s *Server) combineCards(w http.ResponseWriter, r *http.Request) {
-	t, ok := s.topicOf(w, r)
-	if !ok {
-		return
-	}
-	var in struct {
-		A       int64 `json:"a"`
-		B       int64 `json:"b"`
-		AgentID int64 `json:"agentId"`
-	}
-	if err := decode(r, &in); err != nil {
-		fail(w, err)
-		return
-	}
-	card, err := s.team.Combine(t.ID, in.A, in.B, in.AgentID)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, card)
 }
 
 // topicFileOf: the file from the path, only if it belongs to the topic in the path.
@@ -520,7 +497,7 @@ func (s *Server) deleteTopicFile(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// cardAction: pick / unpick / answer / another / run-now / stop / retry on a card.
+// cardAction: another / run-now / stop / retry on a card.
 func (s *Server) cardAction(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -528,33 +505,14 @@ func (s *Server) cardAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.PathValue("action") {
-	case "pick":
-		err = s.team.PickCard(id, true)
-	case "unpick":
-		err = s.team.PickCard(id, false)
-	case "answer":
-		var in struct {
-			Answer string `json:"answer"`
-		}
-		if err = decode(r, &in); err == nil {
-			err = s.team.AnswerCardQuestion(id, in.Answer)
-		}
 	case "another":
-		err = s.team.AnotherIdea(id)
+		err = s.team.AnotherAnswer(id)
 	case "run-now":
 		err = s.team.RunNow(id)
 	case "stop":
 		err = s.team.StopCard(id)
 	case "retry":
 		err = s.team.RetryCard(id)
-	case "edit":
-		var in struct {
-			Title string `json:"title"`
-			Text  string `json:"text"`
-		}
-		if err = decode(r, &in); err == nil {
-			err = s.team.EditCombined(id, in.Title, in.Text)
-		}
 	default:
 		http.NotFound(w, r)
 		return

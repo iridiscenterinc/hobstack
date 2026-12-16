@@ -154,7 +154,7 @@ func TestBrainstormSaveOverwrites(t *testing.T) {
 	p := e.createProject(t, t.TempDir())
 	a := e.addWorker(t, p.ID, "Ana")
 	tp := e.makeTopic(t, p.ID, "Big Plan", a.ID)
-	_, cards, err := e.tm.NewRound(tp.ID, "go")
+	_, cards, err := e.tm.NewRound(tp.ID, "go", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,9 +173,6 @@ func TestBrainstormSaveOverwrites(t *testing.T) {
 	}
 	if err := e.st.FinishCard(cards[0].ID, store.CardIdea, "Golden Idea", "text", "", nil); err != nil {
 		t.Fatal(err)
-	}
-	if code, raw := e.do(t, "POST", "/api/brainstorm/cards/"+itoa(cards[0].ID)+"/pick", nil); code != http.StatusNoContent {
-		t.Fatalf("pick: %d %s", code, raw)
 	}
 	save()
 	files, _ := e.st.ListProjectFiles(p.ID)
@@ -207,7 +204,7 @@ func TestBrainstormCardConflicts(t *testing.T) {
 	a := e.addWorker(t, p.ID, "Ana")
 	b := e.addWorker(t, p.ID, "Bob")
 	tp := e.makeTopic(t, p.ID, "X", a.ID, b.ID)
-	_, cards, err := e.tm.NewRound(tp.ID, "go")
+	_, cards, err := e.tm.NewRound(tp.ID, "go", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,18 +212,24 @@ func TestBrainstormCardConflicts(t *testing.T) {
 		t.Fatal(err)
 	}
 	card := func(id int64, action string) string { return "/api/brainstorm/cards/" + itoa(id) + "/" + action }
-	if code, _ := e.do(t, "POST", card(cards[0].ID, "answer"), map[string]string{"answer": "yes"}); code != http.StatusConflict {
-		t.Fatalf("answer on idea: %d", code)
+	if code, _ := e.do(t, "POST", card(cards[1].ID, "another"), nil); code != http.StatusConflict {
+		t.Fatalf("another on a waiting card: %d", code)
 	}
-	if code, _ := e.do(t, "POST", card(cards[1].ID, "pick"), nil); code != http.StatusConflict {
-		t.Fatalf("pick on waiting: %d", code)
+	// Pick, the answer to a question, Edit and Combine are gone with the debate
+	for _, action := range []string{"pick", "unpick", "answer", "edit"} {
+		if code, _ := e.do(t, "POST", card(cards[0].ID, action), nil); code != http.StatusNotFound {
+			t.Fatalf("%s: %d", action, code)
+		}
+	}
+	if code, _ := e.do(t, "POST", "/api/brainstorm/"+itoa(tp.ID)+"/combine", map[string]any{"a": cards[0].ID, "b": cards[1].ID}); code == http.StatusCreated {
+		t.Fatal("combine still answers")
 	}
 }
 
 // doneIdeas makes two finished ideas in the topic (a, b) and returns them.
 func (e *env) doneIdeas(t *testing.T, tp store.BrainstormTopic) (int64, int64) {
 	t.Helper()
-	_, cards, err := e.tm.NewRound(tp.ID, "go")
+	_, cards, err := e.tm.NewRound(tp.ID, "go", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,68 +241,6 @@ func (e *env) doneIdeas(t *testing.T, tp store.BrainstormTopic) (int64, int64) {
 	return cards[0].ID, cards[1].ID
 }
 
-func TestCombineEndpoint(t *testing.T) {
-	e := setup(t)
-	p := e.createProject(t, t.TempDir())
-	a := e.addWorker(t, p.ID, "Ana")
-	b := e.addWorker(t, p.ID, "Bob")
-	out := e.addWorker(t, p.ID, "Out")
-	tp := e.makeTopic(t, p.ID, "C", a.ID, b.ID)
-	other := e.makeTopic(t, p.ID, "D", a.ID, b.ID)
-	ia, ib := e.doneIdeas(t, tp)
-	url := "/api/brainstorm/" + itoa(tp.ID) + "/combine"
-	code, raw := e.do(t, "POST", url, map[string]any{"a": ia, "b": ib, "agentId": a.ID})
-	if code != http.StatusCreated {
-		t.Fatalf("combine: %d %s", code, raw)
-	}
-	var c store.BrainstormCard
-	json.Unmarshal(raw, &c)
-	if c.SourceA == nil || *c.SourceA != ia || c.SourceB == nil || *c.SourceB != ib {
-		t.Fatalf("sources: %s", raw)
-	}
-	// a question is not combined
-	_, cards, _ := e.tm.NewRound(tp.ID, "more")
-	if err := e.st.FinishCard(cards[0].ID, store.CardQuestion, "Q?", "t", "", []string{"x", "y"}); err != nil {
-		t.Fatal(err)
-	}
-	if code, _ := e.do(t, "POST", url, map[string]any{"a": ia, "b": cards[0].ID, "agentId": a.ID}); code != http.StatusConflict {
-		t.Fatalf("question: %d", code)
-	}
-	if code, _ := e.do(t, "POST", url, map[string]any{"a": ia, "b": ib, "agentId": out.ID}); code != http.StatusBadRequest {
-		t.Fatalf("non-participant: %d", code)
-	}
-	// the topic in the URL differs from the cards'
-	if code, _ := e.do(t, "POST", "/api/brainstorm/"+itoa(other.ID)+"/combine", map[string]any{"a": ia, "b": ib, "agentId": a.ID}); code != http.StatusConflict {
-		t.Fatalf("other topic: %d", code)
-	}
-}
-
-func TestEditEndpoint(t *testing.T) {
-	e := setup(t)
-	p := e.createProject(t, t.TempDir())
-	a := e.addWorker(t, p.ID, "Ana")
-	b := e.addWorker(t, p.ID, "Bob")
-	tp := e.makeTopic(t, p.ID, "E", a.ID, b.ID)
-	ia, ib := e.doneIdeas(t, tp)
-	comb, err := e.tm.Combine(tp.ID, ia, ib, a.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := e.st.FinishCard(comb.ID, store.CardIdea, "Both", "t", "", nil); err != nil {
-		t.Fatal(err)
-	}
-	body := map[string]string{"title": "Better", "text": "new text"}
-	if code, raw := e.do(t, "POST", "/api/brainstorm/cards/"+itoa(comb.ID)+"/edit", body); code != http.StatusNoContent {
-		t.Fatalf("edit: %d %s", code, raw)
-	}
-	if got, _ := e.st.GetCard(comb.ID); got.Title != "Better" || !got.Edited {
-		t.Fatalf("after edit: %+v", got)
-	}
-	if code, _ := e.do(t, "POST", "/api/brainstorm/cards/"+itoa(ia)+"/edit", body); code != http.StatusConflict {
-		t.Fatalf("edit on a normal card: %d", code)
-	}
-}
-
 func TestTopicCombinedShape(t *testing.T) {
 	e := setup(t)
 	p := e.createProject(t, t.TempDir())
@@ -307,8 +248,10 @@ func TestTopicCombinedShape(t *testing.T) {
 	b := e.addWorker(t, p.ID, "Bob")
 	tp := e.makeTopic(t, p.ID, "S", a.ID, b.ID)
 	ia, ib := e.doneIdeas(t, tp)
-	comb, err := e.tm.Combine(tp.ID, ia, ib, a.ID)
-	if err != nil {
+	// a combined card made before the debate (Combine is gone; old topics keep theirs)
+	first, _ := e.st.GetCard(ia)
+	comb := store.BrainstormCard{TopicID: tp.ID, RoundID: first.RoundID, AgentID: a.ID, SourceA: &ia, SourceB: &ib}
+	if err := e.st.AddCard(&comb); err != nil {
 		t.Fatal(err)
 	}
 	code, raw := e.do(t, "GET", "/api/brainstorm/"+itoa(tp.ID), nil)

@@ -192,6 +192,12 @@ func (s *Store) FinishCardData(cardID int64, stance, text string, data json.RawM
 	return nil
 }
 
+// SetCardData replaces the JSON data of a card (the user accepted a sign-off's proposed task). updated_at stays:
+// it is when the agent signed, compared with the verdict's edit.
+func (s *Store) SetCardData(cardID int64, data json.RawMessage) error {
+	return mustAffect(s.db.Exec(`UPDATE brainstorm_cards SET data = ? WHERE id = ?`, string(cleanData(data)), cardID))
+}
+
 func (s *Store) SetFragmentSelected(id int64, on bool) error {
 	return mustAffect(s.db.Exec(`UPDATE brainstorm_fragments SET selected = ? WHERE id = ?`, on, id))
 }
