@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HobStack - Brainstorm (varianta 1: dezbatere)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ---------- Tokens ---------- */
+:root {
+  --bg: #0f1013;
+  --panel: #15161a;
+  --card: #1a1c21;
+  --chip: #1d1f25;
+  --border: #25272e;
+  --border-strong: #32353e;
+  --text: #e7e8ec;
+  --text-2: #c9ccd3;
+  --muted: #a0a5b0;
+  --faint: #6b707b;
+
+  --accent: #8b5cf6;          /* actiunea principala, selectie */
+  --accent-soft: #2a2440;
+  --accent-bg: #1f1b2e;
+  --accent-border: #4c3f86;
+  --accent-text: #c4b5fd;
+
+  --ok: #7fd9a6;
+  --ok-text: #a7e8c4;
+  --ok-bg: #1c2e25;
+  --ok-border: #2f5a44;
+  --warn: #f2b33d;
+  --warn-text: #f5c868;
+  --warn-bg: #2a2416;
+  --bad: #f29482;
+  --bad-text: #f6a596;
+  --bad-bg: #2e1c1c;
+
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 14px;
+  --font: Inter, system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--font); }
+button { font: inherit; color: inherit; cursor: pointer; }
+h1, h2, h3, p { margin: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Layout ---------- */
+.app { display: flex; flex-wrap: wrap; gap: 20px; padding: 20px; min-height: 100vh; }
+.topics { flex: 1 1 200px; max-width: 240px; display: flex; flex-direction: column; gap: 6px; padding-top: 8px; }
+.topics__label { font-size: 12px; font-weight: 600; letter-spacing: .08em; color: var(--muted); padding: 0 12px 6px; }
+.topic { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: var(--radius-sm); color: var(--muted); text-decoration: none; border: 0; background: transparent; }
+.topic--active { background: var(--chip); color: var(--text); font-weight: 600; }
+.topic__hash { color: var(--faint); }
+.badge { margin-left: auto; font-size: 11px; font-weight: 600; border-radius: 999px; padding: 1px 7px; }
+.badge--warn { background: var(--warn); color: #17181c; }
+.badge--ok { background: var(--ok); color: #17181c; }
+.badge--done { background: var(--ok-bg); color: var(--ok-text); }
+
+.main { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; border-radius: var(--radius-lg); background: var(--panel); border: 1px solid var(--border); }
+.main__head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 18px 24px; border-bottom: 1px solid var(--border); }
+.main__head h1 { font-size: 22px; }
+.main__head .actions { margin-left: auto; display: flex; gap: 6px; }
+.main__body { display: flex; flex-direction: column; gap: 22px; padding: 22px 24px; }
+.main__foot { margin-top: auto; padding: 16px 24px 20px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+
+/* ---------- Primitives ---------- */
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 3px 10px; }
+.pill--accent { color: var(--accent-text); background: var(--accent-soft); }
+.pill--ok { color: var(--ok-text); background: var(--ok-bg); }
+.pill--warn { color: var(--warn-text); background: var(--warn-bg); }
+.pill--bad { color: var(--bad-text); background: var(--bad-bg); }
+
+.btn { min-height: 38px; padding: 0 14px; border-radius: var(--radius-sm); border: 1px solid transparent; background: transparent; color: var(--text-2); font-weight: 500; font-size: 13px; }
+.btn--primary { background: var(--accent); color: #fff; font-weight: 600; font-size: 14px; }
+.btn--outline { border-color: var(--accent-border); color: var(--accent-text); font-weight: 600; }
+.btn--ghost-border { border-color: var(--border-strong); }
+.btn--dashed { border: 1px dashed var(--accent-border); color: var(--accent-text); font-weight: 600; }
+.btn--sm { min-height: 34px; padding: 0 10px; font-size: 12px; }
+.btn--lg { min-height: 46px; padding: 0 18px; font-size: 15px; }
+.btn--link { color: var(--accent-text); font-weight: 600; }
+.icon-btn { width: 36px; height: 36px; border-radius: var(--radius-sm); border: 0; background: transparent; display: inline-flex; align-items: center; justify-content: center; }
+.btn:focus-visible, .icon-btn:focus-visible, .frag:focus-visible, .task:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+
+.avatar { width: 24px; height: 24px; flex: none; border-radius: 50%; color: #17181c; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.avatar--sm { width: 18px; height: 18px; font-size: 9px; }
+.avatar--md { width: 28px; height: 28px; font-size: 12px; }
+
+.box { padding: 16px 18px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); }
+.box--accent { background: var(--accent-bg); border-color: var(--accent-border); }
+.box--ok { background: #161b18; border-color: var(--ok-border); }
+.eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+.muted { color: var(--muted); }
+.check { width: 20px; height: 20px; flex: none; border-radius: 6px; border: 1.5px solid #5c606a; display: inline-flex; align-items: center; justify-content: center; }
+.is-on .check { background: var(--accent); border-color: var(--accent); }
+
+/* ---------- Debate ---------- */
+.bubble { align-self: flex-end; max-width: 520px; padding: 12px 16px; border-radius: 14px; background: #24203a; }
+.consensus { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.consensus__bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--border); }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+
+.agents { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.agent { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); box-shadow: inset 0 3px 0 var(--agent); }
+.agent--has-sel { border-color: var(--accent-border); }
+.agent__who { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.agent__who .pill { margin-left: auto; }
+.agent h2 { font-size: 15px; line-height: 1.4; }
+.agent__actions { display: flex; gap: 6px; padding-top: 4px; }
+.agent__actions .btn--link { margin-left: auto; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 4px; border-radius: 999px; background: var(--accent-soft); font-size: 13px; }
+.chip .icon-btn { width: 28px; height: 28px; border-radius: 50%; }
+
+.reply { display: flex; gap: 12px; align-items: flex-start; }
+.reply--nested { padding-left: 40px; }
+.reply__body { flex: 1; min-width: 0; max-width: 820px; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); }
+
+.options { display: flex; flex-wrap: wrap; gap: 10px; }
+.option { flex: 1 1 260px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 14px; border-radius: 10px; text-align: left; border: 1px solid var(--border-strong); background: var(--card); }
+.option strong { color: var(--opt); }
+.option.is-on { border-color: var(--accent); background: var(--accent-bg); }
+
+.composer { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 8px 0 16px; border-radius: var(--radius); border: 1px solid var(--accent-border); background: var(--panel); }
+.composer input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: var(--text); font: 14px var(--font); }
+
+/* ---------- Modal ---------- */
+.overlay { position: fixed; inset: 0; background: rgba(8,8,10,.72); display: flex; justify-content: center; align-items: flex-start; padding: 7vh 20px 20px; overflow-y: auto; z-index: 10; }
+.overlay[hidden] { display: none; }
+.dialog { width: 100%; max-width: 860px; display: flex; flex-direction: column; border-radius: var(--radius-lg); background: var(--panel); border: 1px solid #3a3d46; box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+.dialog__head { display: flex; align-items: center; gap: 10px; padding: 16px 22px; border-bottom: 1px solid var(--border); }
+.dialog__head .pos { margin-left: auto; font-size: 13px; color: var(--muted); }
+.dialog__body { display: flex; flex-direction: column; gap: 12px; padding: 20px 22px; }
+.dialog__body h2 { font-size: 22px; line-height: 1.35; }
+.dialog__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 22px; border-top: 1px solid var(--border); }
+.dialog__foot .spacer { margin-left: auto; }
+.frag { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 12px 14px; border-radius: 10px; text-align: left; background: var(--card); border: 1px solid #2c2f37; }
+.frag.is-on { background: var(--accent-bg); border-color: var(--accent); }
+.frag__label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); }
+.frag.is-on .frag__label { color: var(--accent-text); }
+
+/* ---------- Verdict ---------- */
+.steps { display: flex; flex-wrap: wrap; gap: 6px; }
+.step { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 12px; border-radius: 999px; font-size: 13px; background: var(--card); color: var(--muted); }
+.step .dot { margin: 0; background: #5c606a; }
+.step--now { background: var(--ok-bg); color: var(--ok-text); font-weight: 600; }
+.step--now .dot { background: var(--ok); }
+.decisions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.decision { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: #121614; border: 1px solid #233a2e; }
+.decision__n { width: 24px; height: 24px; flex: none; border-radius: 50%; background: var(--ok-bg); color: var(--ok-text); font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.decision__text { flex: 1 1 380px; min-width: 0; }
+.src { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 2px; border-radius: 999px; background: #1d2420; font-size: 12px; color: var(--text-2); }
+.cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.cols > .box { flex: 1 1 380px; display: flex; flex-direction: column; gap: 10px; }
+.sign { display: flex; gap: 10px; align-items: flex-start; }
+.out { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--border); }
+.task { display: flex; gap: 12px; align-items: center; width: 100%; min-height: 48px; padding: 0 14px; border-radius: 10px; text-align: left; background: transparent; border: 1px solid #2c2f37; color: #7d828c; }
+.task.is-on { background: var(--accent-bg); border-color: var(--accent-border); color: var(--text); }
+.task__text { flex: 1; min-width: 0; }
+.done-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--radius); background: var(--ok-bg); border: 1px solid var(--ok-border); }
+.done-banner span { flex: 1 1 300px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.row .push { margin-left: auto; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="topics" aria-label="Topics">
+    <div class="topics__label">TOPICS</div>
+    <a href="#" class="topic topic--active" id="topic-link"><span class="topic__hash">#</span><span id="topic-name"></span><span class="badge" id="topic-badge"></span></a>
+    <button type="button" class="topic">+ New topic</button>
+  </aside>
+  <main class="main" id="view"></main>
+</div>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title" id="dialog"></div>
+</div>
+
+<script>
+/* =========================================================
+   DATE. In HobStack vin din API; forma de mai jos e contractul.
+   ========================================================= */
+const DATA = {
+  topic: { name: 'Permisiuni', question: 'Crezi ca este corecta structura pe permisiuni?', rounds: 3 },
+  agents: [
+    { id: 'atlas', name: 'Atlas', role: 'Tech Lead', color: '#f2b33d', stance: 'Da, cu 3 ajustari',
+      title: 'Actiuni pe categorie, read obligatoriu, users.edit = super-admin',
+      summary: 'Baza ramane: categorie x actiune, nume {category}.{action}, permisiuni directe pe MicrosoftUser.',
+      fragments: [
+        { id: 'a1', label: 'Baza ramane', text: 'Baza e corecta si o pastrez: categorie (meniu) x actiune (read/create/edit), nume {category}.{action}, permisiuni directe pe MicrosoftUser prin spatie.' },
+        { id: 'a2', label: 'Actiuni per categorie', text: 'Actiunile ar trebui declarate pe fiecare categorie: nu orice meniu are nevoie de create sau edit.' },
+        { id: 'a3', label: 'read impus la create/edit', text: 'read trebuie sa fie obligatoriu cand dai create sau edit pe o categorie, altfel operatorul ajunge pe ecrane goale.' },
+        { id: 'a4', label: 'users.edit = super-admin', text: 'users.edit e de fapt super-admin: cine il are isi poate da orice drept. Trebuie tratat si documentat ca atare.' }
+      ] },
+    { id: 'forge', name: 'Forge', role: 'Laravel Backend Developer', color: '#6fd3b6', stance: 'Da, pentru acum',
+      title: 'Structura e corecta pentru acum; 3 lucruri de strans inainte de extindere',
+      summary: 'Fara roluri deocamdata, users.deactivate separat, auto-modificarea interzisa in request.',
+      basedOn: 'config/permission.php, app/Http/Middleware/OohPermission.php, app/Logics/PermissionMatrixLogic.php, app/Enums/PermissionCategory.php, routes/ooh.php; memoria proiectului.',
+      fragments: [
+        { id: 'f1', label: 'Corecta acum, fail closed', text: 'Structura e corecta pentru un admin OOH cu putini operatori: 7 categorii x 3 actiuni, fiecare ruta declara ooh.permission:{name}, iar o ruta nedeclarata da 403.' },
+        { id: 'f2', label: 'Fara roluri, ignorate explicit', text: 'Drepturile sunt doar directe pe utilizator. MicrosoftRole si MicrosoftUserRole exista, dar nu le-as construi acum (YAGNI); sync si matricea ar trebui sa ignore explicit rolurile.' },
+        { id: 'f3', label: 'users.deactivate separat', text: 'Nu exista actiune delete. Dezactivarea unui operator cade sub users.edit; daca vrea drept propriu, cere un endpoint separat, users.deactivate.' },
+        { id: 'f4', label: 'Interzice auto-modificarea', text: 'users.edit acopera si editarea permisiunilor, deci cine il are isi poate da singur orice drept. As interzice auto-modificarea in SyncUserPermissionsRequest si as cere ca macar un utilizator cu users.edit sa ramana mereu.' },
+        { id: 'f5', label: 'Reset cache dupa sync', text: 'Cache-ul spatie e de 24h pe store-ul file. Dupa sync trebuie resetat explicit, altfel modificarea nu se vede imediat.' },
+        { id: 'f6', label: 'Bypass doar pe local', text: 'OOH_PERMISSIONS_BYPASS e protejat de APP_ENV=local, ceea ce e ok. Sa nu ajunga in .env de staging.' }
+      ] },
+    { id: 'lens', name: 'Lens', role: 'Code Reviewer', color: '#f29482', stance: 'Da, e simpla',
+      title: 'Structura e corecta si simpla; 4 puncte de intarit',
+      summary: 'Rute fail closed, cache spatie resetat dupa sync, bypass doar pe APP_ENV=local.',
+      fragments: [
+        { id: 'l1', label: 'Corecta pentru meniuri fixe', text: 'Structura e corecta pentru un admin OOH cu meniuri fixe: spatie pe MicrosoftUser, nume {category}.{read|create|edit}.' },
+        { id: 'l2', label: 'Matrice fixa 7 x 3', text: 'As pastra matricea 7 x 3 fixa: e mai usor de testat si de afisat decat actiuni diferite pe categorie.' },
+        { id: 'l3', label: 'Test pe toate rutele', text: 'Lipseste un test care verifica ca orice ruta din routes/ooh.php are o permisiune declarata.' },
+        { id: 'l4', label: 'Bypass si cache', text: 'Bypass-ul trebuie verificat pe staging, iar cache-ul resetat dupa fiecare sync.' }
+      ] }
+  ],
+  consensus: { headline: 'Toti 3: structura de baza e buna, users.edit trebuie strans', common: 5, single: 2, disputed: 1 },
+  replies: [
+    { agent: 'lens', nested: false, tag: 'contesta pe Atlas', tone: 'bad', text: 'Actiunile diferite pe categorie fac matricea din UI neregulata. Cu 7 categorii, 7 x 3 fix e mai usor de testat.' },
+    { agent: 'atlas', nested: true, tag: 'cedeaza partial', tone: 'warn', text: 'Accept matricea fixa acum. Dar read trebuie impus automat cand dai create sau edit, altfel apar ecrane goale.' },
+    { agent: 'forge', nested: true, tag: 'de acord cu amandoi', tone: 'ok', text: 'Read impus il pun in SyncUserPermissionsRequest, nu in matrice. Asa ramane 7 x 3 si regula e intr-un singur loc.' }
+  ],
+  dispute: {
+    question: 'Actiuni diferite pe fiecare categorie, sau 7 x 3 fix pentru toate?',
+    options: [
+      { id: 'atlas', title: 'Varianta Atlas', text: 'Fiecare categorie isi declara actiunile; read impus automat.' },
+      { id: 'lens', title: 'Varianta Lens', text: 'Matrice fixa 7 x 3, mai usor de testat si de afisat.' }
+    ]
+  },
+  prompts: ['Puneti-va de acord pe users.edit', '@Lens de ce nu roluri?', 'Scrieti decizia finala'],
+  verdict: {
+    author: 'atlas',
+    headline: 'Structura ramane. Matrice fixa 7 x 3, read impus automat, auto-modificarea interzisa.',
+    decisions: [
+      { text: 'Structura ramane: categorie (meniu) x actiune, nume {category}.{action}, permisiuni directe pe MicrosoftUser.', sources: ['atlas', 'forge', 'lens'] },
+      { text: 'Matricea e fixa: 7 categorii x 3 actiuni (read, create, edit), aceleasi peste tot.', sources: ['you', 'lens'] },
+      { text: 'read se acorda automat odata cu create sau edit, regula sta in SyncUserPermissionsRequest.', sources: ['atlas', 'forge'] },
+      { text: 'Nimeni nu isi poate modifica propriile permisiuni; ramane mereu cel putin un utilizator cu users.edit.', sources: ['forge'] },
+      { text: 'Fara roluri acum; sync si matricea ignora explicit MicrosoftRole si MicrosoftUserRole.', sources: ['forge'] }
+    ],
+    signoffs: [
+      { agent: 'atlas', status: 'ok', note: 'Am renuntat la actiunile pe categorie; read impus acopera problema ecranelor goale.' },
+      { agent: 'forge', status: 'ok', note: '' },
+      { agent: 'lens', status: 'reserve', note: 'Vreau si testul care verifica ca fiecare ruta din routes/ooh.php are permisiune declarata.',
+        proposedTask: { id: 't4', owner: 'lens', text: 'Test: fiecare ruta din routes/ooh.php are ooh.permission declarat' } }
+    ],
+    excluded: [
+      { agent: 'atlas', text: 'Actiuni diferite pe fiecare categorie', why: 'respins de tine in runda 2' },
+      { agent: 'forge', text: 'users.deactivate ca actiune separata', why: 'nu l-ai selectat; ramane sub users.edit' },
+      { agent: 'forge', text: 'Reset cache spatie dupa sync', why: 'nu l-ai selectat' },
+      { agent: 'forge', text: 'OOH_PERMISSIONS_BYPASS doar pe local', why: 'nu l-ai selectat; deja protejat de APP_ENV' }
+    ],
+    tasks: [
+      { id: 't1', owner: 'forge', text: 'Interzice auto-modificarea in SyncUserPermissionsRequest si pastreaza minim un users.edit' },
+      { id: 't2', owner: 'forge', text: 'Acorda read automat la create sau edit pe aceeasi categorie' },
+      { id: 't3', owner: 'forge', text: 'Sync si PermissionMatrixLogic ignora explicit rolurile' }
+    ]
+  }
+};
+
+/* =========================================================
+   STARE UI
+   ========================================================= */
+const state = {
+  view: 'debate',                 // 'debate' | 'verdict'
+  modalAgent: null,               // index agent deschis in modala
+  selected: new Set(['a3', 'f2', 'f4']),
+  disputeChoice: null,            // id optiune aleasa
+  tasksOff: new Set(),
+  reserveAccepted: false,
+  accepted: false
+};
+
+/* =========================================================
+   HELPERS
+   ========================================================= */
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const agentById = (id) => DATA.agents.find((a) => a.id === id);
+const YOU = { id: 'you', name: 'decizia ta', color: '#a78bfa' };
+const who = (id) => id === 'you' ? YOU : agentById(id);
+const avatar = (a, size = '') => `<span class="avatar ${size}" style="background:${a.color}" aria-hidden="true">${esc(a.name[0].toUpperCase())}</span>`;
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+const ICON = {
+  x: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  prev: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
+  next: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+  check: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>'
+};
+
+function selectedFragments() {
+  const out = [];
+  DATA.agents.forEach((a) => a.fragments.forEach((f) => { if (state.selected.has(f.id)) out.push({ ...f, agent: a }); }));
+  return out;
+}
+
+/* =========================================================
+   RANDARE: PAGINA DE DEZBATERE
+   ========================================================= */
+function renderDebate() {
+  const sel = selectedFragments();
+  const c = DATA.consensus, total = c.common + c.single + c.disputed;
+  const pct = (n) => (n / total * 100).toFixed(1) + '%';
+  const authors = [...new Set(sel.map((s) => s.agent.name))];
+  const summary = sel.length ? 'Mergem mai departe cu: ' + sel.map((s) => s.label.charAt(0).toLowerCase() + s.label.slice(1)).join('; ') + '.' : '';
+
+  return `
+  <header class="main__head">
+    <h1><span class="topic__hash">#</span> ${esc(DATA.topic.name)}</h1>
+    <span class="pill pill--accent">Runda 2 din ${DATA.topic.rounds}: reactii</span>
+    <div class="actions">
+      <button type="button" class="btn">Save to Files</button>
+      <button type="button" class="btn btn--ghost-border">Send to lead</button>
+    </div>
+  </header>
+  <div class="main__body">
+    <div class="bubble">${esc(DATA.topic.question)}</div>
+
+    <section class="box consensus" aria-label="Consens">
+      <div style="flex:1 1 280px">
+        <div class="muted" style="font-size:12px">Consens</div>
+        <div style="font-size:16px;font-weight:600">${esc(c.headline)}</div>
+      </div>
+      <div style="flex:1 1 260px;display:flex;flex-direction:column;gap:6px">
+        <div class="consensus__bar"><span style="width:${pct(c.common)};background:var(--ok)"></span><span style="width:${pct(c.single)};background:var(--warn)"></span><span style="width:${pct(c.disputed)};background:var(--bad)"></span></div>
+        <div class="legend">
+          <span><i class="dot" style="background:var(--ok)"></i>${plural(c.common, 'punct comun', 'puncte comune')}</span>
+          <span><i class="dot" style="background:var(--warn)"></i>${c.single} propuse de unul</span>
+          <span><i class="dot" style="background:var(--bad)"></i>${c.disputed} disputat</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="agents">
+      ${DATA.agents.map((a, i) => {
+        const n = a.fragments.filter((f) => state.selected.has(f.id)).length;
+        return `
+        <article class="agent ${n ? 'agent--has-sel' : ''}" style="--agent:${a.color}">
+          <div class="agent__who">${avatar(a)}<b>${esc(a.name)}</b><span class="muted">${esc(a.role)}</span><span class="pill pill--ok">${esc(a.stance)}</span></div>
+          <h2>${esc(a.title)}</h2>
+          <p class="muted">${esc(a.summary)}</p>
+          ${n ? `<span class="pill pill--accent" style="align-self:flex-start">${plural(n, 'fragment selectat', 'fragmente selectate')}</span>` : ''}
+          <div class="agent__actions">
+            <button type="button" class="btn btn--sm btn--ghost-border">De acord</button>
+            <button type="button" class="btn btn--sm btn--ghost-border">Contest</button>
+            <button type="button" class="btn btn--sm btn--ghost-border">Intreaba-l</button>
+            <button type="button" class="btn btn--sm btn--link" data-open="${i}">Citeste tot</button>
+          </div>
+        </article>`;
+      }).join('')}
+    </div>
+
+    ${sel.length ? `
+    <section class="box box--accent" aria-label="Selectia ta" style="display:flex;flex-direction:column;gap:14px">
+      <div class="row">
+        <span class="eyebrow" style="color:var(--accent-text)">SELECTIA TA</span>
+        <span class="muted" style="font-size:13px">${plural(sel.length, 'bucata', 'bucati')} de la ${esc(authors.join(', '))}</span>
+        <button type="button" class="btn btn--sm push" data-clear style="text-decoration:underline">Goleste</button>
+      </div>
+      <div style="padding:12px 14px;border-radius:10px;background:#15131f">
+        <div class="muted" style="font-size:12px;font-weight:600">Rezumat</div>
+        <p style="font-size:15px;line-height:1.6">${esc(summary)}</p>
+      </div>
+      <div class="chips">
+        ${sel.map((s) => `<span class="chip">${avatar(s.agent)}${esc(s.label)}<button type="button" class="icon-btn" data-unselect="${s.id}" aria-label="Scoate ${esc(s.label)} din selectie" style="color:var(--accent-text)">${ICON.x}</button></span>`).join('')}
+      </div>
+      <div class="row">
+        <button type="button" class="btn btn--primary">Lucrati doar pe selectie</button>
+        <button type="button" class="btn btn--outline">Fa task din selectie</button>
+        <button type="button" class="btn btn--outline">Salveaza in Memory</button>
+      </div>
+    </section>` : ''}
+
+    <section aria-label="Reactii intre agenti" style="display:flex;flex-direction:column;gap:12px">
+      <h2 class="eyebrow muted" style="font-size:13px">RUNDA 2: ISI RASPUND UNUL ALTUIA</h2>
+      ${DATA.replies.map((r) => {
+        const a = agentById(r.agent);
+        return `<div class="reply ${r.nested ? 'reply--nested' : ''}">${avatar(a, 'avatar--md')}
+          <div class="reply__body"><div class="row"><b style="font-size:13px">${esc(a.name)}</b><span class="pill pill--${r.tone}">${esc(r.tag)}</span></div><p>${esc(r.text)}</p></div></div>`;
+      }).join('')}
+    </section>
+
+    <section class="box" aria-label="De decis de tine" style="display:flex;flex-direction:column;gap:14px">
+      <div class="row"><span class="eyebrow" style="color:var(--bad-text)">TU DECIZI</span><span class="muted" style="font-size:12px">nu s-au pus de acord dupa 2 runde</span></div>
+      <h2 style="font-size:18px">${esc(DATA.dispute.question)}</h2>
+      <div class="options">
+        ${DATA.dispute.options.map((o) => {
+          const a = agentById(o.id);
+          return `<button type="button" class="option ${state.disputeChoice === o.id ? 'is-on' : ''}" data-choose="${o.id}" aria-pressed="${state.disputeChoice === o.id}" style="--opt:${a.color}"><strong>${esc(o.title)}</strong>${esc(o.text)}</button>`;
+        }).join('')}
+        <button type="button" class="btn btn--dashed" style="flex:0 1 200px;min-height:44px">Inca o runda</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="main__foot">
+    <div class="chips">${DATA.prompts.map((p) => `<button type="button" class="btn btn--sm btn--ghost-border" style="border-radius:999px;background:var(--card)">${esc(p)}</button>`).join('')}</div>
+    <div class="row">
+      <label class="composer" style="flex:1">
+        <span class="sr-only">Mesaj catre echipa</span>
+        <input type="text" placeholder="${sel.length ? `Ce sa faca echipa cu cele ${sel.length} bucati selectate?` : 'Raspunde-le, sau tag-uieste un agent cu @'}">
+        <button type="button" class="btn btn--primary">Send</button>
+      </label>
+      <button type="button" class="btn btn--outline btn--lg" data-go="verdict" ${state.disputeChoice ? '' : 'disabled title="Alege intai o varianta la Tu decizi"'}>Cere verdictul</button>
+    </div>
+  </div>`;
+}
+
+/* =========================================================
+   RANDARE: MODALA "CITESTE TOT"
+   ========================================================= */
+function renderModal() {
+  const i = state.modalAgent;
+  const a = DATA.agents[i];
+  const ids = a.fragments.map((f) => f.id);
+  const all = ids.every((id) => state.selected.has(id));
+  const n = ids.filter((id) => state.selected.has(id)).length;
+  const total = state.selected.size;
+  return `
+  <div class="dialog__head">
+    ${avatar(a, 'avatar--md')}<b>${esc(a.name)}</b><span class="muted">${esc(a.role)}</span>
+    <span class="pos">${i + 1} / ${DATA.agents.length}</span>
+    <button type="button" class="icon-btn" data-nav="-1" aria-label="Agentul anterior">${ICON.prev}</button>
+    <button type="button" class="icon-btn" data-nav="1" aria-label="Agentul urmator">${ICON.next}</button>
+    <button type="button" class="icon-btn" data-close aria-label="Inchide">${ICON.x}</button>
+  </div>
+  <div class="dialog__body">
+    <h2 id="dlg-title">${esc(a.title)}</h2>
+    <div class="row muted" style="font-size:13px">
+      <span>Bifeaza bucatile de care ai nevoie. Restul nu merge mai departe.</span>
+      <button type="button" class="btn btn--sm btn--link push" data-all="${i}">${all ? 'Deselecteaza tot' : 'Selecteaza tot'}</button>
+    </div>
+    ${a.fragments.map((f) => {
+      const on = state.selected.has(f.id);
+      return `<button type="button" class="frag ${on ? 'is-on' : ''}" data-toggle="${f.id}" aria-pressed="${on}">
+        <span class="check">${on ? ICON.check : ''}</span>
+        <span><span class="frag__label">${esc(f.label)}</span>${esc(f.text)}</span>
+      </button>`;
+    }).join('')}
+    ${a.basedOn ? `<p class="muted" style="font-size:12px;margin-top:4px"><b style="color:var(--text-2)">Bazat pe:</b> ${esc(a.basedOn)}</p>` : ''}
+  </div>
+  <div class="dialog__foot">
+    <span style="font-size:13px;color:var(--accent-text)">${n} din ${ids.length} bucati de la ${esc(a.name)}</span>
+    <span class="muted" style="font-size:13px">${total ? `(${total} in total in selectie)` : ''}</span>
+    <button type="button" class="btn spacer">Another idea</button>
+    <button type="button" class="btn btn--primary" data-close>Gata</button>
+  </div>`;
+}
+
+/* =========================================================
+   RANDARE: VERDICT
+   ========================================================= */
+function renderVerdict() {
+  const v = DATA.verdict;
+  const sel = selectedFragments();
+  const choice = DATA.dispute.options.find((o) => o.id === state.disputeChoice);
+  const steps = [
+    ['Intrebarea'], ['Runda 1: ' + plural(DATA.agents.length, 'raspuns', 'raspunsuri')], ['Runda 2: reactii'],
+    ['Decizia ta: ' + (choice ? choice.title.toLowerCase() : 'nedecis')], ['Selectia ta: ' + plural(sel.length, 'bucata', 'bucati')], ['Verdict', true]
+  ];
+  const tasks = v.tasks.concat(state.reserveAccepted ? [v.signoffs.find((s) => s.proposedTask).proposedTask] : []);
+  const on = tasks.filter((t) => !state.tasksOff.has(t.id));
+  const signed = v.signoffs.filter((s) => s.status === 'ok' || (s.status === 'reserve' && state.reserveAccepted)).length;
+
+  return `
+  <header class="main__head">
+    <h1><span class="topic__hash">#</span> ${esc(DATA.topic.name)}</h1>
+    <span class="pill pill--ok">Runda ${DATA.topic.rounds} din ${DATA.topic.rounds}: verdict</span>
+    <div class="actions">
+      <button type="button" class="btn" data-go="debate">Vezi dezbaterea</button>
+      <button type="button" class="btn">Save to Files</button>
+    </div>
+  </header>
+  <div class="main__body">
+    <nav class="steps" aria-label="Cum s-a ajuns aici">
+      ${steps.map(([label, now]) => `<span class="step ${now ? 'step--now' : ''}" ${now ? 'aria-current="step"' : ''}><i class="dot"></i>${esc(label)}</span>`).join('')}
+    </nav>
+
+    <section class="box box--ok" aria-label="Verdict" style="display:flex;flex-direction:column;gap:16px;padding:22px">
+      <div class="row">
+        <span class="eyebrow" style="color:var(--ok-text)">VERDICT</span>
+        <span class="muted row" style="font-size:12px;gap:6px">${avatar(agentById(v.author), 'avatar--sm')}scris de ${esc(agentById(v.author).name)} din selectia ta si decizia din runda 2</span>
+        <span class="push" style="font-size:12px;font-weight:600;color:var(--ok-text)">${signed} / ${v.signoffs.length} agenti semneaza</span>
+      </div>
+      <h2 style="font-size:24px;line-height:1.3">${esc(v.headline)}</h2>
+      <ol class="decisions">
+        ${v.decisions.map((d, i) => `<li class="decision"><span class="decision__n">${i + 1}</span><span class="decision__text">${esc(d.text)}</span>
+          <span class="row" style="gap:4px">${d.sources.map((s) => { const w = who(s); return `<span class="src">${avatar(w, 'avatar--sm')}${esc(w.name)}</span>`; }).join('')}</span></li>`).join('')}
+      </ol>
+    </section>
+
+    <div class="cols">
+      <section class="box" aria-label="Semnaturi">
+        <h3 style="font-size:14px">Semnaturi</h3>
+        ${v.signoffs.map((s) => {
+          const a = agentById(s.agent);
+          const reserve = s.status === 'reserve' && !state.reserveAccepted;
+          return `<div class="sign">${avatar(a, 'avatar--md')}<div style="flex:1;display:flex;flex-direction:column;gap:6px">
+            <div class="row"><b>${esc(a.name)}</b><span class="pill pill--${reserve ? 'warn' : 'ok'}">${reserve ? 'de acord, cu o rezerva' : 'de acord'}</span></div>
+            ${s.note ? `<p style="color:var(--text-2)">${esc(reserve || !s.proposedTask ? s.note : 'Testul pe rute e pe lista de task-uri.')}</p>` : ''}
+            ${reserve ? `<button type="button" class="btn btn--sm btn--outline" style="align-self:flex-start" data-reserve>Adauga ca task separat</button>` : ''}
+          </div></div>`;
+        }).join('')}
+      </section>
+      <section class="box" aria-label="Nu intra acum">
+        <h3 style="font-size:14px">Nu intra acum</h3>
+        ${v.excluded.map((o) => { const a = agentById(o.agent); return `<div class="out">${avatar(a, 'avatar--sm')}<div><div style="color:var(--text-2)">${esc(o.text)}</div><div class="muted" style="font-size:12px">${esc(o.why)}</div></div></div>`; }).join('')}
+      </section>
+    </div>
+
+    <section class="box" aria-label="Task-uri propuse" style="display:flex;flex-direction:column;gap:10px">
+      <div class="row"><h3 style="font-size:14px">Task-uri propuse pentru board</h3><span class="muted" style="font-size:12px">debifeaza ce nu vrei acum</span></div>
+      ${tasks.map((t) => {
+        const isOn = !state.tasksOff.has(t.id);
+        const a = agentById(t.owner);
+        return `<button type="button" class="task ${isOn ? 'is-on' : ''}" data-task="${t.id}" aria-pressed="${isOn}">
+          <span class="check">${isOn ? ICON.check : ''}</span><span class="task__text">${esc(t.text)}</span>
+          <span class="row muted" style="font-size:12px;gap:6px">${avatar(a, 'avatar--sm')}${esc(a.name)}</span></button>`;
+      }).join('')}
+    </section>
+  </div>
+
+  <div class="main__foot">
+    ${state.accepted ? `
+      <div class="done-banner" role="status">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--ok-text)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>
+        <span>Verdict acceptat. ${on.length ? plural(on.length, 'task a fost adaugat', 'task-uri au fost adaugate') + ' in Queued. ' : ''}Topicul e marcat ca decis.</span>
+        <button type="button" class="btn" data-undo style="color:var(--ok-text);font-weight:600">Anuleaza</button>
+      </div>` : `
+      <div class="row">
+        <button type="button" class="btn btn--primary btn--lg" data-accept>${on.length ? 'Accepta verdictul si creeaza ' + plural(on.length, 'task', 'task-uri') : 'Accepta verdictul'}</button>
+        <button type="button" class="btn btn--outline btn--lg" style="font-size:14px">Salveaza in Memory</button>
+        <button type="button" class="btn btn--ghost-border btn--lg" style="font-size:14px">Editeaza verdictul</button>
+        <button type="button" class="btn btn--dashed btn--lg push" style="font-size:13px" data-go="debate">Inca o runda</button>
+      </div>`}
+  </div>`;
+}
+
+/* =========================================================
+   RENDER + EVENIMENTE
+   ========================================================= */
+const $view = document.getElementById('view');
+const $overlay = document.getElementById('overlay');
+const $dialog = document.getElementById('dialog');
+let lastFocus = null;
+
+function render() {
+  document.getElementById('topic-name').textContent = DATA.topic.name;
+  const badge = document.getElementById('topic-badge');
+  if (state.accepted) { badge.className = 'badge badge--done'; badge.textContent = 'decis'; }
+  else if (state.view === 'verdict') { badge.className = 'badge badge--ok'; badge.textContent = 'verdict gata'; }
+  else { badge.className = 'badge badge--warn'; badge.textContent = state.disputeChoice ? 'gata de verdict' : '1 de decis'; }
+
+  $view.innerHTML = state.view === 'verdict' ? renderVerdict() : renderDebate();
+  if (state.modalAgent !== null) { $dialog.innerHTML = renderModal(); $overlay.hidden = false; }
+  else { $overlay.hidden = true; }
+}
+
+function openModal(i) { lastFocus = document.activeElement; state.modalAgent = i; render(); $dialog.querySelector('[data-close]').focus(); }
+function closeModal() { state.modalAgent = null; render(); if (lastFocus && document.body.contains(lastFocus)) lastFocus.focus(); }
+function toggle(id) { state.selected.has(id) ? state.selected.delete(id) : state.selected.add(id); }
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button, a');
+  if (!t) { if (e.target === $overlay) closeModal(); return; }
+  const d = t.dataset;
+  if (d.open !== undefined) return openModal(+d.open);
+  if (d.close !== undefined) return closeModal();
+  if (d.nav !== undefined) { const n = DATA.agents.length; state.modalAgent = (state.modalAgent + +d.nav + n) % n; return render(); }
+  if (d.toggle) { toggle(d.toggle); render(); return $dialog.querySelector(`[data-toggle="${d.toggle}"]`).focus(); }
+  if (d.all !== undefined) {
+    const ids = DATA.agents[+d.all].fragments.map((f) => f.id);
+    const all = ids.every((id) => state.selected.has(id));
+    ids.forEach((id) => all ? state.selected.delete(id) : state.selected.add(id));
+    return render();
+  }
+  if (d.unselect) { state.selected.delete(d.unselect); return render(); }
+  if (d.clear !== undefined) { state.selected.clear(); return render(); }
+  if (d.choose) { state.disputeChoice = state.disputeChoice === d.choose ? null : d.choose; return render(); }
+  if (d.go) { state.view = d.go; state.accepted = false; render(); return window.scrollTo(0, 0); }
+  if (d.task) { state.tasksOff.has(d.task) ? state.tasksOff.delete(d.task) : state.tasksOff.add(d.task); return render(); }
+  if (d.reserve !== undefined) { state.reserveAccepted = true; return render(); }
+  if (d.accept !== undefined) { state.accepted = true; return render(); }
+  if (d.undo !== undefined) { state.accepted = false; return render(); }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (state.modalAgent === null) return;
+  if (e.key === 'Escape') closeModal();
+  if (e.key === 'ArrowRight' && !e.target.closest('input')) { state.modalAgent = (state.modalAgent + 1) % DATA.agents.length; render(); }
+  if (e.key === 'ArrowLeft' && !e.target.closest('input')) { state.modalAgent = (state.modalAgent - 1 + DATA.agents.length) % DATA.agents.length; render(); }
+});
+
+render();
+</script>
+</body>
+</html>
