@@ -6,9 +6,9 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
-	"regexp"
 	"strings"
+
+	"hobstack/internal/redact"
 )
 
 // logTailLines: how many of the app log's last lines a bug report offers to include.
@@ -17,31 +17,8 @@ const logTailLines = 200
 // logTailBytes: the most read from the end of the log to find those lines.
 const logTailBytes = 256 << 10
 
-var (
-	// the tokens in HobStack's own MCP URLs (/mcp/<token>, /mcp-proxy/<secret>/...)
-	mcpTokenRe = regexp.MustCompile(`(/mcp(?:-proxy)?/)[A-Za-z0-9_-]{12,}`)
-	// Anthropic keys and OAuth tokens (sk-ant-...)
-	anthropicKeyRe = regexp.MustCompile(`sk-ant-[A-Za-z0-9_-]+`)
-	// "Bearer <token>" and key=value pairs with a secret-looking key
-	bearerRe = regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{8,}`)
-	secretKV = regexp.MustCompile(`(?i)((?:token|secret|password|api[_-]?key)["']?\s*[=:]\s*["']?)[^\s"'&,]{4,}`)
-)
-
-// redactLogLine hides what must not leave the machine in a bug report: the home folder (it carries
-// the user's name) becomes ~, and tokens / keys become <hidden>.
-func redactLogLine(line, home string) string {
-	if home != "" {
-		line = strings.ReplaceAll(line, home, "~")
-		if alt := filepath.ToSlash(home); alt != home {
-			line = strings.ReplaceAll(line, alt, "~")
-		}
-	}
-	line = mcpTokenRe.ReplaceAllString(line, "${1}<hidden>")
-	line = anthropicKeyRe.ReplaceAllString(line, "<hidden>")
-	line = bearerRe.ReplaceAllString(line, "${1}<hidden>")
-	line = secretKV.ReplaceAllString(line, "${1}<hidden>")
-	return line
-}
+// redactLogLine hides what must not leave the machine in a bug report (see redact.Line).
+func redactLogLine(line, home string) string { return redact.Line(line, home) }
 
 // logTail: the last n lines of data (the end of a log file, maybe cut in the middle of a line), redacted.
 // cut = data does not start at the beginning of the file, so its first line is partial and is dropped.
