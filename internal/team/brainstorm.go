@@ -173,67 +173,32 @@ func (t *Team) combineTurn(topic store.BrainstormTopic, files []store.Brainstorm
 	return prompt.BrainstormCombineTurn(c)
 }
 
-// BrainstormReply is the brainstorm_reply tool: the agent's reply becomes the run's card.
-func (t *Team) BrainstormReply(c mcp.Caller, in mcp.BrainstormReplyInput) (string, error) {
-	if c.BrainstormCardID == 0 {
-		return "", errors.New("brainstorm_reply is only available in a brainstorming run")
-	}
-	t.work.Lock()
-	defer t.work.Unlock()
+// The debate tools; Task 4 implements the card ones. Until then they refuse.
+var errNotImplemented = errors.New("not implemented yet")
 
-	card, err := t.st.GetCard(c.BrainstormCardID)
-	if err != nil {
-		return "", err
-	}
-	if card.Status != store.CardRunning || card.RunID != c.RunID {
-		return "", errors.New("You already answered this card.")
-	}
-	kind := strings.TrimSpace(in.Kind)
-	title, text, basis := strings.TrimSpace(in.Title), strings.TrimSpace(in.Text), strings.TrimSpace(in.Basis)
-	switch {
-	case kind != store.CardIdea && kind != store.CardWild && kind != store.CardQuestion:
-		return "", errors.New("kind must be idea, wild or question")
-	case title == "" || utf8.RuneCountInString(title) > 120:
-		return "", errors.New("title is required: 1-120 characters")
-	case text == "" || utf8.RuneCountInString(text) > 4000:
-		return "", errors.New("text is required: 1-4000 characters")
-	case utf8.RuneCountInString(basis) > 500:
-		return "", errors.New("basis is too long: at most 500 characters")
-	}
-	if kind == store.CardQuestion && card.Combined() {
-		return "", errors.New("Do not ask questions; combine the two ideas.")
-	}
-	var options []string
-	if kind == store.CardQuestion {
-		for _, o := range in.Options {
-			o = strings.TrimSpace(o)
-			if o == "" || utf8.RuneCountInString(o) > 80 {
-				return "", errors.New("each option must have 1-80 characters")
-			}
-			options = append(options, o)
-		}
-		if len(options) < 2 || len(options) > 5 {
-			return "", errors.New("a question needs 2-5 options")
-		}
-		asked, err := t.st.QuestionsAsked(card.RoundID, card.AgentID)
-		if err != nil {
-			return "", err
-		}
-		if asked >= maxQuestions {
-			return "", fmt.Errorf("You already asked %d questions in this round; propose an idea with what you know.", maxQuestions)
-		}
-	}
-	if err := t.st.FinishCard(card.ID, kind, title, text, basis, options); err != nil {
-		if errors.Is(err, store.ErrConflict) {
-			return "", errors.New("You already answered this card.")
-		}
-		return "", err
-	}
-	t.emit(c.ProjectID, "brainstorm", map[string]int64{"topicId": card.TopicID})
-	if kind == store.CardQuestion {
-		return "Your question is on the topic; the user will answer it. Stop here.", nil
-	}
-	return "Your idea is on the topic. Stop here.", nil
+// BrainstormAnswer is the brainstorm_answer tool.
+func (t *Team) BrainstormAnswer(c mcp.Caller, in mcp.BrainstormAnswerInput) (string, error) {
+	return "", errNotImplemented
+}
+
+// BrainstormReact is the brainstorm_react tool.
+func (t *Team) BrainstormReact(c mcp.Caller, in mcp.BrainstormReactInput) (string, error) {
+	return "", errNotImplemented
+}
+
+// BrainstormSignoff is the brainstorm_signoff tool.
+func (t *Team) BrainstormSignoff(c mcp.Caller, in mcp.BrainstormSignoffInput) (string, error) {
+	return "", errNotImplemented
+}
+
+// BrainstormVerdict is the brainstorm_verdict tool.
+func (t *Team) BrainstormVerdict(c mcp.Caller, in mcp.BrainstormVerdictInput) (string, error) {
+	return "", errNotImplemented
+}
+
+// BrainstormModerate is only served by the moderator's own backend (a wrapper around this one).
+func (t *Team) BrainstormModerate(c mcp.Caller, in mcp.ModerateInput) (string, error) {
+	return "", errors.New("brainstorm_moderate is only for the moderator run")
 }
 
 // finishCard is the end of a brainstorming run (from recordOutcome, after FinishRun and tokens):
@@ -254,7 +219,7 @@ func (t *Team) finishCard(ar activeRun, agentID int64, hash string, o runner.Out
 		}
 	}
 	if card.Status == store.CardDone {
-		return nil // it replied with brainstorm_reply
+		return nil // it replied with its tool
 	}
 	switch {
 	case o.Status == store.RunStopped:
@@ -273,7 +238,7 @@ func (t *Team) finishCard(ar activeRun, agentID int64, hash string, o runner.Out
 	case o.Status == store.RunFailed:
 		return t.st.SetCardState(card.ID, store.CardFailed, o.RunID, o.Error)
 	}
-	// it finished without brainstorm_reply: the final text becomes the idea (first line = title)
+	// it finished without its tool: the final text becomes the idea (first line = title)
 	text := strings.TrimSpace(o.Result)
 	if text == "" {
 		return t.st.SetCardState(card.ID, store.CardFailed, o.RunID, "The agent gave no answer.")

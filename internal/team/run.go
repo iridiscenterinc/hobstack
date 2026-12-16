@@ -212,7 +212,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	var cardID, topicID int64
 	if card != nil {
 		cardID, topicID = card.ID, card.TopicID
-		// the card is running on this run before the agent can call brainstorm_reply
+		// the card is running on this run before the agent can call its tool
 		if err := t.st.SetCardState(card.ID, store.CardRunning, runID, ""); err != nil {
 			t.st.FinishRun(runID, store.RunFailed, 0, err.Error())
 			return err
@@ -248,8 +248,8 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	caller := mcp.Caller{ProjectID: p.ID, AgentID: a.ID, RunID: runID, TaskID: taskID,
 		IsLead: isLead, HasParent: a.ParentID != nil, IsReviewer: roles.IsReviewer, StageKind: stageKind, HasStages: len(stages) > 0, CanAddAgents: isLead || roles.IsRoot, HasLinks: hasLinks, IsRoot: roles.IsRoot, FromRequest: fromRequest, CanWrite: slices.Contains(runTools, "write")}
 	if card != nil {
-		// brainstorming: only brainstorm_reply, without the team roles
-		caller = mcp.Caller{ProjectID: p.ID, AgentID: a.ID, RunID: runID, BrainstormCardID: card.ID}
+		// brainstorming: only the tool of its card kind, without the team roles
+		caller = mcp.Caller{ProjectID: p.ID, AgentID: a.ID, RunID: runID, BrainstormCardID: card.ID, BrainstormKind: card.Kind}
 	}
 	t.mu.Lock()
 	t.tokens[token] = caller

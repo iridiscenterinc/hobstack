@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"hobstack/internal/config"
-	"hobstack/internal/mcp"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
 )
@@ -94,46 +93,6 @@ func TestBrainstormRunIsReadOnlyAndSeparate(t *testing.T) {
 	}
 	if !strings.Contains(run.Prompt, "Netcode") {
 		t.Fatal("the turn does not have the topic")
-	}
-}
-
-func TestBrainstormReplyOnce(t *testing.T) {
-	f := setup(t)
-	tp := topicWith(t, f, f.rook)
-	card := roundFor(t, f, tp, f.rook)
-	c := f.caller(t, startCard(t, f, f.rook, card))
-	in := mcp.BrainstormReplyInput{Kind: store.CardIdea, Title: "Rollback netcode", Text: "Predict and roll back.", Basis: "net/sync.go"}
-	if _, err := f.tm.BrainstormReply(c, in); err != nil {
-		t.Fatal(err)
-	}
-	got := cardOf(t, f, card.ID)
-	if got.Status != store.CardDone || got.Kind != store.CardIdea || got.Title != "Rollback netcode" {
-		t.Fatalf("card: %+v", got)
-	}
-	if _, err := f.tm.BrainstormReply(c, in); err == nil || !strings.Contains(err.Error(), "already answered") {
-		t.Fatalf("second reply: %v", err)
-	}
-}
-
-func TestBrainstormQuestionLimit(t *testing.T) {
-	f := setup(t)
-	tp := topicWith(t, f, f.rook)
-	card := roundFor(t, f, tp, f.rook)
-	for i := 0; i < 2; i++ {
-		q := store.BrainstormCard{TopicID: tp.ID, RoundID: card.RoundID, AgentID: f.rook.ID, Status: store.CardDone,
-			Kind: store.CardQuestion, Title: "Q?", Options: []string{"a", "b"}}
-		if err := f.st.AddCard(&q); err != nil {
-			t.Fatal(err)
-		}
-	}
-	c := f.caller(t, startCard(t, f, f.rook, card))
-	_, err := f.tm.BrainstormReply(c, mcp.BrainstormReplyInput{Kind: store.CardQuestion, Title: "PvP or co-op?", Text: "Which mode?",
-		Options: []string{"PvP", "Co-op"}})
-	if err == nil || !strings.Contains(err.Error(), "2 questions") {
-		t.Fatalf("third question: %v", err)
-	}
-	if got := cardOf(t, f, card.ID); got.Status != store.CardRunning {
-		t.Fatalf("the card changed: %+v", got)
 	}
 }
 
@@ -781,30 +740,6 @@ func TestCombineRunNoSession(t *testing.T) {
 	}
 	if got := cardOf(t, f, c.ID); got.Status != store.CardDone {
 		t.Fatalf("card: %+v", got)
-	}
-}
-
-func TestCombineReplyNoQuestion(t *testing.T) {
-	f := setup(t)
-	tp := topicWith(t, f, f.rook, f.vera)
-	a, b := twoIdeas(t, f, tp)
-	card, err := f.tm.Combine(tp.ID, a.ID, b.ID, f.rook.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cl := f.caller(t, startCard(t, f, f.rook, card))
-	_, err = f.tm.BrainstormReply(cl, mcp.BrainstormReplyInput{Kind: store.CardQuestion, Title: "Q?", Text: "Which?", Options: []string{"a", "b"}})
-	if err == nil || err.Error() != "Do not ask questions; combine the two ideas." {
-		t.Fatalf("question: %v", err)
-	}
-	if got := cardOf(t, f, card.ID); got.Status != store.CardRunning {
-		t.Fatalf("card: %s", got.Status)
-	}
-	if _, err := f.tm.BrainstormReply(cl, mcp.BrainstormReplyInput{Kind: store.CardIdea, Title: "Both", Text: "Mixed."}); err != nil {
-		t.Fatal(err)
-	}
-	if got := cardOf(t, f, card.ID); got.Status != store.CardDone {
-		t.Fatalf("card: %s", got.Status)
 	}
 }
 

@@ -306,20 +306,139 @@ var assistantTools = []Tool{
 	},
 }
 
-var brainstormReplyTool = Tool{
-	Name:        "brainstorm_reply",
-	Description: "Submits your answer to the brainstorming session: one idea or one question. Call it exactly once per run. Use kind \"wild\" only for truly bold ideas. Use kind \"question\" only when the answer would change your idea.",
-	InputSchema: schema([]string{"kind", "title", "text"}, map[string]any{
-		"kind":  map[string]any{"type": "string", "enum": []string{"idea", "wild", "question"}, "description": "idea, wild (a bold idea) or question"},
-		"title": str("Short title, max 120 characters"),
-		"text":  str("The idea or the question"),
-		"basis": str("What you base it on: files, attachments, what you found in the project"),
-		"options": map[string]any{
+// The debate tools (Brainstorm as a debate): one per card kind, one fixed schema each. The limits in the
+// descriptions are checked by the parser (counts, enums) and by the team (lengths, names).
+var brainstormAnswerTool = Tool{
+	Name:        "brainstorm_answer",
+	Description: "Submits your answer to the brainstorming question. Call it exactly once per run. If you get an error, fix the call and call it again.",
+	InputSchema: schema([]string{"stance", "title", "summary", "fragments"}, map[string]any{
+		"stance":  str("Your position in a few words, max 40 characters, e.g. \"for it\" or \"only with limits\""),
+		"title":   str("Short title of your answer, max 120 characters"),
+		"summary": str("One or two sentences, max 240 characters"),
+		"fragments": map[string]any{
 			"type":        "array",
-			"items":       map[string]any{"type": "string"},
-			"description": "Only for a question: 2-5 answer options",
+			"description": "1-8 pieces of your answer the user can select one by one",
+			"items": schema([]string{"label", "text"}, map[string]any{
+				"label": str("Short name of the piece, max 60 characters"),
+				"text":  str("The piece itself, max 600 characters"),
+			}),
+		},
+		"basis": str("What you base it on: files, attachments, what you found in the project"),
+	}),
+}
+
+var brainstormReactTool = Tool{
+	Name:        "brainstorm_react",
+	Description: "Submits your reaction to the others' answers. Call it exactly once per run. If you get an error, fix the call and call it again.",
+	InputSchema: schema([]string{"items", "stance"}, map[string]any{
+		"items": map[string]any{
+			"type":        "array",
+			"description": "1-3 reactions, each to another participant",
+			"items": schema([]string{"to", "tone", "text"}, map[string]any{
+				"to":   str("The name of another participant"),
+				"tone": map[string]any{"type": "string", "enum": []string{"agree", "partial", "dispute"}, "description": "agree, partial (you agree in part) or dispute"},
+				"text": str("What you say to them"),
+			}),
+		},
+		"stance": str("Your position after reading them, max 40 characters"),
+	}),
+}
+
+var brainstormSignoffTool = Tool{
+	Name:        "brainstorm_signoff",
+	Description: "Submits your sign-off on the verdict. Call it exactly once per run. A note is required with reserve. If you get an error, fix the call and call it again.",
+	InputSchema: schema([]string{"status"}, map[string]any{
+		"status": map[string]any{"type": "string", "enum": []string{"agree", "reserve"}, "description": "agree, or reserve (you agree with a reservation)"},
+		"note":   str("Your note; required with reserve"),
+		"task": map[string]any{
+			"type":        "object",
+			"description": "Optional: a task you propose",
+			"properties":  map[string]any{"title": str("Task title"), "description": str("What the task is")},
+			"required":    []string{"title"},
 		},
 	}),
+}
+
+var brainstormVerdictTool = Tool{
+	Name:        "brainstorm_verdict",
+	Description: "Submits the verdict of the debate. Call it exactly once per run. Owners and sources must be participants (or \"you\" for the user). If you get an error, fix the call and call it again.",
+	InputSchema: schema([]string{"headline", "decisions"}, map[string]any{
+		"headline": str("The verdict in one line, max 200 characters"),
+		"decisions": map[string]any{
+			"type":        "array",
+			"description": "1-10 decisions",
+			"items": schema([]string{"text", "sources"}, map[string]any{
+				"text":    str("The decision"),
+				"sources": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Names of the participants it comes from, or \"you\""},
+			}),
+		},
+		"excluded": map[string]any{
+			"type":        "array",
+			"description": "Up to 10 things left out",
+			"items": schema([]string{"agent", "text", "why"}, map[string]any{
+				"agent": str("Whose it was"),
+				"text":  str("What was left out"),
+				"why":   str("Why"),
+			}),
+		},
+		"tasks": map[string]any{
+			"type":        "array",
+			"description": "Up to 8 tasks that follow",
+			"items": schema([]string{"owner", "title"}, map[string]any{
+				"owner":       str("The name of the participant who does it"),
+				"title":       str("Task title"),
+				"description": str("What to do"),
+			}),
+		},
+	}),
+}
+
+var brainstormModerateTool = Tool{
+	Name:        "brainstorm_moderate",
+	Description: "Submits your reading of the round. Call it exactly once. If you get an error, fix the call and call it again.",
+	InputSchema: schema([]string{"headline", "points"}, map[string]any{
+		"headline": str("Where the team stands, one line, max 160 characters"),
+		"points": map[string]any{
+			"type":        "array",
+			"description": "Up to 15 points",
+			"items": schema([]string{"text", "kind", "agents"}, map[string]any{
+				"text":   str("The point"),
+				"kind":   map[string]any{"type": "string", "enum": []string{"common", "single", "disputed"}, "description": "common (several agree), single (one proposed it) or disputed"},
+				"agents": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Names of the participants behind it"},
+			}),
+		},
+		"dispute": map[string]any{
+			"type":        "object",
+			"description": "Only when something is disputed: the question the user decides, with 2-4 options",
+			"properties": map[string]any{
+				"question": str("The question"),
+				"options": map[string]any{
+					"type":        "array",
+					"description": "2-4 options",
+					"items": schema([]string{"agent", "title"}, map[string]any{
+						"agent": str("The participant who holds it"),
+						"title": str("Short title"),
+						"text":  str("The option"),
+					}),
+				},
+			},
+			"required": []string{"question", "options"},
+		},
+		"prompts": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Up to 3 suggested replies for the user, max 80 characters each"},
+	}),
+}
+
+// brainstormToolFor is the one tool of a brainstorm card: by kind; the old kinds ("", idea, wild, question) answer.
+func brainstormToolFor(kind string) Tool {
+	switch kind {
+	case "reaction":
+		return brainstormReactTool
+	case "verdict":
+		return brainstormVerdictTool
+	case "signoff":
+		return brainstormSignoffTool
+	}
+	return brainstormAnswerTool
 }
 
 var proposeSetupTool = Tool{
@@ -689,8 +808,11 @@ func toolsFor(c Caller) []Tool {
 	if c.NotesRunID != "" {
 		return memoryTools // the init run only reads the code and writes code notes
 	}
+	if c.ModerationID != 0 {
+		return []Tool{brainstormModerateTool}
+	}
 	if c.BrainstormCardID != 0 {
-		return []Tool{brainstormReplyTool}
+		return []Tool{brainstormToolFor(c.BrainstormKind)}
 	}
 	if c.DraftID != "" {
 		return []Tool{proposeAgentTool}

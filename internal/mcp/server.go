@@ -30,7 +30,9 @@ type Caller struct {
 	MapRunID         string // != "" = the cartographer drawing the project map; sees only save_diagram / delete_diagram
 	NotesRunID       string // != "" = the code-notes init run; sees only remember / recall / search_memory / forget
 	AssistantRunID   string // != "" = the HobStack assistant; sees only assistantTools
-	BrainstormCardID int64  // != 0 = brainstorming run; sees only brainstorm_reply
+	BrainstormCardID int64  // != 0 = brainstorming run; sees only the tool of its card kind
+	BrainstormKind   string // card kind of that run: answer | reaction | verdict | signoff ("" and the old kinds = answer)
+	ModerationID     int64  // != 0 = the moderator run; sees only brainstorm_moderate
 	StageKind        string // stage of the current task: "work", "check" or "" (no stages)
 	HasStages        bool   // the project has stages: in create_task assignee is optional
 	CanAddAgents     bool   // lead or root: add_agent / remove_agent
@@ -38,12 +40,6 @@ type Caller struct {
 	CanWrite         bool   // the agent has the write tool: it can propose items for the Library
 	IsRoot           bool   // reports to the user: receives the linked projects' questions
 	FromRequest      bool   // run on a task requested by a linked project: it has report_done even without a boss
-}
-
-// BrainstormReplyInput are the arguments of brainstorm_reply.
-type BrainstormReplyInput struct {
-	Kind, Title, Text, Basis string
-	Options                  []string
 }
 
 // LibraryInput are the arguments of propose_library_item.
@@ -290,7 +286,11 @@ type Backend interface {
 	ProposeAgent(c Caller, args json.RawMessage) (string, error)
 	SaveDiagram(c Caller, args json.RawMessage) (string, error)
 	DeleteDiagram(c Caller, key string) (string, error)
-	BrainstormReply(c Caller, in BrainstormReplyInput) (string, error)
+	BrainstormAnswer(c Caller, in BrainstormAnswerInput) (string, error)
+	BrainstormReact(c Caller, in BrainstormReactInput) (string, error)
+	BrainstormSignoff(c Caller, in BrainstormSignoffInput) (string, error)
+	BrainstormVerdict(c Caller, in BrainstormVerdictInput) (string, error)
+	BrainstormModerate(c Caller, in ModerateInput) (string, error)
 	ProposeLibraryItem(c Caller, in LibraryInput) (string, error)
 	AskUser(c Caller, question string, options []string) (string, error)
 	Remember(c Caller, in RememberInput) (string, error)
@@ -620,11 +620,36 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 	case "propose_setup":
 		raw, _ := json.Marshal(p.Arguments)
 		text, err = s.backend.ProposeSetup(c, raw)
-	case "brainstorm_reply":
-		text, err = s.backend.BrainstormReply(c, BrainstormReplyInput{
-			Kind: arg("kind"), Title: arg("title"), Text: arg("text"), Basis: arg("basis"),
-			Options: argList(p.Arguments, "options"),
-		})
+	case "brainstorm_answer":
+		in, perr := argBrainstormAnswer(p.Arguments)
+		if perr != nil {
+			return toolResult(perr.Error(), true)
+		}
+		text, err = s.backend.BrainstormAnswer(c, in)
+	case "brainstorm_react":
+		in, perr := argBrainstormReact(p.Arguments)
+		if perr != nil {
+			return toolResult(perr.Error(), true)
+		}
+		text, err = s.backend.BrainstormReact(c, in)
+	case "brainstorm_signoff":
+		in, perr := argBrainstormSignoff(p.Arguments)
+		if perr != nil {
+			return toolResult(perr.Error(), true)
+		}
+		text, err = s.backend.BrainstormSignoff(c, in)
+	case "brainstorm_verdict":
+		in, perr := argBrainstormVerdict(p.Arguments)
+		if perr != nil {
+			return toolResult(perr.Error(), true)
+		}
+		text, err = s.backend.BrainstormVerdict(c, in)
+	case "brainstorm_moderate":
+		in, perr := argModerate(p.Arguments)
+		if perr != nil {
+			return toolResult(perr.Error(), true)
+		}
+		text, err = s.backend.BrainstormModerate(c, in)
 	case "propose_agent":
 		raw, _ := json.Marshal(p.Arguments)
 		text, err = s.backend.ProposeAgent(c, raw)

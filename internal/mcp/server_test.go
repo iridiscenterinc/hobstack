@@ -123,8 +123,32 @@ func (f *fakeBackend) DeleteDiagram(c Caller, key string) (string, error) {
 	return "Deleted.", f.err
 }
 
-func (f *fakeBackend) BrainstormReply(c Caller, in BrainstormReplyInput) (string, error) {
-	f.calls = append(f.calls, fmt.Sprintf("brainstorm_reply|%d|%s|%s|%s|%s|%s|%v", c.BrainstormCardID, in.Kind, in.Title, in.Text, in.Basis, strings.Join(in.Options, ","), in.Options))
+func (f *fakeBackend) BrainstormAnswer(c Caller, in BrainstormAnswerInput) (string, error) {
+	f.calls = append(f.calls, fmt.Sprintf("brainstorm_answer|%d|%+v", c.BrainstormCardID, in))
+	return "ok", f.err
+}
+
+func (f *fakeBackend) BrainstormReact(c Caller, in BrainstormReactInput) (string, error) {
+	f.calls = append(f.calls, fmt.Sprintf("brainstorm_react|%d|%+v", c.BrainstormCardID, in))
+	return "ok", f.err
+}
+
+func (f *fakeBackend) BrainstormSignoff(c Caller, in BrainstormSignoffInput) (string, error) {
+	task := "-"
+	if in.Task != nil {
+		task = in.Task.Title
+	}
+	f.calls = append(f.calls, fmt.Sprintf("brainstorm_signoff|%d|%s|%s|%s", c.BrainstormCardID, in.Status, in.Note, task))
+	return "ok", f.err
+}
+
+func (f *fakeBackend) BrainstormVerdict(c Caller, in BrainstormVerdictInput) (string, error) {
+	f.calls = append(f.calls, fmt.Sprintf("brainstorm_verdict|%d|%+v", c.BrainstormCardID, in))
+	return "ok", f.err
+}
+
+func (f *fakeBackend) BrainstormModerate(c Caller, in ModerateInput) (string, error) {
+	f.calls = append(f.calls, fmt.Sprintf("brainstorm_moderate|%d|%+v|%+v", c.ModerationID, in, in.Dispute))
 	return "ok", f.err
 }
 
@@ -266,7 +290,11 @@ func setup(t *testing.T) (*fakeBackend, *httptest.Server) {
 		"setup":        {SetupID: "s1"},
 		"map":          {ProjectID: 1, MapRunID: "m1"},
 		"assistant":    {AssistantRunID: "a1"},
-		"brainstorm":   {ProjectID: 1, AgentID: 40, BrainstormCardID: 5, IsLead: true, CanAddAgents: true},
+		"brainstorm":   {ProjectID: 1, AgentID: 40, BrainstormCardID: 5, BrainstormKind: "answer", IsLead: true, CanAddAgents: true},
+		"bs-react":     {ProjectID: 1, AgentID: 40, BrainstormCardID: 6, BrainstormKind: "reaction"},
+		"bs-verdict":   {ProjectID: 1, AgentID: 40, BrainstormCardID: 7, BrainstormKind: "verdict"},
+		"bs-signoff":   {ProjectID: 1, AgentID: 40, BrainstormCardID: 8, BrainstormKind: "signoff"},
+		"moderator":    {ProjectID: 1, ModerationID: 9},
 		"writer":       {ProjectID: 1, AgentID: 30, HasParent: true, CanWrite: true},
 		"stagework":    {ProjectID: 1, AgentID: 6, TaskID: 9, StageKind: "work"},
 		"stagelead":    {ProjectID: 1, AgentID: 8, IsLead: true, HasStages: true},
@@ -965,23 +993,6 @@ func TestHookTools(t *testing.T) {
 	want[1] = "create_hook|Lint|PostToolUse|command|npm run lint|-|Edit|Write"
 	if strings.Join(fb.calls, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("calls:\n%s", strings.Join(fb.calls, "\n"))
-	}
-}
-
-func TestBrainstormToolsOnly(t *testing.T) {
-	c := Caller{BrainstormCardID: 5, IsLead: true, CanAddAgents: true}
-	tools := toolsFor(c)
-	if len(tools) != 1 || tools[0].Name != "brainstorm_reply" {
-		t.Fatalf("brainstorm tools = %+v", tools)
-	}
-	fb, ts := setup(t)
-	rpc(t, ts, "brainstorm", `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"brainstorm_reply","arguments":{"kind":"question","title":"T","text":"Q?","options":["a","b"]}}}`)
-	if len(fb.calls) != 1 || !strings.HasSuffix(fb.calls[0], "|[a b]") || !strings.HasPrefix(fb.calls[0], "brainstorm_reply|5|question|T|Q?") {
-		t.Fatalf("calls: %v", fb.calls)
-	}
-	// an ordinary agent does not have the tool
-	if allowed(Caller{AgentID: 1, IsLead: true}, "brainstorm_reply") {
-		t.Fatal("a regular agent does not have brainstorm_reply")
 	}
 }
 
