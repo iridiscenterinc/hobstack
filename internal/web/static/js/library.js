@@ -2,6 +2,8 @@ import { api } from "./api.js";
 import { el, avatar, field, toast, topbar } from "./ui.js";
 import { shortRef, sourceNode, updateDialog } from "./skill-source.js";
 import { signInButton, disconnect } from "./mcp-signin.js";
+import { rowList } from "./row-list.js";
+import { splitArgs, splitNames } from "./row-list-logic.js";
 
 // The Library pages: #/library/tools, #/library/skills, #/library/mcp and the page of one item,
 // #/library/item/<id>. All the text comes from the server (written by agents): it is set only through el() / textContent.
@@ -681,6 +683,10 @@ export async function libraryItemView(root, id, tab) {
 
 // ---------- form "New tool / skill / server" ----------
 
+// groupField: like ui.field, for a group of inputs (a row list), so the label is not a <label for>.
+const groupField = (label, node, hint) => el("div", { class: "field" },
+  el("span", { class: "label" }, label), node, hint && el("span", { class: "hint" }, hint));
+
 export function newForm(kind, onCreated) {
   const cfg = KINDS[kind];
   const title = cfg.form || cfg.add.replace("+ ", "");
@@ -690,15 +696,23 @@ export function newForm(kind, onCreated) {
   const entry = el("input", { type: "text", value: "run.sh", autocomplete: "off" });
   const needs = el("div", { class: "lib-checks" }, Object.entries(NEEDS).map(([k, label]) =>
     el("label", { class: "lib-check" }, el("input", { type: "checkbox", value: k }), label)));
-  const secrets = el("input", { type: "text", placeholder: "META_TOKEN, DATABASE_URL (names only; values are set per project)", autocomplete: "off" });
+  // one row per secret name and per argument (a pasted list / command line fills several rows)
+  const secrets = rowList({ placeholder: "GITEA_ACCESS_TOKEN", addLabel: "+ Add secret", label: "Secret", split: splitNames, mono: true });
   const mode = el("select", {}, el("option", { value: "remote" }, "Remote (URL)"), el("option", { value: "local" }, "Local (command)"));
   const url = el("input", { type: "text", placeholder: "https://example.com/mcp", autocomplete: "off" });
   const command = el("input", { type: "text", placeholder: "npx", autocomplete: "off" });
-  const args = el("textarea", { rows: "3", placeholder: "One argument per line" });
+  const args = rowList({ placeholder: "--port", addLabel: "+ Add argument", label: "Argument", split: splitArgs, mono: true });
+  // a whole command line pasted into Command: the first word stays the command, the rest become the arguments
+  command.addEventListener("paste", (e) => {
+    const parts = splitArgs(e.clipboardData ? e.clipboardData.getData("text") : "");
+    if (parts.length < 2 || command.value.trim()) return;
+    e.preventDefault();
+    command.value = parts[0];
+    args.setValues(parts.slice(1));
+  });
   const remoteBox = el("div", { class: "field-stack" }, field("URL", url));
-  const localBox = el("div", { class: "field-stack", hidden: true }, field("Command", command), field("Arguments", args));
+  const localBox = el("div", { class: "field-stack", hidden: true }, field("Command", command, "The program to start. Paste a whole command line here to fill the arguments too."), groupField("Arguments", args.node, "One per field. Paste a whole command line to fill them all."));
   mode.addEventListener("change", () => { remoteBox.hidden = mode.value !== "remote"; localBox.hidden = mode.value !== "local"; });
-  const list = (s) => s.split(",").map((x) => x.trim()).filter(Boolean);
 
   const create = el("button", { class: "btn primary", type: "button" }, "Create and publish");
   const close = () => overlay.remove();
@@ -710,10 +724,10 @@ export function newForm(kind, onCreated) {
       body.entry = entry.value.trim();
       body.needs = [...needs.querySelectorAll("input:checked")].map((i) => i.value);
     }
-    if (kind !== "skill") body.secrets = list(secrets.value);
+    if (kind !== "skill") body.secrets = secrets.values();
     if (kind === "mcp") {
       if (mode.value === "remote") body.url = url.value.trim();
-      else { body.command = command.value.trim(); body.args = args.value.split("\n").map((x) => x.trim()).filter(Boolean); }
+      else { body.command = command.value.trim(); body.args = args.values(); }
     }
     if (await run(create, "Creating…", () => api("/api/library", { method: "POST", body }))) {
       toast(`${body.name} created`, "ok");
@@ -732,7 +746,7 @@ export function newForm(kind, onCreated) {
         kind === "tool" ? field("Entry file", entry, "The file agents run.") : null,
         kind === "tool" ? el("div", { class: "field" }, el("span", { class: "label" }, "Needs"), needs) : null,
         kind !== "mcp" ? field(kind === "skill" ? "SKILL.md" : "Code", content) : null,
-        kind !== "skill" ? field("Secrets", secrets, kind === "mcp" ? "A remote server can only have AUTH_TOKEN (sent as a Bearer token). A local one gets each secret as an environment variable." : null) : null),
+        kind !== "skill" ? groupField("Secrets", secrets.node, "Names only; the values are set per project (or as global keys). " + (kind === "mcp" ? "A remote server can only have AUTH_TOKEN (sent as a Bearer token). A local one gets each secret as an environment variable." : "")) : null),
       el("div", { class: "lib-form-foot" },
         el("button", { class: "btn ghost", type: "button", onclick: close }, "Cancel"), el("span", { class: "grow" }), create)));
   overlay.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });

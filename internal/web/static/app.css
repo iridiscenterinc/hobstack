@@ -1373,6 +1373,15 @@ button.lib-title { background: none; border: 0; padding: 0; font-family: inherit
 .mono-area { font-family: var(--mono); font-size: 13px; }
 .field-stack { display: grid; gap: 16px; }
 .field-stack[hidden] { display: none; }
+.row-list { display: grid; gap: 8px; }
+.row-list-rows { display: grid; gap: 6px; }
+.row-list-row { display: flex; gap: 6px; align-items: center; }
+.row-list-row input { flex: 1; min-width: 0; }
+.row-list-row input.mono { font-family: var(--mono); font-size: 13px; }
+.row-list-remove { flex: none; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 8px; background: none;
+  color: var(--muted); font-size: 17px; line-height: 1; cursor: pointer; }
+.row-list-remove:hover { color: var(--red); border-color: currentColor; }
+.row-list-add { justify-self: start; font-size: 13px; color: var(--teal, var(--soft)); font-weight: 600; }
 .lib-checks { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .lib-check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--soft); }
 @media (max-width: 1100px) {
