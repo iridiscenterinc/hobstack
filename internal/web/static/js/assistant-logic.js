@@ -1,6 +1,6 @@
 // assistant-logic.js: the pure rules that route the ⌘K text to the assistant and describe the page it is asked on.
-// No DOM; the folding helper comes from omnibox-logic.js. Tested by scripts/jstest/assistant.test.mjs.
-import { fold } from "./omnibox-logic.js";
+// No DOM; the folding helper comes from text-logic.js. Tested by scripts/jstest/assistant.test.mjs.
+import { fold } from "./text-logic.js";
 
 // ASK_WORDS: first words (folded, English + Romanian) that make a longer text an instruction or a question.
 export const ASK_WORDS = new Set([
@@ -34,6 +34,8 @@ export function pageContext(hash, { project, task, agent, item } = {}) {
     route: h, projectId: 0, projectName: "", taskRef: "", agentName: "", itemName: "", section: "",
   };
   const m = /^p\/(\d+)$/.exec(parts.slice(0, 2).join("/"));
+  const agentRoute = parts[2] === "agent"; // the old #/p/3/agent/7 links open the Team tab
+  const modRoute = parts[2] === "mod"; // a mod's tab: #/p/3/mod/<slug>.<id>
   if (m) {
     ctx.projectId = Number(m[1]);
     ctx.projectName = project?.name || "";
@@ -41,6 +43,10 @@ export function pageContext(hash, { project, task, agent, item } = {}) {
       ctx.section = "settings";
       const tab = /(?:^|&)tab=(\w+)/.exec(query)?.[1];
       if (tab) ctx.section += "/" + tab;
+    } else if (agentRoute) {
+      ctx.section = "team";
+    } else if (modRoute) {
+      ctx.section = "mod";
     } else {
       ctx.section = TABS.has(parts[2]) ? parts[2] : "tasks";
     }

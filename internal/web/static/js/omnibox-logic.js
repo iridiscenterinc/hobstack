@@ -1,14 +1,15 @@
 // omnibox-logic.js: the pure part of the shared search / ask field in the top bar (omnibox.js).
-// No DOM and no imports, so it runs under `node --test scripts/jstest/`.
+// No DOM; it imports only other pure logic modules, so it runs under `node --test scripts/jstest/`.
+
+import { fold } from "./text-logic.js";
+import { looksLikeSentence } from "./assistant-logic.js";
+
+export { fold }; // other modules import it from here
 
 const MAX_TASKS = 6;
 const MAX_PROJECTS = 5;
 const MAX_RECENT = 8;
 const MAX_COMMANDS = 5;
-import { looksLikeSentence } from "./assistant-logic.js";
-
-// fold: lowercase, no diacritics ("sterge" finds "Șterge")
-export const fold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 // taskMatcher: the board's search rule. An empty text matches everything; otherwise the title (folded) contains
 // the text, or the text is a task number (T-215, t215, 215).

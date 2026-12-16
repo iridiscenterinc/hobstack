@@ -21,3 +21,10 @@ test("pageContext", () => {
   assert.equal(pageContext("#/", {}).section, "projects");
   assert.equal(pageContext("", undefined).route, "#/");
 });
+
+test("pageContext: old agent link and mod tab", () => {
+  const a = pageContext("#/p/3/agent/7", { agent: { name: "Rex" } });
+  assert.equal(a.section, "team");
+  assert.equal(a.agentName, "Rex");
+  assert.equal(pageContext("#/p/3/mod/hello.abc", {}).section, "mod");
+});
