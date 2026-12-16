@@ -1349,6 +1349,12 @@ button.lib-title { background: none; border: 0; padding: 0; font-family: inherit
 .lib-uses.recent li { grid-template-columns: 90px minmax(0, 1fr) minmax(0, max-content) auto; }
 .lib-uses.recent a { text-decoration: none; }
 .lib-uses.recent a:hover { text-decoration: underline; }
+.lib-h + .lib-uses, .lib-h + .hint { margin-top: 10px; }
+.lib-uses.installed li { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
+.lib-uses.installed .lib-use-project { text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-uses.installed .lib-use-project:hover { text-decoration: underline; }
+.lib-uses.installed .mono { font-size: 13px; }
+.lib-uses.installed .label-tag.on { color: var(--teal); border-color: var(--teal-line); background: var(--teal-bg); }
 .lib-use-project { color: var(--soft); overflow-wrap: anywhere; }
 .lib-use-title { overflow-wrap: anywhere; }
 .lib-text { margin: 0; color: var(--soft); line-height: 1.6; }
@@ -1401,6 +1407,8 @@ button.lib-title { background: none; border: 0; padding: 0; font-family: inherit
   .lib-table th:nth-child(2), .lib-table td:nth-child(2) { display: none; }
   .lib-uses li { grid-template-columns: 60px minmax(0, 1fr); }
   .lib-uses li > :last-child { grid-column: 2; }
+  .lib-uses.installed li { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .lib-uses.installed li > :last-child { grid-column: auto; }
   .lib-uses.recent li { grid-template-columns: 60px max-content minmax(0, 1fr); row-gap: 4px; }
   .lib-uses.recent li > .lib-use-title { grid-column: 2 / -1; }
   .lib-uses.recent li > .lib-use-project { grid-column: 2; font-size: 13px; }

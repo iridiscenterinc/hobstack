@@ -410,9 +410,11 @@ export async function libraryItemView(root, id, tab) {
         : el("p", { class: "hint" }, "Not used yet."));
     if (d.installedIn.length) {
       box.append(el("h3", { class: "lib-h spaced" }, "Installed in"),
-        el("ul", { class: "lib-uses" }, d.installedIn.map((i) => el("li", {},
-          el("a", { href: `#/p/${i.projectId}` }, i.project || `Project ${i.projectId}`),
-          el("span", { class: "muted" }, "v" + i.version), el("span", { class: "muted" }, i.enabled ? "on" : "off")))));
+        // own grid: the project name takes the free width (the shared .lib-uses grid has a 90px first column for T-N)
+        el("ul", { class: "lib-uses installed" }, d.installedIn.map((i) => el("li", {},
+          el("a", { class: "lib-use-project", href: `#/p/${i.projectId}` }, i.project || `Project ${i.projectId}`),
+          el("span", { class: "muted mono" }, "v" + i.version),
+          el("span", { class: "label-tag" + (i.enabled ? " on" : "") }, i.enabled ? "On" : "Off")))));
     }
     return box;
   }
