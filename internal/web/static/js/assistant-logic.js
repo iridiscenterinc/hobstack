@@ -1,0 +1,63 @@
+// assistant-logic.js: the pure rules that route the ⌘K text to the assistant and describe the page it is asked on.
+// No DOM; the folding helper comes from omnibox-logic.js. Tested by scripts/jstest/assistant.test.mjs.
+import { fold } from "./omnibox-logic.js";
+
+// ASK_WORDS: first words (folded, English + Romanian) that make a longer text an instruction or a question.
+export const ASK_WORDS = new Set([
+  "how", "where", "why", "what", "which", "can", "could", "should", "install", "add", "change", "set", "show", "open",
+  "remove", "delete", "create", "make", "help", "explain",
+  "cum", "unde", "de", "ce", "care", "poti", "instaleaza", "adauga", "schimba", "seteaza", "arata", "deschide",
+  "sterge", "creeaza", "fa", "ajuta", "explica",
+]);
+
+// looksLikeSentence: true when the text ends with "?", or has 4+ words and starts with an ask word.
+// Short names ("SelfAWB API tests", "Fix login page") stay a search.
+export function looksLikeSentence(text) {
+  const t = String(text || "").trim();
+  if (!t) return false;
+  if (t.endsWith("?")) return true;
+  const words = t.split(/\s+/);
+  return words.length >= 4 && ASK_WORDS.has(fold(words[0]));
+}
+
+const TABS = new Set(["tasks", "team", "files", "memory", "map", "brainstorm", "stats", "hooks"]);
+
+// pageContext: what the assistant is told about the page (assistant.Page without clientId).
+// hash = location.hash; known = the objects the page already has ({project:{id,name}, task:{ref|number}, agent:{name}, item:{name}}).
+// Unknown values are "" / 0.
+export function pageContext(hash, { project, task, agent, item } = {}) {
+  const h = String(hash || "#/");
+  const path = h.split("?")[0];
+  const query = h.includes("?") ? h.slice(h.indexOf("?") + 1) : "";
+  const parts = path.replace(/^#\/?/, "").split("/").filter(Boolean);
+  const ctx = {
+    route: h, projectId: 0, projectName: "", taskRef: "", agentName: "", itemName: "", section: "",
+  };
+  const m = /^p\/(\d+)$/.exec(parts.slice(0, 2).join("/"));
+  if (m) {
+    ctx.projectId = Number(m[1]);
+    ctx.projectName = project?.name || "";
+    if (parts[2] === "edit") {
+      ctx.section = "settings";
+      const tab = /(?:^|&)tab=(\w+)/.exec(query)?.[1];
+      if (tab) ctx.section += "/" + tab;
+    } else {
+      ctx.section = TABS.has(parts[2]) ? parts[2] : "tasks";
+    }
+    const overlay = /(?:^|&)task=(\d+)/.test(query) || (ctx.section === "tasks" && /^\d+$/.test(parts[3] || ""));
+    if (overlay && task) ctx.taskRef = task.ref || (task.number ? "T-" + task.number : "");
+    if (ctx.section === "team" && agent) ctx.agentName = agent.name || "";
+  } else if (parts[0] === "library") {
+    ctx.section = parts[1] === "item" ? "library/item" : "library" + (parts[1] ? "/" + parts[1] : "");
+    if (parts[1] === "item" && item) ctx.itemName = item.name || "";
+  } else if (parts[0] === "settings") {
+    ctx.section = "settings" + (parts[1] ? "/" + parts[1] : "");
+  } else if (parts[0] === "mods" || parts[0] === "gallery") {
+    ctx.section = "mods";
+  } else if (parts[0] === "setup" || parts[0] === "new") {
+    ctx.section = "new-project";
+  } else if (!parts.length) {
+    ctx.section = "projects";
+  }
+  return ctx;
+}

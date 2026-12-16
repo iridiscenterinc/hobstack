@@ -5,6 +5,7 @@ const MAX_TASKS = 6;
 const MAX_PROJECTS = 5;
 const MAX_RECENT = 8;
 const MAX_COMMANDS = 5;
+import { looksLikeSentence } from "./assistant-logic.js";
 
 // fold: lowercase, no diacritics ("sterge" finds "Șterge")
 export const fold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -43,10 +44,11 @@ export function rankProjects(projects, q, recent, currentId) {
 // omniRows: what the dropdown shows for the text q.
 //   empty text   -> the recent projects (max 8)
 //   with text    -> the current project's tasks (open ones first, then Done by most recent; max 6), then projects (max 5)
+//   ask: true    -> an "ask" row first (no match, or the text reads as a sentence), the send row last
 //   no match     -> one "send" row to the root lead (root = {id, name}), or "none" without one
 // commands: the mods' commands that fit the page ({title, words?}); with text, the ones whose title or words contain
 // it (folded) come first, max 5.
-export function omniRows({ q, tasks = [], projects = [], recent = [], currentId = null, root = null, commands = [] }) {
+export function omniRows({ q, tasks = [], projects = [], recent = [], currentId = null, root = null, commands = [], ask = false }) {
   const text = String(q || "").trim();
   if (!text) {
     return rankProjects(projects, "", recent, currentId).slice(0, MAX_RECENT).map((project) => ({ kind: "project", project }));
@@ -63,6 +65,9 @@ export function omniRows({ q, tasks = [], projects = [], recent = [], currentId 
     ...[...open, ...done].slice(0, MAX_TASKS).map((task) => ({ kind: "task", task })),
     ...rankProjects(projects, text, recent, currentId).slice(0, MAX_PROJECTS).map((project) => ({ kind: "project", project })),
   ];
+  // with the assistant: an "ask" row first when nothing matches or the text reads as a sentence; the send row stays last
+  const askRow = ask && (!rows.length || looksLikeSentence(text)) ? [{ kind: "ask", text }] : [];
+  if (askRow.length) return [...askRow, ...rows, ...(root ? [{ kind: "send", text, root }] : [])];
   if (rows.length) return rows;
   return root ? [{ kind: "send", text, root }] : [{ kind: "none" }];
 }
@@ -74,6 +79,7 @@ export function enterAction(rows, active, { newTab = false } = {}) {
   switch (row.kind) {
     case "task": return { type: "task", id: row.task.id };
     case "project": return { type: "project", id: row.project.id, newTab };
+    case "ask": return { type: "ask", text: row.text };
     case "send": return { type: "send", text: row.text, agentId: row.root.id };
     case "command": return { type: "command", command: row.command };
     default: return null;

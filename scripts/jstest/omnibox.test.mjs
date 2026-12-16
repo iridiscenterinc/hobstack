@@ -76,3 +76,18 @@ test("commands: matched with fold on the title and words, first, max 5; none wit
   assert.equal(omniRows({ q: "", projects: [], commands }).length, 0);
   assert.deepEqual(enterAction(ship, 0), { type: "command", command: commands[1] });
 });
+
+test("ask row: first on no match or a sentence, send last; unchanged without ask", () => {
+  const root = { id: 7, name: "Atlas" };
+  const none = omniRows({ q: "refactor auth", projects: [], currentId: 1, root, ask: true });
+  assert.deepEqual(none, [{ kind: "ask", text: "refactor auth" }, { kind: "send", text: "refactor auth", root }]);
+  const tasks = [{ id: 1, number: 1, title: "how to add a hook docs", status: "queued" }];
+  const s = omniRows({ q: "how to add a hook", tasks, projects: [], currentId: 1, root, ask: true });
+  assert.deepEqual(s.map((r) => r.kind), ["ask", "task", "send"]);
+  const one = omniRows({ q: "hook", tasks, projects: [], currentId: 1, root, ask: true });
+  assert.deepEqual(one.map((r) => r.kind), ["task"]);
+  assert.deepEqual(omniRows({ q: "refactor auth", projects: [], currentId: 1, root: null, ask: true }), [{ kind: "ask", text: "refactor auth" }]);
+  assert.deepEqual(omniRows({ q: "refactor auth", projects: [], currentId: 1, root }), [{ kind: "send", text: "refactor auth", root }]);
+  assert.deepEqual(enterAction(none, 0), { type: "ask", text: "refactor auth" });
+  assert.deepEqual(enterAction(none, 1, { newTab: true }), { type: "send", text: "refactor auth", agentId: 7 });
+});
