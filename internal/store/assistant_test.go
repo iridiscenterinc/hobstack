@@ -50,6 +50,12 @@ func TestAssistantNewChatHidesOld(t *testing.T) {
 	if err := s.SetAssistantSession("sess-1", "hash"); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.SetAssistantContext(42000); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := s.AssistantState(); st.ContextTokens != 42000 {
+		t.Fatalf("context = %d, want 42000", st.ContextTokens)
+	}
 	if err := s.AssistantNewChat(); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +67,7 @@ func TestAssistantNewChatHidesOld(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.ChatFrom <= last || st.SessionID != "" {
+	if st.ChatFrom <= last || st.SessionID != "" || st.ContextTokens != 0 {
 		t.Fatalf("state: %+v (last old id %d)", st, last)
 	}
 	got, _ := s.AssistantMessages(st.ChatFrom, 50)

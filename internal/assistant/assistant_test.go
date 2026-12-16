@@ -602,3 +602,56 @@ func TestSettingsChangedPublishes(t *testing.T) {
 		t.Fatalf("status: %+v", st)
 	}
 }
+
+func TestContextLimitStartsFreshSession(t *testing.T) {
+	e := newEnv(t)
+	e.m.Send("first question", Page{})
+	e.f.finish(0, runner.Outcome{Status: "done", Result: "first answer", SessionID: "s-1", ContextTokens: 60_000})
+	st, _ := e.st.AssistantState()
+	if st.SessionID != "" || st.ContextTokens != 0 {
+		t.Fatalf("over the default 50K the session is dropped: %+v", st)
+	}
+	msgs := e.messages(t)
+	if last := msgs[len(msgs)-1]; last.Role != "event" || !strings.Contains(last.Text, "Context reached 60K tokens") {
+		t.Fatalf("event row: %+v", last)
+	}
+	if s := e.m.Status(); s.Context != 0 || s.ContextLimit != 50_000 {
+		t.Fatalf("status: %+v", s)
+	}
+
+	// the next run is a fresh session with a short recap of the conversation
+	e.m.Send("second question", Page{})
+	spec := e.f.specs[1]
+	if strings.Contains(strings.Join(spec.Args, " "), "--resume") {
+		t.Fatalf("fresh session resumed: %v", spec.Args)
+	}
+	for _, want := range []string{"This is a fresh session", "- User: first question", "- You: first answer", "second question"} {
+		if !strings.Contains(spec.Prompt, want) {
+			t.Fatalf("turn lacks %q:\n%s", want, spec.Prompt)
+		}
+	}
+	if strings.Contains(spec.Prompt, "- User: second question") {
+		t.Fatalf("the message being answered is in the recap:\n%s", spec.Prompt)
+	}
+
+	// under the limit: the session is kept and resumed, no recap
+	e.f.finish(1, runner.Outcome{Status: "done", Result: "second answer", SessionID: "s-2", ContextTokens: 12_000})
+	if st, _ := e.st.AssistantState(); st.SessionID != "s-2" || st.ContextTokens != 12_000 {
+		t.Fatalf("state under the limit: %+v", st)
+	}
+	if s := e.m.Status(); s.Context != 12_000 {
+		t.Fatalf("status context: %+v", s)
+	}
+	e.m.Send("third", Page{})
+	spec = e.f.specs[2]
+	if !strings.Contains(strings.Join(spec.Args, " "), "--resume s-2") || strings.Contains(spec.Prompt, "fresh session") {
+		t.Fatalf("resumed run: %v\n%s", spec.Args, spec.Prompt)
+	}
+
+	// "never" (-1): a big context keeps the session
+	e.prefs.ContextLimit = -1
+	e.f.finish(2, runner.Outcome{Status: "done", Result: "x", SessionID: "s-3", ContextTokens: 400_000})
+	if st, _ := e.st.AssistantState(); st.SessionID != "s-3" || st.ContextTokens != 400_000 {
+		t.Fatalf("never: %+v", st)
+	}
+}

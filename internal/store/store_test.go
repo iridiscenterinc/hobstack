@@ -63,8 +63,8 @@ func TestOpenAppliesMigrationsOnce(t *testing.T) {
 		if err := s.db.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 			t.Fatal(err)
 		}
-		if v != 62 {
-			t.Fatalf("user_version = %d, want 62", v)
+		if v != 63 {
+			t.Fatalf("user_version = %d, want 63", v)
 		}
 		s.Close()
 	}

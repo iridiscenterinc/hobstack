@@ -20,6 +20,7 @@ type AssistantState struct {
 	SpendMonth    string  `json:"spendMonth"` // "2026-12"
 	SpendMonthUSD float64 `json:"spendMonthUsd"`
 	SpendTotalUSD float64 `json:"spendTotalUsd"`
+	ContextTokens int64   `json:"contextTokens"` // the context at the end of the last run; 0 = unknown or a fresh session
 }
 
 // AddAssistantMessage saves a message and sets its ID and CreatedAt.
@@ -61,9 +62,10 @@ func (s *Store) AssistantMessages(fromID int64, limit int) ([]AssistantMessage, 
 // AssistantState reads the single state row (created by the migration).
 func (s *Store) AssistantState() (AssistantState, error) {
 	var st AssistantState
-	err := s.db.QueryRow(`SELECT session_id, system_hash, chat_from, spend_month, spend_month_usd, spend_total_usd
-		FROM assistant_state WHERE id = 1`).
-		Scan(&st.SessionID, &st.SystemHash, &st.ChatFrom, &st.SpendMonth, &st.SpendMonthUSD, &st.SpendTotalUSD)
+	err := s.db.QueryRow(`SELECT session_id, system_hash, chat_from, spend_month, spend_month_usd, spend_total_usd,
+		context_tokens FROM assistant_state WHERE id = 1`).
+		Scan(&st.SessionID, &st.SystemHash, &st.ChatFrom, &st.SpendMonth, &st.SpendMonthUSD, &st.SpendTotalUSD,
+			&st.ContextTokens)
 	return st, err
 }
 
@@ -73,10 +75,16 @@ func (s *Store) SetAssistantSession(sessionID, systemHash string) error {
 	return err
 }
 
+// SetAssistantContext saves the context size at the end of the last run (0 = a fresh session).
+func (s *Store) SetAssistantContext(tokens int64) error {
+	_, err := s.db.Exec(`UPDATE assistant_state SET context_tokens = ? WHERE id = 1`, tokens)
+	return err
+}
+
 // AssistantNewChat drops the Claude session and hides the old messages (they stay saved):
 // the visible chat starts at the next message id.
 func (s *Store) AssistantNewChat() error {
-	_, err := s.db.Exec(`UPDATE assistant_state SET session_id = '', system_hash = '',
+	_, err := s.db.Exec(`UPDATE assistant_state SET session_id = '', system_hash = '', context_tokens = 0,
 		chat_from = (SELECT COALESCE(MAX(id), 0) + 1 FROM assistant_messages) WHERE id = 1`)
 	return err
 }

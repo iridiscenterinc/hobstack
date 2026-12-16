@@ -99,7 +99,17 @@ type Status struct {
 	StartedAt time.Time `json:"startedAt,omitzero"`
 	Error     string    `json:"error,omitempty"` // why the last run could not start or failed; cleared by the next run
 	Mode      string    `json:"mode"`
+	// the context at the end of the last run, and the limit after which the next message starts a fresh session
+	// (0 = never); the panel draws them as a chip
+	Context      int64 `json:"context"`
+	ContextLimit int64 `json:"contextLimit"`
 }
+
+// recapMessages / recapChars: how much of the visible chat a fresh session gets in its first turn.
+const (
+	recapMessages = 6
+	recapChars    = 400
+)
 
 type run struct {
 	id, token string
@@ -272,6 +282,12 @@ func (m *Manager) start(r *run) error {
 		return err
 	}
 	t := turn(pageOf(r.msgs[len(r.msgs)-1]), p.Mode, r.msgs)
+	if !resumes(state) {
+		// a fresh session (the context limit, a new system prompt): the last messages keep the thread going
+		if recap := m.recap(state.ChatFrom, r.msgs); recap != "" {
+			t = recap + "\n\n" + t
+		}
+	}
 	spec := runner.Spec{ID: r.id, Key: "assistant", Dir: m.d.Dir, Args: m.args(r, p, state), Prompt: t, Env: env}
 	_, err = m.d.Starter.Start(spec, func(o runner.Outcome) { m.finish(r, o) })
 	return err
@@ -300,7 +316,7 @@ func (m *Manager) args(r *run, p appprefs.Assistant, state store.AssistantState)
 	if p.Effort != "" {
 		out = append(out, "--effort", p.Effort)
 	}
-	if state.SessionID != "" && state.SystemHash == systemHash() {
+	if resumes(state) {
 		out = append(out, "--resume", state.SessionID)
 	}
 	return append(out,
@@ -311,6 +327,50 @@ func (m *Manager) args(r *run, p appprefs.Assistant, state store.AssistantState)
 		"--mcp-config", prompt.MCPConfig(m.d.BaseURL+"/mcp/"+r.token, nil),
 		"--strict-mcp-config",
 	)
+}
+
+// resumes: the next run continues the saved session (one started with another system prompt is not resumed).
+func resumes(state store.AssistantState) bool {
+	return state.SessionID != "" && state.SystemHash == systemHash()
+}
+
+// recap: the last visible messages before the ones this run answers, cut short, for a run that starts a fresh
+// session ("" = nothing earlier).
+func (m *Manager) recap(chatFrom int64, answering []store.AssistantMessage) string {
+	rows, err := m.d.DB.AssistantMessages(chatFrom, 50)
+	if err != nil {
+		return ""
+	}
+	skip := map[int64]bool{}
+	for _, a := range answering {
+		skip[a.ID] = true
+	}
+	var keep []store.AssistantMessage
+	for _, row := range rows {
+		if !skip[row.ID] && (row.Role == "user" || row.Role == "assistant") {
+			keep = append(keep, row)
+		}
+	}
+	if len(keep) == 0 {
+		return ""
+	}
+	if len(keep) > recapMessages {
+		keep = keep[len(keep)-recapMessages:]
+	}
+	var b strings.Builder
+	b.WriteString("This is a fresh session. The last messages of this conversation, cut short:")
+	for _, row := range keep {
+		who := "User"
+		if row.Role == "assistant" {
+			who = "You"
+		}
+		text := strings.Join(strings.Fields(row.Text), " ")
+		if r := []rune(text); len(r) > recapChars {
+			text = string(r[:recapChars]) + "…"
+		}
+		b.WriteString("\n- " + who + ": " + text)
+	}
+	return b.String()
 }
 
 // drop forgets the run; called with m.mu held
@@ -340,8 +400,17 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 	if timedOut && o.Status != "done" {
 		text, errText = TimeoutAnswer, TimeoutAnswer
 	}
+	fresh := "" // the event row when the context passed the limit
 	if o.Status == "done" && o.SessionID != "" {
 		_ = m.d.DB.SetAssistantSession(o.SessionID, systemHash())
+		if limit := m.prefs().ContextCap(); limit > 0 && o.ContextTokens > limit {
+			// the next message starts a fresh session, with a short recap (start)
+			_ = m.d.DB.SetAssistantSession("", "")
+			_ = m.d.DB.SetAssistantContext(0)
+			fresh = fmt.Sprintf("Context reached %s tokens; the next message starts a fresh session.", kTokens(o.ContextTokens))
+		} else if o.ContextTokens > 0 {
+			_ = m.d.DB.SetAssistantContext(o.ContextTokens)
+		}
 	}
 	if o.CostUSD > 0 {
 		_ = m.d.DB.AddAssistantSpend(o.CostUSD, time.Now()) // never a project's Total cost
@@ -349,6 +418,12 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 	msg := store.AssistantMessage{Role: "assistant", Text: text, RunID: r.id}
 	if m.d.DB.AddAssistantMessage(&msg) == nil {
 		m.publish("message", msg)
+	}
+	if fresh != "" {
+		ev := store.AssistantMessage{Role: "event", Text: fresh, RunID: r.id}
+		if m.d.DB.AddAssistantMessage(&ev) == nil {
+			m.publish("message", ev)
+		}
 	}
 	m.mu.Lock()
 	m.drop(r)
@@ -420,10 +495,14 @@ func (m *Manager) SettingsChanged(p appprefs.Assistant) {
 }
 
 func (m *Manager) Status() Status {
-	mode := m.prefs().Mode
+	p := m.prefs()
+	var ctx int64
+	if state, err := m.d.DB.AssistantState(); err == nil {
+		ctx = state.ContextTokens
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	st := Status{Error: m.lastErr, Mode: mode}
+	st := Status{Error: m.lastErr, Mode: p.Mode, Context: ctx, ContextLimit: p.ContextCap()}
 	if m.cur != nil {
 		st.Working, st.StartedAt = true, m.cur.startedAt
 	}
@@ -438,6 +517,14 @@ func redactText(s string) string {
 		s = strings.ReplaceAll(s, strings.ReplaceAll(home, `\`, `\\`), "~")
 	}
 	return redact.Line(s, home)
+}
+
+// kTokens: 52300 -> "52K"
+func kTokens(n int64) string {
+	if n < 1000 {
+		return fmt.Sprint(n)
+	}
+	return fmt.Sprintf("%dK", (n+500)/1000)
 }
 
 func firstLine(s string) string {

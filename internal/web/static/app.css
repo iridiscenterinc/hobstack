@@ -2775,6 +2775,9 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 .hsa-chip.unset { color: var(--amber); border-color: var(--amber-line); }
 .hsa-icon-btn { width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 600 16px var(--sans);
   cursor: pointer; display: grid; place-items: center; list-style: none; flex: none; }
+/* the session's context against the fresh-session limit, right above the compose row */
+.hsa-context { display: flex; justify-content: flex-end; padding: 2px 12px 8px; flex: none; }
+.hsa-context:empty { display: none; }
 .hsa-icon-btn::-webkit-details-marker { display: none; }
 .hsa-icon-btn:hover, .hsa-menu[open] > .hsa-icon-btn { background: var(--card); color: var(--text); }
 .hsa-menu { position: relative; }

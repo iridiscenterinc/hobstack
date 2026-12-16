@@ -30,8 +30,11 @@ assistant), installing an MCP server that runs a command, installing a skill, an
 
 ## More
 - **New chat** starts a fresh conversation; earlier messages stay saved.
-- Settings → Assistant also has Model, Effort, Claude account, Show the floating button (off: only ⌘K opens it), Spend
-  (this month / all time) and New chat.
+- Settings → Assistant also has Model, Effort, Claude account, Start a fresh session after, Show the floating button (off:
+  only ⌘K opens it), Spend (this month / all time) and New chat.
+- **Start a fresh session after** (25K, 50K by default, 100K, 200K tokens or Never): the CONTEXT chip above the message
+  field shows how big the conversation is. Past the limit, the next message starts a fresh Claude session that gets a short
+  recap of the last messages; the chat in the panel stays. A smaller context is cheaper and faster.
   Its cost is not counted in any project's Total cost.
 - If it cannot start (Claude not installed or not signed in), see Claude accounts.
 - If the Claude account chosen in Settings → Assistant was deleted, it says so: choose another account there.

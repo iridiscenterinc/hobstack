@@ -140,7 +140,7 @@ func (s *Server) assistantNewChat(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// putAssistantSettings: PUT /api/assistant/settings {mode?, model?, effort?, accountId?, hidden?}. Only the
+// putAssistantSettings: PUT /api/assistant/settings {mode?, model?, effort?, accountId?, hidden?, contextLimit?}. Only the
 // given fields change; every other field of app.json stays as it was.
 func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 	if !s.assistantReady(w) {
@@ -156,6 +156,8 @@ func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 		Effort    *string `json:"effort"`
 		AccountID *int64  `json:"accountId"`
 		Hidden    *bool   `json:"hidden"`
+		// -1 = never, 0 = the default (50K), else 10000..1000000 tokens
+		ContextLimit *int64 `json:"contextLimit"`
 	}
 	if err := decode(r, &in); err != nil {
 		fail(w, err)
@@ -163,6 +165,12 @@ func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Mode != nil {
 		if err := (&appprefs.Assistant{Mode: *in.Mode}).Clean(); err != nil {
+			fail(w, badRequest(err.Error()))
+			return
+		}
+	}
+	if in.ContextLimit != nil {
+		if err := (&appprefs.Assistant{ContextLimit: *in.ContextLimit}).Clean(); err != nil {
 			fail(w, badRequest(err.Error()))
 			return
 		}
@@ -201,6 +209,9 @@ func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if in.Hidden != nil {
 			a.Hidden = *in.Hidden
+		}
+		if in.ContextLimit != nil {
+			a.ContextLimit = *in.ContextLimit
 		}
 		p.Assistant = &a
 		out = a

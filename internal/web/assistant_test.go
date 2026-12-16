@@ -113,7 +113,7 @@ func TestAssistantNewChatConflict(t *testing.T) {
 func TestAssistantSettingsValidation(t *testing.T) {
 	e, root := asstEnv(t)
 	for _, body := range []map[string]any{
-		{"mode": "bogus"}, {"model": "nope-9"}, {"effort": "extreme"}, {"accountId": 999},
+		{"mode": "bogus"}, {"model": "nope-9"}, {"effort": "extreme"}, {"accountId": 999}, {"contextLimit": 500},
 	} {
 		if code, raw := e.do(t, "PUT", "/api/assistant/settings", body); code != 400 {
 			t.Fatalf("%v = %d %s, want 400", body, code, raw)
@@ -126,9 +126,10 @@ func TestAssistantSettingsValidation(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("good = %d %s", code, raw)
 	}
-	code, _ = e.do(t, "PUT", "/api/assistant/settings", map[string]any{"hidden": true})
+	code, _ = e.do(t, "PUT", "/api/assistant/settings", map[string]any{"hidden": true, "contextLimit": 100000})
 	p := appprefs.Load(root)
-	if code != 200 || p.Assistant == nil || p.Assistant.Mode != "mixed" || p.Assistant.Effort != "high" || !p.Assistant.Hidden {
+	if code != 200 || p.Assistant == nil || p.Assistant.Mode != "mixed" || p.Assistant.Effort != "high" || !p.Assistant.Hidden ||
+		p.Assistant.ContextLimit != 100000 {
 		t.Fatalf("saved = %+v", p.Assistant)
 	}
 	if p.NotifyDone == nil || !*p.NotifyDone {

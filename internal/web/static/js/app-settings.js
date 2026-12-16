@@ -223,6 +223,15 @@ export function assistantSettings() {
         ? el("option", { value: String(p.accountId) }, "(deleted account)") : null);
     account.value = String(p.accountId || 0);
 
+    // the context limit: -1 = never, 0 = the default (50K); a value set by hand elsewhere still shows
+    const limits = [[25000, "25K tokens"], [0, "50K tokens (default)"], [100000, "100K tokens"], [200000, "200K tokens"], [-1, "Never"]];
+    const cur = Number(p.contextLimit) || 0;
+    const context = el("select", { class: "select-small", "aria-label": "Start a fresh session after", disabled: busy,
+      onchange: (e) => put({ contextLimit: Number(e.target.value) }) },
+      limits.map(([v, label]) => el("option", { value: String(v) }, label)),
+      limits.some(([v]) => v === cur) ? null : el("option", { value: String(cur) }, `${Math.round(cur / 1000)}K tokens`));
+    context.value = String(cur);
+
     const usd = (n) => "$" + (Number(n) || 0).toFixed(2);
     const sp = d.spend || {};
     fill(box,
@@ -235,7 +244,8 @@ export function assistantSettings() {
       el("div", { class: "set-group" },
         settingRow("Model", "The Claude model that answers. Sonnet by default.", model),
         settingRow("Effort", "How hard it thinks before answering. Higher is better on hard questions, but slower and costs more. Default lets Claude Code choose.", effort),
-        settingRow("Claude account", "Default uses the Claude Code you are signed in with. Add other accounts in Settings → Claude accounts.", account)),
+        settingRow("Claude account", "Default uses the Claude Code you are signed in with. Add other accounts in Settings → Claude accounts.", account),
+        settingRow("Start a fresh session after", "When the conversation's context passes this size, the next message starts a fresh Claude session with a short recap of the last messages. A smaller context is cheaper and faster. The chat itself stays.", context)),
       el("h3", { class: "set-sub" }, "Panel"),
       el("div", { class: "set-group" },
         settingRow("Show the floating button", "The round ✦ button at the bottom right of every page. Off: only ⌘K opens the assistant.",

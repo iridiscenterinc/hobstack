@@ -71,15 +71,35 @@ type Assistant struct {
 	Effort    string `json:"effort,omitempty"`
 	AccountID int64  `json:"accountId,omitempty"` // 0 = Default
 	Hidden    bool   `json:"hidden,omitempty"`    // true = no floating button (Cmd+K still opens it)
+	// past this many context tokens the next message starts a fresh Claude session; 0 = the default, -1 = never
+	ContextLimit int64 `json:"contextLimit,omitempty"`
 }
 
-// Clean checks the mode; the model is checked by the caller (models.Valid).
+// DefaultAssistantContext: the context limit when Settings → Assistant has none.
+const DefaultAssistantContext = 50_000
+
+// ContextCap: the context limit in effect (0 = never start a fresh session by itself).
+func (a Assistant) ContextCap() int64 {
+	switch {
+	case a.ContextLimit < 0:
+		return 0
+	case a.ContextLimit == 0:
+		return DefaultAssistantContext
+	}
+	return a.ContextLimit
+}
+
+// Clean checks the mode and the context limit; the model is checked by the caller (models.Valid).
 func (a *Assistant) Clean() error {
 	switch a.Mode {
 	case "", AssistantAsk, AssistantMixed, AssistantDirect:
-		return nil
+	default:
+		return errors.New("mode must be ask, mixed or direct")
 	}
-	return errors.New("mode must be ask, mixed or direct")
+	if a.ContextLimit != 0 && a.ContextLimit != -1 && (a.ContextLimit < 10_000 || a.ContextLimit > 1_000_000) {
+		return errors.New("contextLimit must be -1 (never), 0 (the default) or 10000 to 1000000 tokens")
+	}
+	return nil
 }
 
 // Appearance: the user's layout choices; an empty value = what the theme says.

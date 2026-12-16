@@ -131,3 +131,22 @@ func TestAssistantClean(t *testing.T) {
 		t.Fatal("auto should be refused")
 	}
 }
+
+func TestAssistantContextLimit(t *testing.T) {
+	for _, c := range []struct {
+		limit, cap int64
+	}{{0, DefaultAssistantContext}, {-1, 0}, {25_000, 25_000}, {1_000_000, 1_000_000}} {
+		a := Assistant{ContextLimit: c.limit}
+		if err := a.Clean(); err != nil {
+			t.Fatalf("limit %d: %v", c.limit, err)
+		}
+		if got := a.ContextCap(); got != c.cap {
+			t.Fatalf("limit %d: cap %d, want %d", c.limit, got, c.cap)
+		}
+	}
+	for _, bad := range []int64{-2, 5, 9_999, 1_000_001} {
+		if err := (&Assistant{ContextLimit: bad}).Clean(); err == nil {
+			t.Fatalf("limit %d should be refused", bad)
+		}
+	}
+}

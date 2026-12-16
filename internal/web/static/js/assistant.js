@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { el, toast } from "./ui.js";
+import { el, toast, contextChip } from "./ui.js";
 import { renderMarkdown, userText } from "./md.js";
 import { cachedProjects } from "./project-cache.js";
 import { pageContext, splitRoutes, isRoute } from "./assistant-logic.js";
@@ -165,6 +165,7 @@ function build() {
   const working = el("div", { class: "hsa-working", hidden: true },
     el("span", { class: "hsa-spinner", "aria-hidden": "true" }), el("span", {}, "working…"), stopBtn);
   const modeCard = el("div", { class: "hsa-modes", hidden: true });
+  const ctx = el("span", { class: "hsa-context" });
   const chip = el("button", { type: "button", class: "hsa-chip", title: "How freely it acts · Settings → Assistant",
     onclick: () => { location.hash = "#/settings/assistant"; } });
   const menu = el("details", { class: "hsa-menu" },
@@ -185,6 +186,7 @@ function build() {
     list,
     working,
     modeCard,
+    ctx,
     el("div", { class: "hsa-compose" }, input, sendBtn));
   const dot = el("span", { class: "hsa-unread", hidden: true, "aria-hidden": "true" });
   const button = el("button", { type: "button", class: "hs-assistant-button", "aria-label": "Ask HobStack", title: "Ask HobStack",
@@ -201,7 +203,7 @@ function build() {
   });
   document.addEventListener("click", (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
 
-  s.ui = { panel, button, dot, list, working, modeCard, chip, expandBtn, input, sendBtn };
+  s.ui = { panel, button, dot, list, working, modeCard, chip, ctx, expandBtn, input, sendBtn };
   document.body.append(button, panel);
   setExpanded(!!readState().expanded, false);
   watchPlacement();
@@ -282,6 +284,9 @@ function render() {
   dot.hidden = !s.unread;
   chip.textContent = modeLabel(s.prefs.mode);
   chip.classList.toggle("unset", !s.prefs.mode);
+  // the context of the session, against the limit after which a fresh session starts
+  s.ui.ctx.replaceChildren(contextChip(s.status.context, s.status.contextLimit, s.status.contextLimit,
+    "The conversation's context. Past the limit (Settings → Assistant) the next message starts a fresh session.") || "");
 
   const rows = [];
   if (!s.messages.length) rows.push(emptyNode());
