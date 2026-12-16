@@ -76,19 +76,11 @@ func TestBrainstormAnswerOnce(t *testing.T) {
 	if err := s.FinishCard(q.ID, CardIdea, "t", "x", "", nil); !errors.Is(err, ErrConflict) {
 		t.Fatalf("finish twice: %v", err)
 	}
-	open, _ := s.OpenQuestions(p.ID)
-	if open[tp.ID] != 1 {
-		t.Fatalf("open = %v", open)
-	}
 	if err := s.AnswerCard(q.ID, "Yes"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.AnswerCard(q.ID, "No"); !errors.Is(err, ErrConflict) {
 		t.Fatalf("second answer: %v", err)
-	}
-	open, _ = s.OpenQuestions(p.ID)
-	if open[tp.ID] != 0 {
-		t.Fatalf("open = %v", open)
 	}
 	got, _ := s.GetCard(q.ID)
 	if got.Answer != "Yes" || len(got.Options) != 2 {
@@ -292,40 +284,5 @@ func TestEditCard(t *testing.T) {
 	}
 	if err := s.EditCard(a.ID, "x", "y"); !errors.Is(err, ErrConflict) {
 		t.Fatalf("normal: %v", err)
-	}
-}
-
-func TestMergedSources(t *testing.T) {
-	s := newStore(t)
-	p, lead := newProject(t, s)
-	tp := newTopic(t, s, p.ID, "Ideas", lead.ID)
-	r := BrainstormRound{TopicID: tp.ID, Text: "r"}
-	if _, err := s.AddRound(&r, nil); err != nil {
-		t.Fatal(err)
-	}
-	a := combCard(t, s, tp, r.ID, lead.ID, CardDone, nil, nil)
-	b := combCard(t, s, tp, r.ID, lead.ID, CardDone, nil, nil)
-	x := combCard(t, s, tp, r.ID, lead.ID, CardDone, nil, nil)
-	c := combCard(t, s, tp, r.ID, lead.ID, CardDone, &a.ID, &b.ID)
-	d := combCard(t, s, tp, r.ID, lead.ID, CardFailed, &a.ID, &b.ID)
-	e := combCard(t, s, tp, r.ID, lead.ID, CardWaiting, &c.ID, &x.ID)
-	cards := []BrainstormCard{a, b, x, c, d, e}
-	got := MergedSources(cards)
-	want := map[int64]int64{a.ID: c.ID, b.ID: c.ID, c.ID: e.ID, x.ID: e.ID}
-	if len(got) != len(want) {
-		t.Fatalf("got %v want %v", got, want)
-	}
-	for k, v := range want {
-		if got[k] != v {
-			t.Fatalf("got %v want %v", got, want)
-		}
-	}
-	cards[3].Status = CardFailed
-	got = MergedSources(cards)
-	if _, ok := got[a.ID]; ok {
-		t.Fatalf("a is no longer used: %v", got)
-	}
-	if _, ok := got[b.ID]; ok {
-		t.Fatalf("b is no longer used: %v", got)
 	}
 }

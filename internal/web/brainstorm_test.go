@@ -109,15 +109,15 @@ func TestBrainstormRoundWithFiles(t *testing.T) {
 	var got struct {
 		Files  []store.BrainstormFile `json:"files"`
 		Rounds []struct {
-			Text  string `json:"text"`
-			Cards []struct {
-				AgentName string `json:"agentName"`
-				Busy      string `json:"busy"`
-			} `json:"cards"`
+			Text string `json:"text"`
 		} `json:"rounds"`
+		Cards []struct {
+			AgentName string `json:"agentName"`
+			Busy      string `json:"busy"`
+		} `json:"cards"`
 	}
 	json.Unmarshal(raw, &got)
-	if len(got.Files) != 1 || got.Files[0].Name != "mock.png" || len(got.Rounds) != 1 || len(got.Rounds[0].Cards) != 2 || got.Rounds[0].Cards[0].AgentName == "" {
+	if len(got.Files) != 1 || got.Files[0].Name != "mock.png" || len(got.Rounds) != 1 || len(got.Cards) != 2 || got.Cards[0].AgentName == "" {
 		t.Fatalf("detail: %s", raw)
 	}
 	dir := filepath.Join(config.ProjectBrainstormDir(e.dirs.Projects, p.ID), itoa(tp.ID))
@@ -223,68 +223,6 @@ func TestBrainstormCardConflicts(t *testing.T) {
 	}
 	if code, _ := e.do(t, "POST", "/api/brainstorm/"+itoa(tp.ID)+"/combine", map[string]any{"a": cards[0].ID, "b": cards[1].ID}); code != http.StatusNotFound && code != http.StatusMethodNotAllowed {
 		t.Fatalf("combine: %d", code)
-	}
-}
-
-// doneIdeas makes two finished ideas in the topic (a, b) and returns them.
-func (e *env) doneIdeas(t *testing.T, tp store.BrainstormTopic) (int64, int64) {
-	t.Helper()
-	_, cards, err := e.tm.NewRound(tp.ID, "go", nil, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i, c := range cards[:2] {
-		if err := e.st.FinishCard(c.ID, store.CardIdea, []string{"Alpha", "Beta"}[i], "t", "", nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return cards[0].ID, cards[1].ID
-}
-
-func TestTopicCombinedShape(t *testing.T) {
-	e := setup(t)
-	p := e.createProject(t, t.TempDir())
-	a := e.addWorker(t, p.ID, "Ana")
-	b := e.addWorker(t, p.ID, "Bob")
-	tp := e.makeTopic(t, p.ID, "S", a.ID, b.ID)
-	ia, ib := e.doneIdeas(t, tp)
-	// a combined card made before the debate (Combine is gone; old topics keep theirs)
-	first, _ := e.st.GetCard(ia)
-	comb := store.BrainstormCard{TopicID: tp.ID, RoundID: first.RoundID, AgentID: a.ID, SourceA: &ia, SourceB: &ib}
-	if err := e.st.AddCard(&comb); err != nil {
-		t.Fatal(err)
-	}
-	code, raw := e.do(t, "GET", "/api/brainstorm/"+itoa(tp.ID), nil)
-	if code != http.StatusOK {
-		t.Fatalf("get: %d %s", code, raw)
-	}
-	type cv struct {
-		ID           int64  `json:"id"`
-		MergedInto   *int64 `json:"mergedInto"`
-		CombinedFrom []struct {
-			ID    int64  `json:"id"`
-			Title string `json:"title"`
-		} `json:"combinedFrom"`
-	}
-	var got struct {
-		Rounds []struct{ Cards, Combined []cv } `json:"rounds"`
-	}
-	json.Unmarshal(raw, &got)
-	if len(got.Rounds) != 1 {
-		t.Fatalf("rounds: %s", raw)
-	}
-	r := got.Rounds[0]
-	if len(r.Cards) != 2 || len(r.Combined) != 1 || r.Combined[0].ID != comb.ID {
-		t.Fatalf("shape: %s", raw)
-	}
-	for _, c := range r.Cards {
-		if c.MergedInto == nil || *c.MergedInto != comb.ID {
-			t.Fatalf("mergedInto: %s", raw)
-		}
-	}
-	cf := r.Combined[0].CombinedFrom
-	if len(cf) != 2 || cf[0].Title != "Alpha" || cf[1].Title != "Beta" || cf[0].ID != ia {
-		t.Fatalf("combinedFrom: %s", raw)
 	}
 }
 

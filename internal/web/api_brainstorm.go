@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"hobstack/internal/config"
@@ -79,8 +80,10 @@ func checkTopicText(name, desc string) (string, string, error) {
 
 type topicView struct {
 	store.BrainstormTopic
+	// Waiting: 1 when the topic waits on the user (a dispute without a choice, or a verdict written and not accepted)
+	Waiting int `json:"waiting"`
+	// OpenQuestions: the same count under the old key, which the tab badge still reads
 	OpenQuestions int `json:"openQuestions"`
-	Waiting       int `json:"waiting"`
 }
 
 func (s *Server) listBrainstorm(w http.ResponseWriter, r *http.Request) {
@@ -98,7 +101,7 @@ func (s *Server) listBrainstorm(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	open, err := s.st.OpenQuestions(pid)
+	waiting, err := s.team.WaitingOnUser(pid)
 	if err != nil {
 		fail(w, err)
 		return
@@ -108,21 +111,19 @@ func (s *Server) listBrainstorm(w http.ResponseWriter, r *http.Request) {
 		OpenQuestions int         `json:"openQuestions"`
 	}{Topics: []topicView{}}
 	for _, t := range topics {
-		cards, err := s.st.TopicCards(t.ID)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		v := topicView{BrainstormTopic: t, OpenQuestions: open[t.ID]}
-		for _, c := range cards {
-			if c.Status == store.CardWaiting {
-				v.Waiting++
-			}
-		}
+		v := topicView{BrainstormTopic: t, Waiting: waiting[t.ID], OpenQuestions: waiting[t.ID]}
 		out.Topics = append(out.Topics, v)
-		out.OpenQuestions += v.OpenQuestions
+		out.OpenQuestions += v.Waiting
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// checkAutoRounds: the automatic rounds are 1-5.
+func checkAutoRounds(n int) error {
+	if n < 1 || n > 5 {
+		return badRequest("The automatic rounds must be 1-5.")
+	}
+	return nil
 }
 
 func (s *Server) createTopic(w http.ResponseWriter, r *http.Request) {
@@ -139,8 +140,17 @@ func (s *Server) createTopic(w http.ResponseWriter, r *http.Request) {
 		Name         string  `json:"name"`
 		Description  string  `json:"description"`
 		Participants []int64 `json:"participants"`
+		AutoRounds   *int    `json:"autoRounds"` // missing = 3
 	}
 	if err := decode(r, &in); err != nil {
+		fail(w, err)
+		return
+	}
+	auto := 3
+	if in.AutoRounds != nil {
+		auto = *in.AutoRounds
+	}
+	if err := checkAutoRounds(auto); err != nil {
 		fail(w, err)
 		return
 	}
@@ -154,7 +164,7 @@ func (s *Server) createTopic(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	t := store.BrainstormTopic{ProjectID: pid, Name: name, Description: desc, Participants: parts}
+	t := store.BrainstormTopic{ProjectID: pid, Name: name, Description: desc, Participants: parts, AutoRounds: auto}
 	if err := s.st.CreateTopic(&t); errors.Is(err, store.ErrConflict) {
 		writeErr(w, http.StatusConflict, "a topic with this name already exists")
 		return
@@ -185,10 +195,27 @@ func (s *Server) patchTopic(w http.ResponseWriter, r *http.Request) {
 		Description  *string  `json:"description"`
 		Participants *[]int64 `json:"participants"`
 		Archived     *bool    `json:"archived"`
+		AutoRounds   *int     `json:"autoRounds"`
 	}
 	if err := decode(r, &in); err != nil {
 		fail(w, err)
 		return
+	}
+	if in.AutoRounds != nil && *in.AutoRounds != t.AutoRounds {
+		if err := checkAutoRounds(*in.AutoRounds); err != nil {
+			fail(w, err)
+			return
+		}
+		ended, err := s.autoRoundsEnded(t.ID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if ended {
+			fail(w, badRequest("The automatic rounds already ended."))
+			return
+		}
+		t.AutoRounds = *in.AutoRounds
 	}
 	if in.Name != nil {
 		t.Name = *in.Name
@@ -223,26 +250,65 @@ func (s *Server) patchTopic(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, t)
 }
 
+// autoRoundsEnded says whether the topic's automatic sequence is over, so its length can no longer change. It is
+// over once a user round followed the first one, or the latest round is automatic and its moderation is done (when
+// that reading calls for another automatic round, the round is created at once, so it is the latest instead). Before
+// the first round, while answers or the reading are running, and after a failed reading (Retry continues) it is not.
+// A topic whose first round was not automatic (made before the debate) never had a sequence.
+func (s *Server) autoRoundsEnded(topicID int64) (bool, error) {
+	rounds, err := s.st.TopicRounds(topicID)
+	if err != nil || len(rounds) == 0 {
+		return false, err
+	}
+	if !rounds[0].Auto {
+		return true, nil
+	}
+	for _, r := range rounds[1:] {
+		if !r.Auto {
+			return true, nil
+		}
+	}
+	m, ok, err := s.st.RoundModeration(rounds[len(rounds)-1].ID)
+	return ok && m.Status == "done", err
+}
+
+// cardView is a card as the page reads it. Cards made before the debate (idea / wild / question / combined) come
+// out as answers: kind "answer", one fragment (label "Answer", id 0, so it cannot be selected), no stance.
 type cardView struct {
 	store.BrainstormCard
 	AgentName string `json:"agentName"`
 	Busy      string `json:"busy"` // T-N when the card is waiting and the agent works on a task
-	// MergedInto: the id of the combined idea the card went into (missing if it is not combined)
-	MergedInto *int64 `json:"mergedInto,omitempty"`
-	// CombinedFrom: the sources of a combined idea, in order A, B
-	CombinedFrom []combinedSource `json:"combinedFrom"`
 }
 
-type combinedSource struct {
-	ID    int64  `json:"id"`
-	Title string `json:"title"`
+const summaryRunes = 240
+
+// asAnswer maps a card made before the debate to the answer shape. A card of the debate is left as it is.
+func asAnswer(c store.BrainstormCard) store.BrainstormCard {
+	switch c.Kind {
+	case store.CardIdea, store.CardWild, store.CardQuestion, "":
+	default:
+		return c
+	}
+	c.Kind = store.CardAnswer
+	if c.Status != store.CardDone || len(c.Fragments) > 0 {
+		return c
+	}
+	text := c.Text
+	if c.Answer != "" {
+		text += " — " + c.Answer // an answered question reads "Q? — answer"
+	}
+	c.Fragments = []store.BrainstormFragment{{CardID: c.ID, Label: "Answer", Text: text}}
+	if c.Summary == "" {
+		c.Summary = firstRunes(text, summaryRunes)
+	}
+	return c
 }
 
-type roundView struct {
-	store.BrainstormRound
-	Cards []cardView `json:"cards"`
-	// Combined: the round's combined ideas, separate from the normal cards
-	Combined []cardView `json:"combined"`
+func firstRunes(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
 }
 
 func (s *Server) getTopic(w http.ResponseWriter, r *http.Request) {
@@ -265,6 +331,18 @@ func (s *Server) getTopic(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	mods, err := s.st.TopicModerations(t.ID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var verdict *store.BrainstormVerdict
+	if v, ok, err := s.st.LatestVerdict(t.ID); err != nil {
+		fail(w, err)
+		return
+	} else if ok {
+		verdict = &v
+	}
 	agents, err := s.st.ListAgents(t.ProjectID)
 	if err != nil {
 		fail(w, err)
@@ -279,34 +357,15 @@ func (s *Server) getTopic(w http.ResponseWriter, r *http.Request) {
 	for _, a := range agents {
 		byID[a.ID] = a
 	}
-	views := make([]roundView, len(rounds))
-	at := map[int64]int{}
-	for i, rd := range rounds {
-		views[i] = roundView{BrainstormRound: rd, Cards: []cardView{}, Combined: []cardView{}}
-		at[rd.ID] = i
+	order := []int64{} // the participants in team order
+	for _, a := range store.TeamOrder(agents) {
+		if slices.Contains(t.Participants, a.ID) {
+			order = append(order, a.ID)
+		}
 	}
-	merged := store.MergedSources(cards)
-	titles := map[int64]string{}
-	for _, c := range cards {
-		titles[c.ID] = c.Title
-	}
-	for _, c := range cards {
-		i, ok := at[c.RoundID]
-		if !ok {
-			continue
-		}
-		v := cardView{BrainstormCard: c, CombinedFrom: []combinedSource{}}
-		if m, ok := merged[c.ID]; ok {
-			v.MergedInto = &m
-		}
-		for _, src := range []*int64{c.SourceA, c.SourceB} {
-			if src == nil {
-				continue
-			}
-			if title, ok := titles[*src]; ok { // the source is missing from the topic: skipped
-				v.CombinedFrom = append(v.CombinedFrom, combinedSource{ID: *src, Title: title})
-			}
-		}
+	views := make([]cardView, len(cards))
+	for i, c := range cards {
+		v := cardView{BrainstormCard: asAnswer(c)}
 		if a, ok := byID[c.AgentID]; ok {
 			v.AgentName = a.Name
 			if c.Status == store.CardWaiting {
@@ -317,13 +376,10 @@ func (s *Server) getTopic(w http.ResponseWriter, r *http.Request) {
 		} else if ag, err := s.st.GetAgent(c.AgentID); err == nil {
 			v.AgentName = ag.Name // deleted agent: the name stays on the card
 		}
-		if c.Combined() {
-			views[i].Combined = append(views[i].Combined, v)
-		} else {
-			views[i].Cards = append(views[i].Cards, v)
-		}
+		views[i] = v
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"topic": t, "files": files, "rounds": views})
+	writeJSON(w, http.StatusOK, map[string]any{"topic": t, "files": files, "rounds": rounds, "cards": views,
+		"moderations": mods, "verdict": verdict, "agentsOrder": order})
 }
 
 // addTopicFiles puts the files in the topic: first in a staging area in the topic's folder, then
@@ -407,22 +463,112 @@ func (s *Server) uploadTopicFiles(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, saved)
 }
 
+// mentionedAgents returns the ids of the agents @-mentioned in the text: case-insensitive, whole names only (the
+// name is not followed by a letter or digit, and the @ is not part of a word, as in an e-mail address). The longest
+// names are tried first, and a matched span is used up, so "@Ana Maria" mentions Ana Maria and not Ana.
+func mentionedAgents(text string, agents []store.Agent) []int64 {
+	sorted := slices.Clone(agents)
+	slices.SortStableFunc(sorted, func(a, b store.Agent) int {
+		return utf8.RuneCountInString(b.Name) - utf8.RuneCountInString(a.Name)
+	})
+	lower := func(rs []rune) []rune {
+		out := make([]rune, len(rs))
+		for i, r := range rs {
+			out[i] = unicode.ToLower(r)
+		}
+		return out
+	}
+	word := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' }
+	hay := lower([]rune(text))
+	var ids []int64
+	for _, a := range sorted {
+		name := lower([]rune(a.Name))
+		if len(name) == 0 {
+			continue
+		}
+		for i := 0; i+1+len(name) <= len(hay); i++ {
+			if hay[i] != '@' || (i > 0 && word(hay[i-1])) {
+				continue
+			}
+			end := i + 1 + len(name)
+			if string(hay[i+1:end]) != string(name) || (end < len(hay) && word(hay[end])) {
+				continue
+			}
+			if !slices.Contains(ids, a.ID) {
+				ids = append(ids, a.ID)
+			}
+			for j := i; j < end; j++ {
+				hay[j] = ' ' // used up
+			}
+		}
+	}
+	return ids
+}
+
+// roundInput is the body of POST /rounds: JSON, or a multipart form (text, agents as ids separated by commas,
+// selection, files) when the message comes with files.
+type roundInput struct {
+	Text      string  `json:"text"`
+	Agents    []int64 `json:"agents"`
+	Selection bool    `json:"selection"`
+}
+
+func (s *Server) readRound(w http.ResponseWriter, r *http.Request) (roundInput, []*multipart.FileHeader, error) {
+	var in roundInput
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		return in, nil, decode(r, &in)
+	}
+	files, err := s.readUploads(w, r)
+	if err != nil {
+		return in, nil, err
+	}
+	in.Text = r.FormValue("text")
+	in.Selection = r.FormValue("selection") == "true" || r.FormValue("selection") == "1"
+	for _, v := range r.Form["agents"] {
+		for _, f := range strings.Split(v, ",") {
+			if f = strings.TrimSpace(f); f == "" {
+				continue
+			}
+			id, err := strconv.ParseInt(f, 10, 64)
+			if err != nil {
+				return in, nil, badRequest("invalid agent id")
+			}
+			in.Agents = append(in.Agents, id)
+		}
+	}
+	return in, files, nil
+}
+
 func (s *Server) newRound(w http.ResponseWriter, r *http.Request) {
 	t, ok := s.topicOf(w, r)
 	if !ok {
 		return
 	}
-	files, err := s.readUploads(w, r)
+	in, files, err := s.readRound(w, r)
 	if err != nil {
 		fail(w, err)
 		return
+	}
+	if len(in.Agents) == 0 { // @Name in the text asks only those agents
+		agents, err := s.st.ListAgents(t.ProjectID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		var parts []store.Agent
+		for _, a := range agents {
+			if slices.Contains(t.Participants, a.ID) {
+				parts = append(parts, a)
+			}
+		}
+		in.Agents = mentionedAgents(in.Text, parts)
 	}
 	saved, err := s.addTopicFiles(t, files)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	round, cards, err := s.team.NewRound(t.ID, r.FormValue("text"), nil, false)
+	round, cards, err := s.team.NewRound(t.ID, in.Text, in.Agents, in.Selection)
 	if err != nil {
 		// the round did not happen: the files added now are removed
 		for _, f := range saved {
@@ -522,6 +668,246 @@ func (s *Server) cardAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// done answers 204, or the error.
+func done(w http.ResponseWriter, err error) {
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// A fragment's selection is not a team action: it only changes what the user marked, so the store is called here
+// and the page is told through the same event as every other change.
+
+// selectFragment ticks or unticks one fragment.
+func (s *Server) selectFragment(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var in struct {
+		Selected bool `json:"selected"`
+	}
+	if err := decode(r, &in); err != nil {
+		fail(w, err)
+		return
+	}
+	cardID, err := s.st.FragmentCard(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	card, topic, err := s.selectableCard(cardID, in.Selected)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if err := s.st.SetFragmentSelected(id, in.Selected); err != nil {
+		fail(w, err)
+		return
+	}
+	s.publishTopic(topic.ProjectID, card.TopicID)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// selectAll ticks or unticks every fragment of a card.
+func (s *Server) selectAll(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var in struct {
+		On bool `json:"on"`
+	}
+	if err := decode(r, &in); err != nil {
+		fail(w, err)
+		return
+	}
+	card, topic, err := s.selectableCard(id, in.On)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if err := s.st.SelectCardFragments(id, in.On); err != nil {
+		fail(w, err)
+		return
+	}
+	s.publishTopic(topic.ProjectID, card.TopicID)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// selectableCard reads the card a selection touches; a superseded answer cannot be selected (it can be cleared).
+func (s *Server) selectableCard(cardID int64, on bool) (store.BrainstormCard, store.BrainstormTopic, error) {
+	card, err := s.st.GetCard(cardID)
+	if err != nil {
+		return card, store.BrainstormTopic{}, err
+	}
+	topic, err := s.st.GetTopic(card.TopicID)
+	if err == nil && on && card.Superseded {
+		err = team.CardStateError("This answer was replaced by another one.")
+	}
+	return card, topic, err
+}
+
+func (s *Server) clearSelection(w http.ResponseWriter, r *http.Request) {
+	t, ok := s.topicOf(w, r)
+	if !ok {
+		return
+	}
+	if err := s.st.ClearSelection(t.ID); err != nil {
+		fail(w, err)
+		return
+	}
+	s.publishTopic(t.ProjectID, t.ID)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// moreRound starts one reaction round on demand.
+func (s *Server) moreRound(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	done(w, s.team.MoreRound(id))
+}
+
+// setChoice saves (or, with null, clears) the user's pick on a moderation's dispute.
+func (s *Server) setChoice(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var in struct {
+		Choice *int `json:"choice"`
+	}
+	if err := decode(r, &in); err != nil {
+		fail(w, err)
+		return
+	}
+	done(w, s.team.SetChoice(id, in.Choice))
+}
+
+func (s *Server) retryModeration(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	done(w, s.team.RetryModeration(id))
+}
+
+// requestVerdict asks a participant (the default: the first in team order) to write the verdict.
+func (s *Server) requestVerdict(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var in struct {
+		AuthorID int64 `json:"authorId"`
+	}
+	if r.ContentLength != 0 { // the body is optional
+		if err := decode(r, &in); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	v, err := s.team.RequestVerdict(id, in.AuthorID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, v)
+}
+
+// editVerdict changes a written verdict. The body holds any of: headline + decisions (together: the user's edit),
+// task {key, off} (a proposed task ticked on or off), reserveCardId (add the task a sign-off proposed).
+func (s *Server) editVerdict(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var in struct {
+		Headline  *string   `json:"headline"`
+		Decisions *[]string `json:"decisions"`
+		Task      *struct {
+			Key string `json:"key"`
+			Off bool   `json:"off"`
+		} `json:"task"`
+		ReserveCardID int64 `json:"reserveCardId"`
+	}
+	if err := decode(r, &in); err != nil {
+		fail(w, err)
+		return
+	}
+	if (in.Headline == nil) != (in.Decisions == nil) {
+		fail(w, badRequest("Send the headline and the decisions together."))
+		return
+	}
+	if in.Headline == nil && in.Task == nil && in.ReserveCardID == 0 {
+		fail(w, badRequest("Nothing to change."))
+		return
+	}
+	if in.Headline != nil {
+		err = s.team.EditVerdict(id, *in.Headline, *in.Decisions)
+	}
+	if err == nil && in.Task != nil {
+		err = s.team.SetVerdictTask(id, in.Task.Key, in.Task.Off)
+	}
+	if err == nil && in.ReserveCardID != 0 {
+		err = s.team.AcceptReserveTask(in.ReserveCardID)
+	}
+	done(w, err)
+}
+
+// acceptVerdict creates the verdict's tasks and marks the topic decided.
+func (s *Server) acceptVerdict(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	ids, err := s.team.AcceptVerdict(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if ids == nil {
+		ids = []int64{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"taskIds": ids})
+}
+
+func (s *Server) undoVerdict(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	done(w, s.team.UndoVerdict(id))
+}
+
+// retryVerdict runs the verdict's card again when it failed or was stopped.
+func (s *Server) retryVerdict(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	v, err := s.st.GetVerdict(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	done(w, s.team.RetryCard(v.CardID))
 }
 
 // saveBrainstorm puts the topic's summary in Files; a new save overwrites the file with the same name.

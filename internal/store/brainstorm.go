@@ -195,14 +195,15 @@ func (s *Store) CreateTopic(t *BrainstormTopic) error {
 	return tx.Commit()
 }
 
-// UpdateTopic changes the name, the description, the archiving and replaces the participants.
+// UpdateTopic changes the name, the description, the archiving, the automatic rounds (0 keeps them) and replaces the participants.
 func (s *Store) UpdateTopic(t BrainstormTopic) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec(`UPDATE brainstorm_topics SET name = ?, description = ?, archived = ? WHERE id = ?`, t.Name, t.Description, t.Archived, t.ID)
+	res, err := tx.Exec(`UPDATE brainstorm_topics SET name = ?, description = ?, archived = ?,
+		auto_rounds = COALESCE(NULLIF(?, 0), auto_rounds) WHERE id = ?`, t.Name, t.Description, t.Archived, t.AutoRounds, t.ID)
 	if isUnique(err) {
 		return ErrConflict
 	}
@@ -464,22 +465,6 @@ func (s *Store) EditCard(id int64, title, text string) error {
 	return err
 }
 
-// MergedSources: the source's id -> the id of the newest combined card (done / waiting / running) that uses it.
-func MergedSources(cards []BrainstormCard) map[int64]int64 {
-	m := map[int64]int64{}
-	for _, c := range cards {
-		if !c.Combined() || (c.Status != CardDone && c.Status != CardWaiting && c.Status != CardRunning) {
-			continue
-		}
-		for _, src := range []*int64{c.SourceA, c.SourceB} {
-			if src != nil && c.ID > m[*src] {
-				m[*src] = c.ID
-			}
-		}
-	}
-	return m
-}
-
 // AnswerCard saves the answer to a question; only a done question card without an answer.
 func (s *Store) AnswerCard(id int64, answer string) error {
 	res, err := s.db.Exec(`UPDATE brainstorm_cards SET answer = ?, updated_at = ?
@@ -544,26 +529,6 @@ func (s *Store) QuestionsAsked(roundID, agentID int64) (int, error) {
 	err := s.db.QueryRow(`SELECT COUNT(*) FROM brainstorm_cards WHERE round_id = ? AND agent_id = ? AND kind = 'question' AND status = 'done'`,
 		roundID, agentID).Scan(&n)
 	return n, err
-}
-
-// OpenQuestions: for each topic of the project, the unanswered questions.
-func (s *Store) OpenQuestions(projectID int64) (map[int64]int, error) {
-	rows, err := s.db.Query(`SELECT c.topic_id, COUNT(*) FROM brainstorm_cards c JOIN brainstorm_topics t ON t.id = c.topic_id
-		WHERE t.project_id = ? AND c.kind = 'question' AND c.status = 'done' AND c.answer = '' GROUP BY c.topic_id`, projectID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[int64]int{}
-	for rows.Next() {
-		var tid int64
-		var n int
-		if err := rows.Scan(&tid, &n); err != nil {
-			return nil, err
-		}
-		out[tid] = n
-	}
-	return out, rows.Err()
 }
 
 // SkipOrphanCards sets to skipped the waiting / stopped / failed cards of agents that no longer

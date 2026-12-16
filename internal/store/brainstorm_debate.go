@@ -198,6 +198,13 @@ func (s *Store) SetCardData(cardID int64, data json.RawMessage) error {
 	return mustAffect(s.db.Exec(`UPDATE brainstorm_cards SET data = ? WHERE id = ?`, string(cleanData(data)), cardID))
 }
 
+// FragmentCard returns the card a fragment belongs to (ErrNotFound for a missing fragment).
+func (s *Store) FragmentCard(id int64) (int64, error) {
+	var cardID int64
+	err := s.db.QueryRow(`SELECT card_id FROM brainstorm_fragments WHERE id = ?`, id).Scan(&cardID)
+	return cardID, notFound(err)
+}
+
 func (s *Store) SetFragmentSelected(id int64, on bool) error {
 	return mustAffect(s.db.Exec(`UPDATE brainstorm_fragments SET selected = ? WHERE id = ?`, on, id))
 }
