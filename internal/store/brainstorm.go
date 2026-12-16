@@ -409,10 +409,14 @@ func (s *Store) NextCard(agentID int64, priorityOnly bool) (BrainstormCard, bool
 // NextCardAfter: like NextCard, but only the cards touched (created, resumed, Run now) after the given moment;
 // zero = all. After an account error only the cards the user asked for again start.
 // The filter is in Go: the data is RFC3339Nano text, which does not compare correctly as text.
+// The reaction cards of a round go one at a time, in id order (= team order, see TeamOrder): a reaction card
+// waits while an earlier reaction card of its round is still waiting or running.
 func (s *Store) NextCardAfter(agentID int64, priorityOnly bool, after time.Time) (BrainstormCard, bool, error) {
 	// the cards of archived topics stay waiting, they do not start
 	q := `WHERE agent_id = ? AND status = 'waiting'
-		AND topic_id NOT IN (SELECT id FROM brainstorm_topics WHERE archived = 1)`
+		AND topic_id NOT IN (SELECT id FROM brainstorm_topics WHERE archived = 1)
+		AND NOT (kind = 'reaction' AND EXISTS (SELECT 1 FROM brainstorm_cards e WHERE e.round_id = brainstorm_cards.round_id
+			AND e.kind = 'reaction' AND e.id < brainstorm_cards.id AND e.status NOT IN ` + terminalCardSQL + `))`
 	if priorityOnly {
 		q += ` AND priority = 1`
 	}

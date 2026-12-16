@@ -66,9 +66,10 @@ func (t *Team) Run(ctx context.Context) {
 //     in order of the number;
 //  2. otherwise, an idle agent with undelivered messages gets a notification run.
 //
-// Brainstorming (waiting cards) comes after everything: a free agent, with no queued task
-// and no undelivered notes, takes its next card. Exception: a "Run now" card starts
-// right after step 0, ahead of the queued tasks.
+// Brainstorming (waiting cards) comes right after step 0: any agent without an active run takes
+// its next card ("Run now" cards first), ahead of its queued tasks and notes, which wait for the
+// next pass; a running task is never interrupted. The reaction cards of a round go one at a time
+// (store.NextCardAfter).
 //
 // max_parallel applies only to agents that have a boss; roots talk to the
 // user and always start. On pause only the chat runs of the agents the user
@@ -210,17 +211,17 @@ func (t *Team) Reconcile(projectID int64) error {
 		}
 		return notesRun(a, notes)
 	}
-	// cardRun starts the agent's next brainstorming card, if it has one
-	// (priorityOnly: only "Run now" cards). A run that does not start leaves the card
-	// Failed (brainstormRun), without pausing the project: it is not the team's work.
+	// cardRun starts the agent's next brainstorming card, if it has one ("Run now" cards first,
+	// see NextCardAfter). A run that does not start leaves the card Failed (brainstormRun), without
+	// pausing the project: it is not the team's work.
 	t.mu.Lock()
 	held := t.cardHold[p.ID] // zero = no account error
 	t.mu.Unlock()
-	cardRun := func(a store.Agent, priorityOnly bool) error {
+	cardRun := func(a store.Agent) error {
 		if !config.Brainstorm { // Brainstorm is off: waiting cards stay as they are
 			return nil
 		}
-		card, ok, err := t.st.NextCardAfter(a.ID, priorityOnly, held)
+		card, ok, err := t.st.NextCardAfter(a.ID, false, held)
 		if err != nil || !ok {
 			return err
 		}
@@ -300,7 +301,7 @@ func (t *Team) Reconcile(projectID int64) error {
 			if t.isActive(a.ID) {
 				continue
 			}
-			if err := cardRun(a, false); err != nil {
+			if err := cardRun(a); err != nil {
 				return err
 			}
 		}
@@ -327,29 +328,15 @@ func (t *Team) Reconcile(projectID int64) error {
 		}
 	}
 
-	// "Run now": the priority card goes ahead of the queued tasks; undelivered notes
-	// (short, they unblock other agents) still come first, the card starts on the next turn
+	// brainstorming: a free agent takes its next waiting card ahead of its queued tasks and notes.
+	// max_parallel does not hold it back (the user asked for the discussion, and the run is short and
+	// read-only), but the card counts as a running agent for the steps below. The agent is then
+	// active, so the steps below give it nothing else in this pass.
 	for _, a := range agents {
-		if t.isActive(a.ID) || full(a) {
+		if t.isActive(a.ID) {
 			continue
 		}
-		_, ok, err := t.st.NextCard(a.ID, true)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			continue
-		}
-		notes, err := pendingNotes(a)
-		if err != nil {
-			return err
-		}
-		if len(notes) > 0 {
-			err = notifyRun(a)
-		} else {
-			err = cardRun(a, true)
-		}
-		if err != nil || failed {
+		if err := cardRun(a); err != nil {
 			return err
 		}
 	}
@@ -519,23 +506,6 @@ func (t *Team) Reconcile(projectID int64) error {
 			continue
 		}
 		if err := notifyRun(a); err != nil || failed {
-			return err
-		}
-	}
-
-	// 3. brainstorming: only free agents, with no queued task (stopped ones do not count) and no notes
-	for _, a := range agents {
-		if t.isActive(a.ID) || full(a) || hasQueued[a.ID] {
-			continue
-		}
-		notes, err := pendingNotes(a)
-		if err != nil {
-			return err
-		}
-		if len(notes) > 0 {
-			continue
-		}
-		if err := cardRun(a, false); err != nil {
 			return err
 		}
 	}

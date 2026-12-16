@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 )
 
@@ -301,5 +302,147 @@ func TestSetTopicStatus(t *testing.T) {
 	got, _ = s.GetTopic(tp.ID)
 	if got.Status != TopicOpen || got.DecidedAt != nil {
 		t.Fatalf("got = %+v", got)
+	}
+}
+
+// reactionRound makes a topic with three agents and a reaction round with one card each, in that order.
+func reactionRound(t *testing.T) (*Store, []Agent, []BrainstormCard) {
+	t.Helper()
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	a := newWorker(t, s, p.ID, "Rook")
+	b := newWorker(t, s, p.ID, "Vera")
+	tp := newTopic(t, s, p.ID, "Debate", lead.ID, a.ID, b.ID)
+	r := BrainstormRound{TopicID: tp.ID, Text: "answer each other", Kind: RoundReact}
+	cards, err := s.AddRoundKind(&r, []int64{lead.ID, a.ID, b.ID}, CardReaction)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, []Agent{lead, a, b}, cards
+}
+
+// nextID returns the id of the agent's next card, 0 when none.
+func nextID(t *testing.T, s *Store, agentID int64) int64 {
+	t.Helper()
+	c, ok, err := s.NextCard(agentID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok {
+		return 0
+	}
+	return c.ID
+}
+
+// The reaction cards of a round are released one at a time: each waits until the earlier ones are terminal.
+func TestReactionCardsInOrder(t *testing.T) {
+	s, agents, cards := reactionRound(t)
+	want := func(first, second, third int64) {
+		t.Helper()
+		got := []int64{nextID(t, s, agents[0].ID), nextID(t, s, agents[1].ID), nextID(t, s, agents[2].ID)}
+		if got[0] != first || got[1] != second || got[2] != third {
+			t.Fatalf("next cards: %v, want [%d %d %d]", got, first, second, third)
+		}
+	}
+	want(cards[0].ID, 0, 0)
+	// running is not terminal: the second still waits
+	if err := s.SetCardState(cards[0].ID, CardRunning, "r1", ""); err != nil {
+		t.Fatal(err)
+	}
+	want(0, 0, 0)
+	if err := s.FinishCardData(cards[0].ID, "agrees", "fine", nil); err != nil {
+		t.Fatal(err)
+	}
+	want(0, cards[1].ID, 0)
+	// a failed earlier card releases the next one
+	if err := s.SetCardState(cards[1].ID, CardFailed, "", "boom"); err != nil {
+		t.Fatal(err)
+	}
+	want(0, 0, cards[2].ID)
+	// answer cards are not ordered: an answer round starts for everyone at once
+	r := BrainstormRound{TopicID: cards[0].TopicID, Text: "next"}
+	answers, err := s.AddRound(&r, []int64{agents[0].ID, agents[1].ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := nextID(t, s, agents[1].ID); got != answers[1].ID {
+		t.Fatalf("answer card: %d, want %d", got, answers[1].ID)
+	}
+}
+
+func TestRoundComplete(t *testing.T) {
+	s, tp, r, cards := debateSetup(t)
+	complete := func(roundID int64, want bool) {
+		t.Helper()
+		got, err := s.RoundComplete(roundID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Fatalf("RoundComplete(%d) = %v, want %v", roundID, got, want)
+		}
+	}
+	complete(r.ID, false)
+	if err := s.SetCardState(cards[0].ID, CardRunning, "r1", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishAnswer(cards[0].ID, "for", "Yes", "sum", "", fragsOf("a")); err != nil {
+		t.Fatal(err)
+	}
+	complete(r.ID, false)
+	// skipped counts as terminal
+	if err := s.SetCardState(cards[1].ID, CardSkipped, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	complete(r.ID, true)
+	// a waiting sign-off card and a waiting verdict card are ignored
+	signoff := BrainstormCard{TopicID: tp.ID, RoundID: r.ID, AgentID: cards[0].AgentID, Kind: CardSignoff}
+	if err := s.AddCard(&signoff); err != nil {
+		t.Fatal(err)
+	}
+	v := BrainstormVerdict{TopicID: tp.ID, AuthorID: cards[0].AgentID}
+	vc := BrainstormCard{TopicID: tp.ID, RoundID: r.ID, AgentID: cards[0].AgentID}
+	if err := s.AddVerdict(&v, &vc); err != nil {
+		t.Fatal(err)
+	}
+	complete(r.ID, true)
+	// a waiting answer counts; once superseded it no longer does
+	again := BrainstormCard{TopicID: tp.ID, RoundID: r.ID, AgentID: cards[1].AgentID, Kind: CardAnswer}
+	if err := s.AddCard(&again); err != nil {
+		t.Fatal(err)
+	}
+	complete(r.ID, false)
+	if err := s.SupersedeCard(again.ID); err != nil {
+		t.Fatal(err)
+	}
+	complete(r.ID, true)
+	// a round with no cards is not complete
+	empty := BrainstormRound{TopicID: tp.ID, Text: "nobody"}
+	if _, err := s.AddRound(&empty, nil); err != nil {
+		t.Fatal(err)
+	}
+	complete(empty.ID, false)
+}
+
+func TestTeamOrder(t *testing.T) {
+	id := func(i int64) *int64 { return &i }
+	// 1 and 4 are roots; 5 -> 1, 3 -> 5, 2 -> 1; 9's lead is not in the list (depth 0)
+	in := []Agent{
+		{ID: 3, ParentID: id(5)},
+		{ID: 9, ParentID: id(42)},
+		{ID: 5, ParentID: id(1)},
+		{ID: 1},
+		{ID: 2, ParentID: id(1)},
+		{ID: 4},
+	}
+	got := []int64{}
+	for _, a := range TeamOrder(in) {
+		got = append(got, a.ID)
+	}
+	if want := []int64{1, 4, 9, 2, 5, 3}; !slices.Equal(got, want) {
+		t.Fatalf("TeamOrder = %v, want %v", got, want)
+	}
+	if in[0].ID != 3 {
+		t.Fatal("TeamOrder changed its input")
 	}
 }

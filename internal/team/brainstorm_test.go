@@ -352,29 +352,35 @@ func cardRunOf(t *testing.T, f *fixture, run runner.Spec, cardID int64) bool {
 	return f.caller(t, run).BrainstormCardID == cardID
 }
 
-// A card waits while the agent has a task in the queue; after the task, Reconcile starts the card.
-func TestBrainstormWaitsForQueuedTask(t *testing.T) {
+// A waiting card goes ahead of the agent's queued task and notes; the task starts once the card is done.
+func TestBrainstormCardAheadOfQueuedTask(t *testing.T) {
 	f := setup(t)
 	task := f.task(t, "Build page", f.rook, store.StatusQueued)
+	if err := f.tm.note(f.p.ID, f.rook.ID, "Vera finished T-9.", false); err != nil {
+		t.Fatal(err)
+	}
 	tp := topicWith(t, f, f.rook)
 	card := roundFor(t, f, tp, f.rook)
 	mustReconcile(t, f)
 	run := f.fs.last(t, f.rook)
-	if c := f.caller(t, run); c.BrainstormCardID != 0 || c.TaskID != task.ID {
-		t.Fatalf("first run: %+v", c)
+	if !cardRunOf(t, f, run, card.ID) {
+		t.Fatalf("first run: %+v", f.caller(t, run))
 	}
-	if got := cardOf(t, f, card.ID); got.Status != store.CardWaiting {
-		t.Fatalf("card: %s", got.Status)
-	}
-	f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone, Result: "Done."})
-	f.wantStatus(t, task.Number, store.StatusReview)
+	f.wantStatus(t, task.Number, store.StatusQueued)
+	// a second pass while the card runs starts nothing else for the agent
 	mustReconcile(t, f)
-	if next := f.fs.last(t, f.rook); !cardRunOf(t, f, next, card.ID) {
-		t.Fatal("the card did not start after the task")
+	if again := f.fs.last(t, f.rook); again.ID != run.ID {
+		t.Fatal("another run started while the card was running")
 	}
-	if got := cardOf(t, f, card.ID); got.Status != store.CardRunning {
+	f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone, Result: "Rollback netcode\nPredict, then correct."})
+	if got := cardOf(t, f, card.ID); got.Status != store.CardDone {
 		t.Fatalf("card: %s", got.Status)
 	}
+	mustReconcile(t, f)
+	if c := f.caller(t, f.fs.last(t, f.rook)); c.TaskID != task.ID {
+		t.Fatalf("after the card: %+v", c)
+	}
+	f.wantStatus(t, task.Number, store.StatusInProgress)
 }
 
 // Run now: the card starts before the next task in the queue, after the current run.
