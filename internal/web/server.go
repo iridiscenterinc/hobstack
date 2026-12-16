@@ -285,6 +285,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/brainstorm/{id}/clear-selection", brainstormOn(s.clearSelection))
 	mux.HandleFunc("PUT /api/brainstorm/moderations/{id}/choice", brainstormOn(s.setChoice))
 	mux.HandleFunc("POST /api/brainstorm/moderations/{id}/retry", brainstormOn(s.retryModeration))
+	mux.HandleFunc("POST /api/brainstorm/moderations/{id}/refresh", brainstormOn(s.refreshModeration))
 	mux.HandleFunc("POST /api/brainstorm/{id}/verdict", brainstormOn(s.requestVerdict))
 	mux.HandleFunc("PUT /api/brainstorm/verdicts/{id}", brainstormOn(s.editVerdict))
 	mux.HandleFunc("POST /api/brainstorm/verdicts/{id}/accept", brainstormOn(s.acceptVerdict))

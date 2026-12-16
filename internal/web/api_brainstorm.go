@@ -803,6 +803,26 @@ func (s *Server) retryModeration(w http.ResponseWriter, r *http.Request) {
 	done(w, s.team.RetryModeration(id))
 }
 
+// refreshModeration runs a round's moderation again after its answers changed ("Answers changed · Refresh").
+// A moderation that is not stale (or not done) is refused with 400.
+func (s *Server) refreshModeration(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	m, err := s.st.GetModeration(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if m.Status != "done" || !m.Stale {
+		fail(w, badRequest("Refresh works only when the answers changed after the moderation."))
+		return
+	}
+	done(w, s.team.RefreshModeration(m.RoundID))
+}
+
 // requestVerdict asks a participant (the default: the first in team order) to write the verdict.
 func (s *Server) requestVerdict(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)

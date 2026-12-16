@@ -307,3 +307,46 @@ func TestMentionRound(t *testing.T) {
 		t.Fatalf("agent outside the topic: %d", code)
 	}
 }
+
+// Refresh re-runs a stale moderation; a moderation that is not stale is refused with 400.
+func TestRefreshModeration(t *testing.T) {
+	e := setup(t)
+	p := e.createProject(t, t.TempDir())
+	a := e.addWorker(t, p.ID, "Ana")
+	code, raw := e.do(t, "POST", "/api/projects/"+itoa(p.ID)+"/brainstorm",
+		map[string]any{"name": "Pricing", "description": "How?", "participants": []int64{a.ID}})
+	if code != http.StatusCreated {
+		t.Fatalf("create: %d %s", code, raw)
+	}
+	var tp store.BrainstormTopic
+	json.Unmarshal(raw, &tp)
+	body := e.topicBody(t, tp.ID)
+	e.finishAnswer(t, body.Cards[0].ID, "One")
+	rid := body.Rounds[0].ID
+	m, ok, err := e.st.RoundModeration(rid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok {
+		if m, err = e.st.AddModeration(tp.ID, rid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := e.st.FinishModeration(m.ID, store.BrainstormModeration{Headline: "h"}); err != nil {
+		t.Fatal(err)
+	}
+	url := "/api/brainstorm/moderations/" + itoa(m.ID) + "/refresh"
+	if code, raw := e.do(t, "POST", url, nil); code != http.StatusBadRequest {
+		t.Fatalf("refresh of a fresh moderation: %d %s", code, raw)
+	}
+	if code, _ := e.do(t, "POST", "/api/brainstorm/moderations/99999/refresh", nil); code != http.StatusNotFound {
+		t.Fatalf("refresh of a missing moderation: %d", code)
+	}
+	if err := e.st.MarkModerationStale(rid); err != nil {
+		t.Fatal(err)
+	}
+	// the web tests run without a moderator, so the reading itself does not start here (team tests cover it)
+	if code, raw := e.do(t, "POST", url, nil); code != http.StatusNoContent {
+		t.Fatalf("refresh: %d %s", code, raw)
+	}
+}
