@@ -1,0 +1,374 @@
+// Package assistant is HobStack's global assistant: one conversation for the whole app, answered by a read-only
+// Claude run that has only its own MCP tools (spec: docs/superpowers/specs/2026-12-16-hobstack-assistant-design.md).
+// Phase 1 guides and troubleshoots: it reads the app's state, the user guide and the log, opens pages and drafts bug
+// reports; it changes nothing.
+//
+// One run at a time (modeled on internal/codenotes): a message that arrives while a run works waits in m.pending, and
+// every waiting message goes into the next run's turn, also when the run fails or is stopped.
+package assistant
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"hobstack/internal/appprefs"
+	"hobstack/internal/prompt"
+	"hobstack/internal/redact"
+	"hobstack/internal/runner"
+	"hobstack/internal/store"
+)
+
+// DefaultModel: the model when Settings → Assistant has none.
+const DefaultModel = "sonnet"
+
+// AccountsRoute: where the user fixes a Claude account.
+const AccountsRoute = "#/settings/accounts"
+
+type Starter interface {
+	Start(spec runner.Spec, onDone func(runner.Outcome)) (*runner.Run, error)
+	Stop(runID string) error
+}
+
+// Deps: what the Manager needs from the rest of the app. The funcs may be nil in tests that do not use them.
+type Deps struct {
+	Starter Starter
+	DB      *store.Store
+	BaseURL string // the app's own address, for the MCP URL
+	Dir     string // <data>/assistant: the run's cwd (created if missing)
+
+	Prefs      func() appprefs.Assistant               // the current prefs (zero value = defaults)
+	AccountEnv func(accountID int64) ([]string, error) // 0 = nil (Default); a deleted account = an error
+	APIGet     func(path string) (status int, body []byte)
+	LogTail    func(lines int) []string // the app log's last lines (already redacted by web)
+	Publish    func(ev Event)           // the app-level SSE stream, type "assistant"
+}
+
+// Event is published to the open pages: Kind "message" (Data = store.AssistantMessage), "status" (Status),
+// "navigate" ({route, clientId}) or "bug_report" ({title, body, includeLog, clientId}).
+type Event struct {
+	Kind string `json:"kind"`
+	Data any    `json:"data"`
+}
+
+// Page is where the user was when they sent a message. ClientID names the browser page that sent it, so open_page
+// moves that page only.
+type Page struct {
+	Route       string `json:"route"`
+	ProjectID   int64  `json:"projectId,omitempty"`
+	ProjectName string `json:"projectName,omitempty"`
+	Section     string `json:"section,omitempty"`
+	TaskRef     string `json:"taskRef,omitempty"`
+	AgentName   string `json:"agentName,omitempty"`
+	ItemName    string `json:"itemName,omitempty"`
+	ClientID    string `json:"clientId,omitempty"`
+}
+
+// Status is the assistant's state as the panel sees it.
+type Status struct {
+	Working   bool      `json:"working"`
+	StartedAt time.Time `json:"startedAt,omitzero"`
+	Error     string    `json:"error,omitempty"` // why the last run could not start or failed; cleared by the next run
+	Mode      string    `json:"mode"`
+}
+
+type run struct {
+	id, token string
+	startedAt time.Time
+	msgs      []store.AssistantMessage // the user messages this run answers, oldest first
+}
+
+type Manager struct {
+	d Deps
+
+	mu       sync.Mutex
+	cur      *run                     // the run that works; nil = idle
+	pending  []store.AssistantMessage // user messages waiting for the next run
+	clientID string                   // the page that sent the latest user message
+	lastErr  string
+	tokens   map[string]*run // the MCP token of the current run
+}
+
+func New(d Deps) *Manager {
+	return &Manager{d: d, tokens: map[string]*run{}}
+}
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// systemHash: a session started with another system prompt is not resumed (the prompt changed with an update).
+func systemHash() string {
+	sum := sha256.Sum256([]byte(systemPrompt))
+	return hex.EncodeToString(sum[:])
+}
+
+func (m *Manager) prefs() appprefs.Assistant {
+	if m.d.Prefs == nil {
+		return appprefs.Assistant{}
+	}
+	return m.d.Prefs()
+}
+
+func (m *Manager) publish(kind string, data any) {
+	if m.d.Publish != nil {
+		m.d.Publish(Event{Kind: kind, Data: data})
+	}
+}
+
+// Send saves the user's message and starts a run, or leaves it waiting for the next one while a run works.
+// A run that cannot start is not an error here: it becomes an event row and Status.Error, and the message waits
+// for the next Send.
+func (m *Manager) Send(text string, page Page) (store.AssistantMessage, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return store.AssistantMessage{}, errors.New("the message is empty")
+	}
+	pageJSON, _ := json.Marshal(page)
+	msg := store.AssistantMessage{Role: "user", Text: text, Page: string(pageJSON)}
+	if err := m.d.DB.AddAssistantMessage(&msg); err != nil {
+		return store.AssistantMessage{}, err
+	}
+	m.publish("message", msg)
+	m.mu.Lock()
+	m.pending = append(m.pending, msg)
+	m.clientID = page.ClientID
+	m.mu.Unlock()
+	m.next()
+	return msg, nil
+}
+
+// next starts a run with every waiting message, if none works now.
+func (m *Manager) next() {
+	m.mu.Lock()
+	if m.cur != nil || len(m.pending) == 0 {
+		m.mu.Unlock()
+		return
+	}
+	r := &run{id: runner.NewID(), token: randomHex(16), startedAt: time.Now().UTC(), msgs: m.pending}
+	m.pending = nil
+	m.cur = r
+	m.tokens[r.token] = r
+	m.lastErr = ""
+	m.mu.Unlock()
+
+	// no lock while starting: the runner may call finish from its own goroutine at any time
+	if err := m.start(r); err != nil {
+		text := startErrorText(err)
+		m.mu.Lock()
+		m.drop(r)
+		m.pending = append(r.msgs, m.pending...) // not lost: they go with the next message
+		m.lastErr = text
+		m.mu.Unlock()
+		ev := store.AssistantMessage{Role: "event", Text: text, RunID: r.id}
+		if m.d.DB.AddAssistantMessage(&ev) == nil {
+			m.publish("message", ev)
+		}
+	}
+	m.publish("status", m.Status())
+}
+
+func startErrorText(err error) string {
+	if errors.Is(err, runner.ErrNoClaude) {
+		return "Claude Code is not installed or not found."
+	}
+	return "The assistant could not start: " + firstLine(redactText(err.Error()))
+}
+
+func (m *Manager) start(r *run) error {
+	p := m.prefs()
+	var env []string
+	if m.d.AccountEnv != nil {
+		var err error
+		if env, err = m.d.AccountEnv(p.AccountID); err != nil {
+			return fmt.Errorf("the Claude account chosen in Settings → Assistant cannot be used: %w", err)
+		}
+	}
+	state, err := m.d.DB.AssistantState()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(m.d.Dir, 0o700); err != nil {
+		return err
+	}
+	var page Page
+	last := r.msgs[len(r.msgs)-1]
+	_ = json.Unmarshal([]byte(last.Page), &page) // a row without a page: an unknown page
+	t := turn(page, p.Mode, r.msgs)
+	spec := runner.Spec{ID: r.id, Key: "assistant", Dir: m.d.Dir, Args: m.args(r, p, state), Prompt: t, Env: env}
+	_, err = m.d.Starter.Start(spec, func(o runner.Outcome) { m.finish(r, o) })
+	return err
+}
+
+func (m *Manager) args(r *run, p appprefs.Assistant, state store.AssistantState) []string {
+	allow := make([]string, len(toolNames))
+	for i, n := range toolNames {
+		allow[i] = "mcp__team__" + n
+	}
+	settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{
+		"allow": allow,
+		// no built-in tool: it cannot read files, run commands or browse
+		"deny": []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash",
+			"WebFetch", "WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite"},
+	}})
+	model := p.Model
+	if model == "" {
+		model = DefaultModel
+	}
+	out := []string{
+		"-p", // the turn goes on stdin (runner.Spec.Prompt): Windows caps a command line at 32767 characters
+		"--output-format", "stream-json", "--verbose",
+		"--model", model,
+	}
+	if p.Effort != "" {
+		out = append(out, "--effort", p.Effort)
+	}
+	if state.SessionID != "" && state.SystemHash == systemHash() {
+		out = append(out, "--resume", state.SessionID)
+	}
+	return append(out,
+		"--append-system-prompt", systemPrompt,
+		"--setting-sources", "user",
+		"--permission-mode", "dontAsk",
+		"--settings", string(settings),
+		"--mcp-config", prompt.MCPConfig(m.d.BaseURL+"/mcp/"+r.token, nil),
+		"--strict-mcp-config",
+	)
+}
+
+// drop forgets the run; called with m.mu held
+func (m *Manager) drop(r *run) {
+	if m.cur == r {
+		m.cur = nil
+	}
+	delete(m.tokens, r.token)
+}
+
+func (m *Manager) finish(r *run, o runner.Outcome) {
+	m.mu.Lock()
+	if m.cur != r {
+		m.mu.Unlock()
+		return
+	}
+	m.drop(r)
+	m.mu.Unlock()
+
+	text, errText := m.answer(o)
+	if o.Status == "done" && o.SessionID != "" {
+		_ = m.d.DB.SetAssistantSession(o.SessionID, systemHash())
+	}
+	if o.CostUSD > 0 {
+		_ = m.d.DB.AddAssistantSpend(o.CostUSD, time.Now()) // never a project's Total cost
+	}
+	msg := store.AssistantMessage{Role: "assistant", Text: text, RunID: r.id}
+	if m.d.DB.AddAssistantMessage(&msg) == nil {
+		m.publish("message", msg)
+	}
+	m.mu.Lock()
+	m.lastErr = errText
+	m.mu.Unlock()
+	m.publish("status", m.Status())
+	m.next() // the messages that arrived meanwhile
+}
+
+// answer: the text of the assistant's row, and the error for Status ("" = none).
+func (m *Manager) answer(o runner.Outcome) (string, string) {
+	switch o.Status {
+	case "done":
+		if strings.TrimSpace(o.Result) == "" {
+			return "(no answer)", ""
+		}
+		return o.Result, ""
+	case "stopped":
+		return "Stopped.", ""
+	}
+	cause := firstNonEmpty(o.Error, o.Result, "the run failed")
+	if runner.IsAuthError(cause) {
+		text := fmt.Sprintf("I can't sign in to Claude (account %s). Check Settings → Claude accounts (%s).",
+			m.accountName(), AccountsRoute)
+		return text, text
+	}
+	text := "The assistant's run failed: " + firstLine(redactText(cause))
+	return text, text
+}
+
+func (m *Manager) accountName() string {
+	id := m.prefs().AccountID
+	if id == 0 {
+		return "Default"
+	}
+	if a, err := m.d.DB.Account(id); err == nil {
+		return a.Name
+	}
+	return fmt.Sprintf("#%d", id)
+}
+
+// Stop stops the run that works; nothing working is not an error. The waiting messages then start the next run.
+func (m *Manager) Stop() error {
+	m.mu.Lock()
+	r := m.cur
+	m.mu.Unlock()
+	if r == nil {
+		return nil
+	}
+	return m.d.Starter.Stop(r.id)
+}
+
+// NewChat starts a new Claude session and hides the earlier messages (they stay saved). Refused while a run works.
+func (m *Manager) NewChat() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.cur != nil {
+		return errors.New("the assistant is working. Stop it first")
+	}
+	m.pending = nil // messages that could not start belong to the old chat
+	m.lastErr = ""
+	return m.d.DB.AssistantNewChat()
+}
+
+func (m *Manager) Status() Status {
+	mode := m.prefs().Mode
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st := Status{Error: m.lastErr, Mode: mode}
+	if m.cur != nil {
+		st.Working, st.StartedAt = true, m.cur.startedAt
+	}
+	return st
+}
+
+// redactText hides the home folder and secrets in text the model or the user sees.
+func redactText(s string) string {
+	home, _ := os.UserHomeDir()
+	if home != "" && strings.Contains(home, `\`) {
+		// a Windows home inside JSON is escaped: C:\\Users\\ana
+		s = strings.ReplaceAll(s, strings.ReplaceAll(home, `\`, `\\`), "~")
+	}
+	return redact.Line(s, home)
+}
+
+func firstLine(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = strings.TrimSpace(s[:i])
+	}
+	return s
+}
+
+func firstNonEmpty(s ...string) string {
+	for _, x := range s {
+		if strings.TrimSpace(x) != "" {
+			return x
+		}
+	}
+	return ""
+}
