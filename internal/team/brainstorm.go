@@ -4,25 +4,20 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
-	"hobstack/internal/config"
-	"hobstack/internal/mcp"
-	"hobstack/internal/prompt"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
 )
 
-// maxQuestions: how many questions an agent can ask in a round.
-const maxQuestions = 2
-
 // brainstormRun starts the brainstorming run for the card: builds the turn from the topic,
 // sets the card to running and starts the run (read-only, separate session). Called with t.work held.
 func (t *Team) brainstormRun(p store.Project, a store.Agent, agents []store.Agent, card store.BrainstormCard) error {
+	// old kinds (idea / wild / question / a combined card) never run again: the card runs as an answer
+	// (brainstorm_answer, then FinishAnswer writes the kind)
+	card.Kind = cardKind(card)
 	turn, err := t.brainstormTurn(p, a, agents, card)
 	if err == nil {
 		err = t.startRunOpts(p, a, agents, runOpts{Turn: turn, Card: &card})
@@ -35,92 +30,6 @@ func (t *Team) brainstormRun(p store.Project, a store.Agent, agents []store.Agen
 		t.emit(p.ID, "brainstorm", map[string]int64{"topicId": card.TopicID})
 	}
 	return err
-}
-
-// brainstormTurn writes the agent's turn for the card, with what it may see of the topic.
-func (t *Team) brainstormTurn(p store.Project, a store.Agent, agents []store.Agent, card store.BrainstormCard) (string, error) {
-	topic, err := t.st.GetTopic(card.TopicID)
-	if err != nil {
-		return "", err
-	}
-	rounds, err := t.st.TopicRounds(topic.ID)
-	if err != nil {
-		return "", err
-	}
-	cards, err := t.st.TopicCards(topic.ID)
-	if err != nil {
-		return "", err
-	}
-	files, err := t.st.ListTopicFiles(topic.ID)
-	if err != nil {
-		return "", err
-	}
-	asked, err := t.st.QuestionsAsked(card.RoundID, a.ID)
-	if err != nil {
-		return "", err
-	}
-
-	names := map[int64]string{}
-	for _, ag := range agents {
-		names[ag.ID] = ag.Name
-	}
-	if card.Combined() {
-		return t.combineTurn(topic, files, cards, names, card), nil
-	}
-	c := prompt.BrainstormContext{Topic: topic.Name, Description: topic.Description, QuestionsLeft: maxQuestions - asked}
-	for _, r := range rounds {
-		if r.ID == card.RoundID {
-			c.Message = r.Text
-		}
-	}
-	// attachments: <ProjectBrainstormDir>/<topic>/<stored>
-	dir := ""
-	if t.filesRoot != "" {
-		dir = filepath.Join(config.ProjectBrainstormDir(t.filesRoot, p.ID), strconv.FormatInt(topic.ID, 10))
-	}
-	for _, f := range files {
-		c.Files = append(c.Files, prompt.FileRef{Name: f.Name, Path: filepath.Join(dir, f.Stored)})
-	}
-
-	for _, x := range cards {
-		if x.Status != store.CardDone {
-			continue
-		}
-		mine := x.AgentID == a.ID
-		earlier := x.RoundID < card.RoundID
-		switch x.Kind {
-		case store.CardIdea, store.CardWild:
-			idea := prompt.BrainstormIdea{Author: names[x.AgentID], Kind: x.Kind, Title: x.Title, Text: x.Text, Basis: x.Basis,
-				CombinedFrom: combinedFrom(cards, x)}
-			switch {
-			case x.Picked: // picked ideas are seen by everyone, in full
-				c.Picked = append(c.Picked, idea)
-			case earlier && !mine: // from earlier rounds only the title, so it does not repeat them (its own are in Own)
-				c.Unpicked = append(c.Unpicked, x.Title)
-			}
-			if mine {
-				c.Own = append(c.Own, idea)
-			}
-			// a sibling idea/wild of the same agent in the same round: the card asks for another idea
-			if mine && x.RoundID == card.RoundID && x.ID != card.ID && !x.Combined() {
-				c.Another = true
-			}
-		case store.CardQuestion:
-			// answered questions: from earlier rounds of everyone, from the current round only its own
-			if x.Answer == "" || !(earlier || mine && x.RoundID == card.RoundID) {
-				continue
-			}
-			qa := prompt.BrainstormQA{Question: x.Title, Answer: x.Answer}
-			if !mine {
-				qa.Author = names[x.AgentID]
-			}
-			if x.Text != "" && x.Text != x.Title {
-				qa.Question += " " + x.Text
-			}
-			c.QA = append(c.QA, qa)
-		}
-	}
-	return prompt.BrainstormTurn(c), nil
 }
 
 // combinedFrom: "A + B" (the titles of the sources) for a combined idea, otherwise empty.
@@ -137,68 +46,6 @@ func combinedFrom(cards []store.BrainstormCard, c store.BrainstormCard) string {
 		return "?"
 	}
 	return title(c.SourceA) + " + " + title(c.SourceB)
-}
-
-// combineTurn writes the combine turn: the picked ideas (without the two sources) and the sources with authors.
-func (t *Team) combineTurn(topic store.BrainstormTopic, files []store.BrainstormFile, cards []store.BrainstormCard,
-	names map[int64]string, card store.BrainstormCard) string {
-	author := func(id int64) string {
-		if n, ok := names[id]; ok {
-			return n
-		}
-		return t.authorOf(id) // deleted agent
-	}
-	idea := func(x store.BrainstormCard) prompt.BrainstormIdea {
-		return prompt.BrainstormIdea{Author: author(x.AgentID), Kind: x.Kind, Title: x.Title, Text: x.Text, Basis: x.Basis,
-			CombinedFrom: combinedFrom(cards, x)}
-	}
-	c := prompt.BrainstormCombine{Topic: topic.Name, Description: topic.Description}
-	dir := ""
-	if t.filesRoot != "" {
-		dir = filepath.Join(config.ProjectBrainstormDir(t.filesRoot, topic.ProjectID), strconv.FormatInt(topic.ID, 10))
-	}
-	for _, f := range files {
-		c.Files = append(c.Files, prompt.FileRef{Name: f.Name, Path: filepath.Join(dir, f.Stored)})
-	}
-	for _, x := range cards {
-		switch {
-		case x.ID == *card.SourceA:
-			c.A = idea(x)
-		case x.ID == *card.SourceB:
-			c.B = idea(x)
-		case isIdea(x) && x.Picked:
-			c.Picked = append(c.Picked, idea(x))
-		}
-	}
-	return prompt.BrainstormCombineTurn(c)
-}
-
-// The debate tools; Task 4 implements the card ones. Until then they refuse.
-var errNotImplemented = errors.New("not implemented yet")
-
-// BrainstormAnswer is the brainstorm_answer tool.
-func (t *Team) BrainstormAnswer(c mcp.Caller, in mcp.BrainstormAnswerInput) (string, error) {
-	return "", errNotImplemented
-}
-
-// BrainstormReact is the brainstorm_react tool.
-func (t *Team) BrainstormReact(c mcp.Caller, in mcp.BrainstormReactInput) (string, error) {
-	return "", errNotImplemented
-}
-
-// BrainstormSignoff is the brainstorm_signoff tool.
-func (t *Team) BrainstormSignoff(c mcp.Caller, in mcp.BrainstormSignoffInput) (string, error) {
-	return "", errNotImplemented
-}
-
-// BrainstormVerdict is the brainstorm_verdict tool.
-func (t *Team) BrainstormVerdict(c mcp.Caller, in mcp.BrainstormVerdictInput) (string, error) {
-	return "", errNotImplemented
-}
-
-// BrainstormModerate is only served by the moderator's own backend (a wrapper around this one).
-func (t *Team) BrainstormModerate(c mcp.Caller, in mcp.ModerateInput) (string, error) {
-	return "", errors.New("brainstorm_moderate is only for the moderator run")
 }
 
 // finishCard is the end of a brainstorming run (from recordOutcome, after FinishRun and tokens):
@@ -238,7 +85,11 @@ func (t *Team) finishCard(ar activeRun, agentID int64, hash string, o runner.Out
 	case o.Status == store.RunFailed:
 		return t.st.SetCardState(card.ID, store.CardFailed, o.RunID, o.Error)
 	}
-	// it finished without its tool: the final text becomes the idea (first line = title)
+	// it finished without its tool: a reaction, verdict or sign-off fails (with Retry),
+	// an answer takes the final text as one fragment (first line = title)
+	if kind := cardKind(card); kind != store.CardAnswer {
+		return t.st.SetCardState(card.ID, store.CardFailed, o.RunID, "The agent did not call "+toolOf(kind)+".")
+	}
 	text := strings.TrimSpace(o.Result)
 	if text == "" {
 		return t.st.SetCardState(card.ID, store.CardFailed, o.RunID, "The agent gave no answer.")
@@ -248,7 +99,12 @@ func (t *Team) finishCard(ar activeRun, agentID int64, hash string, o runner.Out
 	if r := []rune(title); len(r) > 120 {
 		title = string(r[:120])
 	}
-	return t.st.FinishCard(card.ID, store.CardIdea, title, text, "", nil)
+	// the text is kept whole: the length limits are for the tool, the agent's words are not cut here
+	if err := t.st.FinishAnswer(card.ID, "", title, "", "", []store.BrainstormFragment{{Label: "Answer", Text: text}}); err != nil {
+		return err
+	}
+	t.answerDone(card)
+	return nil
 }
 
 // BrainstormError: a rejected brainstorming request (bad data), with the reason for the user.

@@ -104,7 +104,7 @@ func TestBrainstormFallbackToResult(t *testing.T) {
 	run := startCard(t, f, f.rook, card)
 	f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone, Result: "Use rollback netcode\nbecause...", SessionID: "bs-1"})
 	got := cardOf(t, f, card.ID)
-	if got.Status != store.CardDone || got.Kind != store.CardIdea || got.Title != "Use rollback netcode" {
+	if got.Status != store.CardDone || got.Kind != store.CardAnswer || got.Title != "Use rollback netcode" {
 		t.Fatalf("card: %+v", got)
 	}
 	if sid, _, _ := f.st.BrainstormSession(tp.ID, f.rook.ID); sid != "bs-1" {
@@ -719,7 +719,8 @@ func TestCombineRunNoSession(t *testing.T) {
 	card := roundFor(t, f, tp, f.rook)
 	run := startCard(t, f, f.rook, card)
 	f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone, Result: "Use rollback netcode", SessionID: "S"})
-	a := cardOf(t, f, card.ID)
+	// the answer above saved the session; the two sources are old ideas (Combine takes only those)
+	a := doneIdea(t, f, tp, card.RoundID, f.rook, "Rollback netcode")
 	b := doneIdea(t, f, tp, card.RoundID, f.vera, "Lockstep replays")
 
 	c, err := f.tm.Combine(tp.ID, a.ID, b.ID, f.rook.ID)
@@ -731,7 +732,7 @@ func TestCombineRunNoSession(t *testing.T) {
 		t.Fatalf("the combine resumes the session: %v", run.Args)
 	}
 	turn := run.Prompt
-	if !strings.Contains(turn, "Combine these two ideas") || !strings.Contains(turn, "Lockstep replays") {
+	if !strings.Contains(turn, "Combine these two answers") || !strings.Contains(turn, "Lockstep replays") {
 		t.Fatalf("turn: %q", turn)
 	}
 	f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone, Result: "Merged", SessionID: "OTHER"})
@@ -816,8 +817,9 @@ func TestContextShowsCombinedFrom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// the debate turn shows the combined card as an answer (its title); the sources stay in Files and Send to lead
 	run := startCard(t, f, f.vera, cards[0])
-	if !strings.Contains(run.Prompt, "(combined from "+from+")") {
+	if !strings.Contains(run.Prompt, "Rook: Both") {
 		t.Fatalf("turn: %q", run.Prompt)
 	}
 	_, body, err := f.tm.BrainstormMarkdown(tp.ID)
@@ -830,7 +832,7 @@ func TestContextShowsCombinedFrom(t *testing.T) {
 	}
 }
 
-// A finished combined idea does not count as "another idea" for the same agent's normal card in the round.
+// A finished combined idea does not count as "another answer" for the same agent's normal card in the round.
 func TestCombinedCardNotAnotherIdea(t *testing.T) {
 	f := setup(t)
 	tp := topicWith(t, f, f.rook, f.vera)
@@ -847,7 +849,7 @@ func TestCombinedCardNotAnotherIdea(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := startCard(t, f, f.rook, normal)
-	if turn := run.Prompt; strings.Contains(turn, "Give a different idea") {
-		t.Fatalf("the turn asks for another idea: %q", turn)
+	if turn := run.Prompt; strings.Contains(turn, "different answer") {
+		t.Fatalf("the turn asks for another answer: %q", turn)
 	}
 }
