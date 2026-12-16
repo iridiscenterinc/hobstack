@@ -2,16 +2,19 @@
 // A user message is an ask round: every participant answers with a stance, a title, a summary and fragments.
 // After it, the agents react to each other for a few automatic rounds, and a moderator (HobStack, not an agent)
 // writes the consensus of each round. The user selects fragments, settles the dispute ("You decide") and asks for
-// a verdict, which the participants sign. The pure part is in brainstorm-logic.js; "Read all" in brainstorm-read.js.
+// a verdict, which the participants sign. The pure part is in brainstorm-logic.js; "Read all" in brainstorm-read.js;
+// the verdict view in brainstorm-verdict.js.
 import { api, upload } from "./api.js";
 import { el, avatar, kindOf, toneOf, toast, clock } from "./ui.js";
 import { userText } from "./md.js";
 import { onPasteFiles, fileThumb, releaseThumb } from "./paste.js";
 import { attachAgentMentions } from "./mentions.js";
 import { openReadAll, syncReadAll, closeReadAll } from "./brainstorm-read.js";
+import { verdictView } from "./brainstorm-verdict.js";
 import {
   selectionSummary, consensusCounts, topicBadge, nestReactions, toneLabel, roundPill, mentionPrefill, segments,
-  selectedFragments, verdictGate, verdictCard, latestModeration, memoryDraft, taskDraft, cardState,
+  selectedFragments, verdictGate, verdictCard, latestModeration, memoryDraft, taskDraft, cardState, readTotals,
+  verdictMemoryDraft,
 } from "./brainstorm-logic.js";
 
 // brainstormView(projectId, { agents, onBadge, newTask })
@@ -32,6 +35,8 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
     sending: false,  // a round is being sent: Send stays disabled even if an event redraws
     author: null,    // "Written by": the agent chosen for the verdict (null = the default)
     memForm: null,   // the open Save to Memory form (kept across redraws)
+    vEdit: null,     // the verdict view's inline edit: { verdictId, headline, lines, error } (kept across redraws)
+    vMemForm: null,  // the verdict view's open Save to Memory form
     loaded: false,
   };
   const agentsNow = () => (typeof agents === "function" ? agents() : agents) || [];
@@ -125,7 +130,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
       const data = await api(`/api/brainstorm/${t.id}`);
       if (current()?.id !== t.id) return; // the topic changed in the meantime
       const same = st.data?.topic.id === t.id;
-      if (!same) { st.author = null; st.memForm = null; closeReadAll(); }
+      if (!same) { st.author = null; st.memForm = null; st.vEdit = null; st.vMemForm = null; closeReadAll(); }
       st.data = data;
       render(same ? "keep" : "bottom");
     } catch (err) {
@@ -163,7 +168,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
   }
 
   // ---------- the open topic ----------
-  // render: scroll = "bottom" (topic just opened) or "keep" (update)
+  // render: scroll = "bottom" (topic just opened), "top" (the verdict view just opened) or "keep" (update)
   function render(scroll = "keep") {
     renderList();
     const noTopics = st.loaded && !st.topics.length && st.mode !== "new";
@@ -189,17 +194,18 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
     const nearBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 120;
     const top = thread.scrollTop;
     renderHead();
+    const focus = captureFocus();
     if (st.sub === "verdict") {
       composer.hidden = true;
-      renderVerdictPlaceholder();
-      thread.scrollTop = 0;
+      closeReadAll(false);
+      renderVerdict();
+      thread.scrollTop = scroll === "keep" ? top : 0;
+      restoreFocus(focus);
       return;
     }
-    const focus = captureFocus();
     renderThread();
     renderFoot();
-    const byId = new Map(st.data.cards.map((c) => [c.id, c]));
-    syncReadAll((id) => byId.get(id)); // the Read all modal is open: the fresh cards
+    syncReadAll(roundAnswers); // the Read all modal is open: the fresh answers of its round
     if (scroll === "bottom" || nearBottom) thread.scrollTop = thread.scrollHeight;
     else thread.scrollTop = top;
     restoreFocus(focus);
@@ -220,7 +226,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
       : f.key ? main.querySelector(`[data-focus-key="${CSS.escape(f.key)}"]`) : null;
     if (!n) return;
     n.focus({ preventScroll: true });
-    if (f.caret && n === f.node) try { n.setSelectionRange(f.caret[0], f.caret[1]); } catch { /* not a text field */ }
+    if (f.caret) try { n.setSelectionRange(f.caret[0], f.caret[1]); } catch { /* not a text field */ }
   }
 
   function renderHead() {
@@ -292,13 +298,74 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
       fileRow);
   }
 
-  // the verdict view (#/p/<pid>/brainstorm/<tid>/verdict): drawn by the verdict page; until then a placeholder
-  function renderVerdictPlaceholder() {
-    const t = st.data.topic;
-    thread.replaceChildren(el("section", { class: "bs-box bs-verdict-placeholder" },
-      el("h2", {}, "Verdict"),
-      el("p", { class: "muted" }, st.data.verdict ? "The verdict of this topic." : "This topic has no verdict yet."),
-      el("a", { class: "btn", href: topicHref(t.id) }, "See the debate")));
+  // the verdict view (#/p/<pid>/brainstorm/<tid>/verdict), drawn by brainstorm-verdict.js; the state and the
+  // requests stay here
+  function renderVerdict() {
+    const d = st.data;
+    const v = d.verdict;
+    const t = d.topic;
+    // the inline edit and the memory form belong to one verdict, and end once it is accepted
+    if (st.vEdit && (!v || st.vEdit.verdictId !== v.id || v.acceptedAt)) st.vEdit = null;
+    if (st.vMemForm && st.vMemForm.dataset.verdict !== String(v?.id)) st.vMemForm = null;
+    const vurl = v ? `/api/brainstorm/verdicts/${v.id}` : "";
+    const put = (body) => api(vurl, { method: "PUT", body });
+    thread.replaceChildren(verdictView(d, {
+      face, nameOf, locked: archived(), debateHref: topicHref(t.id),
+      busy: (key) => st.busy.has(key),
+      redraw: () => render(),
+      act: (key, fn) => run(key, fn),
+      actBtn,
+      cardButtons,
+      edit: st.vEdit,
+      startEdit: () => {
+        st.vEdit = { verdictId: v.id, headline: v.headline, lines: (v.decisions || []).map((x) => x.text), error: "" };
+        render();
+        thread.querySelector('[data-focus-key="vedit:headline"]')?.focus();
+      },
+      cancelEdit: () => {
+        st.vEdit = null;
+        render();
+        thread.querySelector('[data-focus-key="vedit"]')?.focus();
+      },
+      memory: st.vMemForm,
+      openMemory: () => {
+        if (!st.vMemForm) {
+          st.vMemForm = memoryForm(verdictMemoryDraft(t, v), () => { st.vMemForm = null; });
+          st.vMemForm.dataset.verdict = String(v.id);
+        }
+        render();
+        st.vMemForm.querySelector("input")?.focus();
+      },
+      req: {
+        task: (key, off) => put({ task: { key, off } }),
+        reserve: (cardId) => put({ reserveCardId: cardId }),
+        accept: async () => {
+          const res = await api(`${vurl}/accept`, { method: "POST" });
+          const n = (res?.taskIds || []).length;
+          toast(n ? `Verdict accepted: ${n} ${n === 1 ? "task" : "tasks"} in Queued.` : "Verdict accepted.", "ok");
+          loadList();
+        },
+        undo: async () => {
+          await post(`${vurl}/undo`);
+          toast("Verdict undone: its tasks are deleted and the topic is open again.", "ok");
+          loadList();
+        },
+        retryVerdict: () => post(`${vurl}/retry`),
+        more: async () => {
+          await post(`/api/brainstorm/${t.id}/more`);
+          location.hash = topicHref(t.id); // back to the debate, where the new round runs
+        },
+        saveEdit: (headline, lines) => run("vedit", async () => {
+          try {
+            await put({ headline: headline.trim(), decisions: lines.map((x) => x.trim()) });
+            st.vEdit = null;
+            toast("Verdict saved.", "ok");
+          } catch (err) {
+            if (st.vEdit) st.vEdit.error = err.message; // shown in the form; the text stays
+          }
+        }),
+      },
+    }));
   }
 
   function renderThread() {
@@ -313,7 +380,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
       segs.map((seg) => [
         bubble(seg.ask),
         consensusBox(seg),
-        el("div", { class: "bs-agents" }, seg.answers.map((c) => agentCard(c, seg.answers))),
+        el("div", { class: "bs-agents" }, seg.answers.map((c) => agentCard(c))),
         seg.reacts.map(reactSection),
       ]),
       selectionBox(),
@@ -366,7 +433,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
   }
 
   // ---------- the agent cards ----------
-  function agentCard(c, siblings) {
+  function agentCard(c) {
     const done = c.status === "done";
     const role = agentBy(c.agentId)?.role;
     const n = (c.fragments || []).filter((f) => f.selected && f.id).length;
@@ -389,7 +456,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
           el("button", { type: "button", class: "btn small ghost", disabled: locked || null, "data-focus-key": `dispute:${c.id}`, onclick: prefill("dispute") }, "Dispute"),
           el("button", { type: "button", class: "btn small ghost", disabled: locked || null, "data-focus-key": `ask:${c.id}`, onclick: prefill("ask") }, "Ask"),
           el("span", { class: "grow" }),
-          el("button", { type: "button", class: "link-btn", "data-focus-key": `read:${c.id}`, onclick: () => readAll(c, siblings) }, "Read all")),
+          el("button", { type: "button", class: "link-btn", "data-focus-key": `read:${c.id}`, onclick: (e) => readAll(c, e.currentTarget) }, "Read all")),
       ];
     } else {
       body = [
@@ -425,11 +492,20 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
     ];
   }
 
-  function readAll(c, siblings) {
-    const list = siblings.filter((x) => x.status === "done");
+  // roundAnswers: the done answers of a round, in team order (the Read all modal moves between them)
+  const roundAnswers = (roundId) => (segments(st.data).find((s) => s.ask.id === roundId)?.answers || []).filter((x) => x.status === "done");
+  // anotherPending: the agent is writing another answer to this card's round (it replaces the card when done)
+  const anotherPending = (c) => st.data.cards.some((x) => x.roundId === c.roundId && x.agentId === c.agentId && x.id > c.id &&
+    x.kind === "answer" && !x.superseded && (x.status === "waiting" || x.status === "running"));
+
+  function readAll(c, opener) {
+    const list = roundAnswers(c.roundId);
     openReadAll(list, Math.max(0, list.findIndex((x) => x.id === c.id)), {
+      opener,
       face: (x, size) => face(x.agentName, x.agentId, size),
       role: (x) => agentBy(x.agentId)?.role || "",
+      totals: (x) => readTotals(x, st.data),
+      pending: anotherPending,
       archived,
       busy: (x, action) => st.busy.has(`${x.id}:${action}`),
       toggle: (f, on) => run(`frag:${f.id}`, () => api(`/api/brainstorm/fragments/${f.id}`, { method: "PUT", body: { selected: on } })),
@@ -484,13 +560,20 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
           onclick: () => sendRound({ selection: true }),
         }, "Work only on the selection"),
         el("button", { type: "button", class: "btn", onclick: () => newTask?.(taskDraft(t, sel)) }, "Make a task from the selection"),
-        el("button", { type: "button", class: "btn", onclick: () => { st.memForm = st.memForm || memoryForm(sel); render(); st.memForm.querySelector("input")?.focus(); } }, "Save to Memory")),
+        el("button", {
+          type: "button", class: "btn",
+          onclick: () => {
+            st.memForm = st.memForm || memoryForm(memoryDraft(st.data.topic, sel), () => { st.memForm = null; });
+            render();
+            st.memForm.querySelector("input")?.focus();
+          },
+        }, "Save to Memory")),
       st.memForm);
   }
 
-  // memoryForm: Save to Memory from the selection (a rule decision.<topic>; the memory API)
-  function memoryForm(sel) {
-    const draft = memoryDraft(st.data.topic, sel);
+  // memoryForm: Save to Memory (a rule decision.<topic>; the memory API) from a draft { key, summary, body };
+  // close() forgets the form (the caller keeps it across redraws)
+  function memoryForm(draft, close) {
     const key = el("input", { type: "text", maxlength: 60, value: draft.key, "aria-label": "Key" });
     const summary = el("input", { type: "text", maxlength: 140, value: draft.summary, "aria-label": "Summary" });
     const body = el("textarea", { rows: 4, maxlength: 4000, value: draft.body, "aria-label": "Text" });
@@ -506,7 +589,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
           await api(`/api/projects/${projectId}/memory`, { method: "POST",
             body: { key: key.value.trim(), summary: summary.value.trim(), body: body.value.trim(), kind: "rule" } });
           toast(`Saved to Memory as ${key.value.trim()}.`, "ok");
-          st.memForm = null;
+          close();
           render();
         } catch (ex) {
           err.textContent = ex.status === 409 ? "An entry with this key already exists. Change the key, or edit the entry in Memory." : ex.message;
@@ -520,7 +603,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
     el("div", { class: "field" }, el("label", {}, "Text"), body),
     err,
     el("div", { class: "bs-row" }, el("span", { class: "grow" }),
-      el("button", { type: "button", class: "btn small ghost", onclick: () => { st.memForm = null; render(); } }, "Cancel"), save));
+      el("button", { type: "button", class: "btn small ghost", onclick: () => { close(); render(); } }, "Cancel"), save));
     return node;
   }
 
@@ -594,7 +677,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
     verdictRow.hidden = t.archived || !st.data.rounds.length;
     // not ready: aria-disabled (a disabled button shows no tooltip in some browsers), the reason as visible text
     const why = !gate.ok ? gate.why : !def ? "The topic has no participants." : "";
-    verdictRow.replaceChildren(
+    fill(verdictRow,
       why ? el("span", { class: "bs-gate", id: "bs-verdict-why" }, why) : null,
       el("label", { class: "bs-written" }, el("span", {}, "Written by"), who),
       el("button", {
@@ -803,7 +886,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
       const subChanged = (sub || null) !== st.sub;
       st.sub = sub || null;
       if (st.loaded && topicId === st.topicId && st.mode === "thread" && st.data) {
-        if (subChanged) render(st.sub ? "keep" : "bottom");
+        if (subChanged) render(st.sub ? "top" : "bottom");
         else thread.scrollTop = thread.scrollHeight; // the data is already here (loaded for the badge)
         return;
       }

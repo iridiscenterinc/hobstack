@@ -2263,9 +2263,80 @@ input.task-search:focus { border-color: var(--amber); outline: none; }
 .bs-vstrip.ok { border-color: var(--teal-line); }
 .bs-vstrip .grow { flex: 1; }
 .bs-vstrip-text { min-width: 0; overflow-wrap: anywhere; }
-.bs-verdict-placeholder { align-items: flex-start; }
-.bs-verdict-placeholder h2 { font-size: 20px; }
-.bs-verdict-placeholder p { margin: 0; }
+.bs-vstrip.failed { border-color: rgba(240, 122, 110, .4); }
+
+/* the verdict view (brainstorm-verdict.js): steps, the verdict box, sign-offs, not now, proposed tasks, the footer */
+.bs-verdict { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.bs-verdict-empty { align-items: flex-start; }
+.bs-verdict-empty p { margin: 0; color: var(--muted); }
+.bs-steps { display: flex; flex-wrap: wrap; gap: 6px; }
+.bs-step { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 12px; border-radius: 999px; font-size: 13px;
+  background: var(--card); color: var(--muted); }
+.bs-step .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); flex: none; }
+.bs-step.now { background: var(--teal-bg); color: var(--teal); font-weight: 600; }
+.bs-step.now .dot { background: var(--teal); }
+.bs-eyebrow.ok { color: var(--teal); }
+.bs-vbox { border-color: var(--teal-line); padding: 18px 20px; gap: 14px; }
+.bs-vby { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); min-width: 0; }
+.bs-vsign { font-size: 12.5px; font-weight: 600; color: var(--teal); }
+.bs-vheadline { margin: 0; font-size: 21px; line-height: 1.3; font-weight: 700; overflow-wrap: anywhere; letter-spacing: -.01em; }
+.bs-decisions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.bs-decision { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; padding: 10px 12px; border-radius: var(--radius-sm);
+  background: var(--deep); border: 1px solid var(--line); }
+.bs-decision-n { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--teal-bg); color: var(--teal); display: grid; place-items: center;
+  font-size: 12px; font-weight: 700; }
+.bs-decision-text { flex: 1 1 340px; min-width: 0; line-height: 1.5; padding-top: 2px; overflow-wrap: anywhere; }
+.bs-srcs { display: flex; flex-wrap: wrap; gap: 4px; }
+.bs-src { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 2px; border-radius: 999px; background: var(--card); font-size: 12px; color: var(--soft); }
+.bs-src.you { padding-left: 8px; color: var(--amber); background: var(--amber-bg); }
+.bs-vedit { display: grid; gap: 8px; }
+.bs-vedit-head { font-size: 16px; font-weight: 600; }
+.bs-vedit-line { display: flex; align-items: flex-start; gap: 8px; }
+.bs-vedit-line textarea { flex: 1; min-width: 0; min-height: 0; resize: vertical; }
+.bs-vedit-rm { flex: none; background: none; border: 0; color: var(--muted); font-size: 18px; line-height: 1; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+.bs-vedit-rm:hover:not(:disabled) { color: var(--red); background: var(--red-bg); }
+.bs-vedit-rm:disabled { opacity: .3; cursor: default; }
+.bs-vedit-add { justify-self: start; color: var(--amber); font-weight: 600; }
+.bs-vcols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.bs-vcols > .bs-box { flex: 1 1 340px; }
+.bs-vh { margin: 0; font-size: 14px; font-weight: 650; }
+.bs-vhint { font-size: 12px; }
+.bs-sign { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+.bs-sign-body { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.bs-sign-body p { margin: 0; line-height: 1.5; color: var(--soft); overflow-wrap: anywhere; }
+.bs-before-edit { font-size: 12px; color: var(--dim); font-style: italic; }
+.bs-reserve-task { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--deep);
+  font-size: 13px; overflow-wrap: anywhere; }
+.btn.bs-outline { background: transparent; border: 1px solid var(--amber-line); color: var(--amber); }
+.btn.bs-outline:hover:not(:disabled) { background: var(--amber-bg); }
+.bs-out { display: flex; gap: 10px; align-items: flex-start; padding-top: 10px; border-top: 1px solid var(--line); }
+.bs-out-text { color: var(--soft); overflow-wrap: anywhere; }
+.bs-out-why { font-size: 12px; }
+.bs-vtask { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 8px 14px; border-radius: var(--radius-sm); text-align: left;
+  border: 1px solid var(--line-2); background: transparent; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
+.bs-vtask:hover:not(:disabled) { border-color: var(--amber-line); }
+.bs-vtask.on { background: var(--amber-bg); border-color: var(--amber-line); color: var(--text); }
+.bs-vtask.on .bs-frag-check { background: var(--amber); border-color: var(--amber); }
+.bs-vtask:disabled { cursor: default; }
+.bs-vtask-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bs-vtask-owner { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); flex: none; }
+/* the footer stays at the bottom of the thread while it scrolls */
+.bs-vfoot { position: sticky; bottom: -18px; margin: 0 -18px -18px; padding: 14px 18px; background: var(--col); border-top: 1px solid var(--line);
+  display: grid; gap: 12px; z-index: 2; }
+.bs-vfoot .grow { flex: 1; }
+.btn.big { height: 44px; padding: 0 18px; font-size: 14.5px; }
+.bs-vfoot .bs-more { flex: none; background: transparent; border: 1px dashed var(--amber-line); color: var(--amber); }
+.bs-done-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 12px 16px; border-radius: var(--radius);
+  background: var(--teal-bg); border: 1px solid var(--teal-line); }
+.bs-done-check { color: var(--teal); font-weight: 700; font-size: 18px; }
+.bs-done-text { flex: 1 1 300px; }
+.btn.bs-undo { background: transparent; color: var(--teal); font-weight: 600; }
+.bs-read-total { font-size: 13px; }
+/* the assistant's floating button covers the end of the verdict's footer row */
+body:has(.hs-assistant-button:not([hidden])) :is(.bs-vfoot > .bs-row, .bs-vfoot > .bs-done-banner) { margin-right: calc(var(--hsa-right, 0px) + 160px); }
+@media (max-width: 760px) {
+  body:has(.hs-assistant-button:not([hidden])) :is(.bs-vfoot > .bs-row, .bs-vfoot > .bs-done-banner) { margin-right: calc(var(--hsa-right, 0px) + 58px); }
+}
 
 /* the footer: suggested prompts, the composer, Ask for the verdict */
 .bs-composer { border-top: 1px solid var(--line); padding: 12px 18px 14px; }
@@ -2359,6 +2430,7 @@ body:has(.hs-assistant-button:not([hidden])) .bs-composer > form { margin-right:
   .bs-idea-head { padding-left: 16px; }
   .bs-bubble { max-width: 92%; }
   .bs-composer { position: sticky; bottom: 0; background: var(--col); border-radius: 0 0 10px 10px; padding: 10px 12px; z-index: 2; }
+  .bs-vfoot { bottom: 0; margin: 0 -12px -14px; padding: 12px; border-radius: 0 0 10px 10px; }
   .bs-form-slot { padding: 12px; }
 }
 
