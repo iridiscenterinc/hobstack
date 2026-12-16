@@ -4,6 +4,7 @@ package appprefs
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -51,6 +52,34 @@ type Prefs struct {
 
 	// mods (Settings > Mods): the global "Load mods" switch; nil = on
 	ModsOff *bool `json:"modsOff,omitempty"`
+
+	// the assistant (Settings > Assistant); nil = nothing chosen yet
+	Assistant *Assistant `json:"assistant,omitempty"`
+}
+
+// How much the assistant does without asking.
+const (
+	AssistantAsk    = "ask"
+	AssistantMixed  = "mixed"
+	AssistantDirect = "direct"
+)
+
+// Assistant: the preferences of HobStack's assistant.
+type Assistant struct {
+	Mode      string `json:"mode,omitempty"`  // "" = not chosen yet (first-use card); else one of the three
+	Model     string `json:"model,omitempty"` // "" = sonnet
+	Effort    string `json:"effort,omitempty"`
+	AccountID int64  `json:"accountId,omitempty"` // 0 = Default
+	Hidden    bool   `json:"hidden,omitempty"`    // true = no floating button (Cmd+K still opens it)
+}
+
+// Clean checks the mode; the model is checked by the caller (models.Valid).
+func (a *Assistant) Clean() error {
+	switch a.Mode {
+	case "", AssistantAsk, AssistantMixed, AssistantDirect:
+		return nil
+	}
+	return errors.New("mode must be ask, mixed or direct")
 }
 
 // Appearance: the user's layout choices; an empty value = what the theme says.

@@ -103,3 +103,31 @@ func TestLoadIgnoresOldFX(t *testing.T) {
 		t.Fatalf("got %+v", p)
 	}
 }
+
+func TestAssistantPrefsRoundTrip(t *testing.T) {
+	root := t.TempDir()
+	in := Prefs{Assistant: &Assistant{Mode: AssistantMixed, Model: "opus", Effort: "high", AccountID: 3, Hidden: true}}
+	if err := Save(root, in); err != nil {
+		t.Fatal(err)
+	}
+	got := Load(root)
+	if got.Assistant == nil || *got.Assistant != *in.Assistant {
+		t.Fatalf("%+v", got.Assistant)
+	}
+	other := t.TempDir()
+	os.WriteFile(filepath.Join(other, "app.json"), []byte(`{"openIn":"window"}`), 0o644)
+	if Load(other).Assistant != nil {
+		t.Fatal("assistant should be nil without the key")
+	}
+}
+
+func TestAssistantClean(t *testing.T) {
+	for _, m := range []string{"", AssistantAsk, AssistantMixed, AssistantDirect} {
+		if err := (&Assistant{Mode: m}).Clean(); err != nil {
+			t.Fatalf("mode %q: %v", m, err)
+		}
+	}
+	if err := (&Assistant{Mode: "auto"}).Clean(); err == nil {
+		t.Fatal("auto should be refused")
+	}
+}
