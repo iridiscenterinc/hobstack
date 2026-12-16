@@ -250,11 +250,15 @@ test("signoffRows: the latest verdict's sign-offs in team order", () => {
   assert.deepEqual(signoffRows(debate()), []);
 });
 
-test("signCount: agree signs, a reserve signs once its task is added", () => {
+test("signCount: every done sign-off signs, agree or reserve (the proposed task is optional)", () => {
   const d = withVerdict();
-  assert.deepEqual(signCount(d), { signed: 1, total: 2 });
-  d.cards.find((c) => c.id === 202).data.task.accepted = true;
+  assert.deepEqual(signCount(d), { signed: 2, total: 2 }); // the reserve's task is not added yet: it still signs
+  const lens = d.cards.find((c) => c.id === 202);
+  lens.data = { note: "A reserve with no task." };
   assert.deepEqual(signCount(d), { signed: 2, total: 2 });
+  d.cards.find((c) => c.id === 201).status = "running";
+  lens.status = "failed";
+  assert.deepEqual(signCount(d), { signed: 0, total: 2 });
   assert.deepEqual(signCount(debate()), { signed: 0, total: 0 });
 });
 

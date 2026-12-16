@@ -10,7 +10,7 @@ import { userText } from "./md.js";
 import { onPasteFiles, fileThumb, releaseThumb } from "./paste.js";
 import { attachAgentMentions } from "./mentions.js";
 import { openReadAll, syncReadAll, closeReadAll } from "./brainstorm-read.js";
-import { verdictView } from "./brainstorm-verdict.js";
+import { verdictView, failNote } from "./brainstorm-verdict.js";
 import {
   selectionSummary, consensusCounts, topicBadge, nestReactions, toneLabel, roundPill, mentionPrefill, segments,
   selectedFragments, verdictGate, verdictCard, latestModeration, memoryDraft, taskDraft, cardState, readTotals,
@@ -412,7 +412,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
     }
     if (m.status === "failed") {
       return box(label, el("div", { class: "bs-row" },
-        el("p", { class: "bs-state failed" }, m.error || "The moderator could not read the round."),
+        failNote("The moderator could not finish.", m.error),
         el("span", { class: "grow" }),
         actBtn(`mod:${m.id}:retry`, "Retry", () => post(`/api/brainstorm/moderations/${m.id}/retry`), "btn small", archived())));
     }
@@ -634,13 +634,18 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
     if (!v || !c) return null;
     const author = nameOf(v.authorId);
     const open = el("a", { class: "btn small primary", href: `${topicHref(st.data.topic.id)}/verdict` }, "Open the verdict");
-    let text, extra = null;
+    let text, extra = null; // text: a string or a node
     if (v.acceptedAt) { text = "Verdict accepted."; extra = open; }
     else if (c.status === "done") { text = `The verdict by ${author} is ready.`; extra = open; }
     else if (c.status === "waiting" || c.status === "running") { text = `${author} is writing the verdict · ${cardState(c)}`; extra = cardButtons(c); }
-    else { text = `The verdict failed: ${cardState(c)}`; extra = cardButtons(c, () => post(`/api/brainstorm/verdicts/${v.id}/retry`)); }
-    return el("section", { class: "bs-box bs-vstrip" + (c.status === "done" ? " ok" : ""), "aria-label": "Verdict" },
-      face(author, v.authorId, 26), el("span", { class: "bs-vstrip-text" }, text), el("span", { class: "grow" }), extra);
+    else {
+      text = failNote(c.status === "stopped" ? "The verdict was stopped." : "The verdict could not be written.", c.error);
+      extra = cardButtons(c, () => post(`/api/brainstorm/verdicts/${v.id}/retry`));
+    }
+    const failed = c.status === "failed" || c.status === "stopped";
+    return el("section", { class: "bs-box bs-vstrip" + (c.status === "done" ? " ok" : failed ? " failed" : ""), "aria-label": "Verdict" },
+      face(author, v.authorId, 26), typeof text === "string" ? el("span", { class: "bs-vstrip-text" }, text) : text,
+      el("span", { class: "grow" }), extra);
   }
 
   // ---------- the footer ----------

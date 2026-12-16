@@ -251,10 +251,11 @@ export function signoffRows(view) {
     });
 }
 
-// signCount: "N / M agents sign". An agree signs; a reserve signs once the user added its task to the verdict.
+// signCount: "N / M agents sign". Every done sign-off signs, agree or reserve; a reserve's proposed task is optional
+// (adding it to the verdict is an action, not a condition).
 export function signCount(view) {
   const rows = signoffRows(view);
-  const signed = rows.filter((r) => r.state === "agree" || (r.state === "reserve" && r.accepted)).length;
+  const signed = rows.filter((r) => r.state === "agree" || r.state === "reserve").length;
   return { signed, total: rows.length };
 }
 

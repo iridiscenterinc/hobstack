@@ -36,7 +36,8 @@ export function verdictView(view, a) {
     return el("div", { class: "bs-verdict" }, steps,
       el("section", { class: "bs-box bs-vstrip" + (failed ? " failed" : ""), "aria-label": "Verdict" },
         a.face(author, v.authorId, 26),
-        el("span", { class: "bs-vstrip-text" }, failed ? `The verdict failed: ${cardState(vc)}` : `${author} is writing the verdict · ${cardState(vc)}`),
+        failed ? failNote(vc.status === "stopped" ? "The verdict was stopped." : "The verdict could not be written.", vc.error)
+          : el("span", { class: "bs-vstrip-text" }, `${author} is writing the verdict · ${cardState(vc)}`),
         el("span", { class: "grow" }),
         a.cardButtons(vc, failed ? a.req.retryVerdict : null)));
   }
@@ -129,7 +130,10 @@ function signoffBox(view, a, accepted) {
             r.beforeEdit ? el("span", { class: "bs-before-edit" }, "signed before your edit") : null),
           r.note ? el("p", {}, r.note) : null,
           notDone && r.state !== "skipped" ? el("div", { class: "bs-row wrap" },
-            el("span", { class: "bs-state " + r.state }, cardState(c)), el("span", { class: "grow" }), a.cardButtons(c)) : null,
+            r.state === "failed" || r.state === "stopped"
+              ? failNote(r.state === "stopped" ? "Stopped before signing." : "Could not sign.", c.error)
+              : el("span", { class: "bs-state " + r.state }, cardState(c)),
+            el("span", { class: "grow" }), a.cardButtons(c)) : null,
           r.state === "reserve" && r.task && !r.accepted ? el("div", { class: "bs-reserve-task" },
             el("span", { class: "bs-sel-label" }, "Proposed task"),
             el("span", {}, r.task.title),
@@ -180,7 +184,8 @@ function footer(view, a, accepted) {
       el("div", { class: "bs-done-banner", role: "status" },
         el("span", { class: "bs-done-check", "aria-hidden": "true" }, "✓"),
         el("span", { class: "bs-done-text" }, acceptedText((v.taskIds || []).length)),
-        a.actBtn("vundo", "Undo", a.req.undo, "btn bs-undo", a.locked)),
+        a.actBtn("vundo", "Undo", a.req.undo, "btn bs-undo", a.locked),
+        el("button", { type: "button", class: "btn bs-outline", "data-focus-key": "vmemory", onclick: a.openMemory }, "Save to Memory")),
       a.memory);
   }
   const n = tasksOn(v);
@@ -194,4 +199,12 @@ function footer(view, a, accepted) {
       el("span", { class: "grow" }),
       a.actBtn("vmore", "One more round", a.req.more, "btn big bs-more", a.locked)),
     a.memory);
+}
+
+// failNote: a readable line for a run that failed, with the raw error as smaller secondary text (also as a title)
+export function failNote(text, raw) {
+  const detail = String(raw || "").trim();
+  return el("div", { class: "bs-fail" },
+    el("p", { class: "bs-state failed" }, text),
+    detail && detail !== text ? el("p", { class: "bs-fail-raw", title: detail }, detail) : null);
 }

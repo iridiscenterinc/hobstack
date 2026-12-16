@@ -2264,6 +2264,10 @@ input.task-search:focus { border-color: var(--amber); outline: none; }
 .bs-vstrip .grow { flex: 1; }
 .bs-vstrip-text { min-width: 0; overflow-wrap: anywhere; }
 .bs-vstrip.failed { border-color: rgba(240, 122, 110, .4); }
+/* a failed run: a readable line, the raw error under it, smaller */
+.bs-fail { display: grid; gap: 2px; min-width: 0; flex: 0 1 auto; }
+.bs-fail > p { margin: 0; }
+.bs-fail-raw { font: 12px/1.4 var(--mono); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60ch; }
 
 /* the verdict view (brainstorm-verdict.js): steps, the verdict box, sign-offs, not now, proposed tasks, the footer */
 .bs-verdict { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
