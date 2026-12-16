@@ -914,13 +914,43 @@ the Hooks tab of the task modal (task-hooks.js: output, the command, Stop hook; 
 at a time, >= 500 ms apart), the notice "Moving to <column> - waiting for hook <name>"); board-move.js refuses drags of a held task. Verified with claude 2.1.345 (haiku, -p, dontAsk, --setting-sources user): PostToolUse command ran after Write with the env;
 SessionStart and UserPromptSubmit instructions reached the model; PreToolUse exit 2 denied an allowed `echo`; a PreToolUse command that
 printed allow (stripped) left a settings-denied `rm` denied; a Stop instruction made the agent continue once, no loop; an empty matcher is accepted.
+Done (HobStack assistant, phase 1, spec in docs/superpowers/specs/2026-12-16-hobstack-assistant-design.md): one global conversation with
+HobStack's own helper (guide + troubleshooter; it changes nothing yet), on every page. Package internal/assistant: assistant.go (Manager),
+prompt.go (system prompt + turn), tools.go, help.go + help/*.md (embedded user guide, one page per area, naming the real labels) and
+help/routes.json (the route map). Migration 062: assistant_messages (role user / assistant / event, text, page JSON, run_id) and
+assistant_state (one row: session_id, system_hash, chat_from, the spend of the month and of all time); app.json `assistant` (appprefs.Assistant:
+mode ask / mixed / direct, "" = not chosen; model, "" = sonnet; effort; accountId, 0 = Default; hidden = no ✦ button). The run: `claude -p`
+stream-json in <data>/assistant, every built-in tool denied (no Read / Bash / Edit / Web), dontAsk, --strict-mcp-config with only its 8 MCP tools
+(Caller.AssistantRunID; mcp assistantTools): get_overview, get_project (settings, agents, stages, open tasks, needs-you items, the latest failed
+runs from store.FailedRuns), api_get (GET through web.InternalGet on an allowlist: /api/projects, /api/tasks/, /api/agents/,
+/api/library, /api/needs, /api/update, /api/info, /api/accounts, /api/hooks, /api/recurring/, /api/memory; refused: paths or queries naming
+secret / token, event streams, file contents (raw, code-file, avatar, task file, library files, skill prepare) and internet searches (registry,
+skills search); the body redacted line by line through internal/redact (the log redaction, moved there from web and shared), /api/accounts with
+the token / secret / password / key fields dropped, cut at 20 KB), read_help / search_help, read_app_log (the redacted tail, default 100, max 200),
+open_page (only routes from the route map) and draft_bug_report (opens Report a bug prefilled; the user sends it). One run at a time: messages sent
+meanwhile wait and all go into the next run's turn (also after a failed or stopped run); a run is stopped after 10 min (RunTimeout, "The answer took
+too long"). --resume of the saved session only while its system_hash matches the current system prompt; the mode goes in the turn ("The user is on:
+<route> (<project> › <section> › T-N…)", "Mode: …"), so changing it keeps the session. The account's env comes from Settings → Assistant; a sign-in
+failure or a missing claude becomes an event row and status.error with the way to fix it, nothing else pauses. The cost goes only into the assistant's
+spend (never a project's Total cost). Routes: GET /api/assistant {status, mode, prefs, spend, messages since chat_from}, POST /api/assistant/messages
+{text (max 8000), page}, POST /stop, POST /new-chat (refused while working), PUT /api/assistant/settings. The app event "assistant" on /api/events:
+message, status, navigate {route, clientId} and bug_report {title, body, includeLog, clientId}; navigate and bug_report act only in the tab whose
+clientId (sessionStorage "hobstack-client-id") sent the latest message. UI: assistant.js (the ✦ button .hs-assistant-button and the floating panel
+.hs-assistant-panel, both stable theme hooks in docs/themes.md, Expand / Minimize kept in localStorage "hobstack-assistant", --hsa-right keeps
+them clear of the agent panel; markdown answers with the routes they name as links, "working…" + Stop, New chat, the first-use mode card), Settings
+→ Assistant (app-settings.js assistantSettings: mode, model, effort, account, the button switch, spend, New chat). ⌘K: assistant-logic.js
+looksLikeSentence (tested: ends with "?", or 4+ words starting with an English / Romanian ask word) puts "✦ Ask HobStack" first (also when
+nothing matches), the matches below it and "Send to <root>" last; Enter on it opens the panel with the question sent. The guide is checked by
+help_test.go: every route a help page names is in routes.json, and TestRoutesMatchTheRouter matches routes.json against app.js's router,
+workspace.js's tabs, settings.js's sections and projects.js's form tabs. Phase 2 (changes through the assistant: batches, Proposed / Apply / Drop /
+Undo, the mode gate and the change tools) comes later.
 Next (separate sub-projects, each with spec + plan):
 2. Library of agents reused between projects
 3. Live approvals (--permission-prompt-tool), global "Live activity" feed
 4. Runs & logs, Settings
 After: service install, goreleaser, git worktrees.
-Saved ideas (no spec): general chat on any page, which proposes changes with Apply/Undo (docs/ideas/2026-10-07-general-assistant.md);
-self-hosted company admin, only limits and settings, no commands on machines (docs/ideas/2026-10-07-company-admin.md);
+Saved ideas (no spec): the general chat on any page became HobStack's assistant (phase 1 above); its phase 2, changes with Apply / Undo, is
+still pending (spec docs/superpowers/specs/2026-12-16-hobstack-assistant-design.md); self-hosted company admin, only limits and settings, no commands on machines (docs/ideas/2026-10-07-company-admin.md);
 thin JetBrains plugin (the web UI in JCEF + opening files/diffs in the IDE) (docs/ideas/2026-10-07-jetbrains-plugin.md).
 Turbo mode: clones of an agent on tasks in parallel, each in its own git worktree, merge at Done
 (docs/ideas/2026-11-18-turbo-mode.md).
@@ -930,4 +960,5 @@ Turbo mode: clones of an agent on tasks in parallel, each in its own git worktre
 - The JS in static/ is checked as a module: copy the file as .mjs and run `node --check` (on .js it does not catch syntax errors).
 - Check the cross-compile: `GOOS=darwin GOARCH=arm64 go build ./cmd/hobstack` and `GOOS=windows go build ./cmd/hobstack`.
 - An MCP tool keeps one schema whatever the caller or the project state: Claude Code stores a tool's schema the first time a session loads it and reuses it on --resume (verified with claude 2.1.345: a create_task loaded before a stage column existed stayed without `stage`). Vary the tool set, never a tool's schema; the backend refuses arguments that do not apply.
+- A feature that adds or renames a page, tab or label updates internal/assistant/help (TestRoutesMatchTheRouter guards the routes).
 - Everything in the project is written in English: UI text, messages, errors, agent prompts, code comments, docs and commit messages. (Older code may still have Romanian comments; translate the ones you touch.)
