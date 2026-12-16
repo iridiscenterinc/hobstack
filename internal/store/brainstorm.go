@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"time"
 )
 
@@ -20,22 +21,41 @@ const (
 	CardIdea     = "idea"
 	CardWild     = "wild"
 	CardQuestion = "question"
+	// The debate kinds (migration 064).
+	CardAnswer   = "answer"
+	CardReaction = "reaction"
+	CardVerdict  = "verdict"
+	CardSignoff  = "signoff"
+)
+
+// Kinds of a round, and the states of a topic.
+const (
+	RoundAsk     = "ask"
+	RoundReact   = "react"
+	TopicOpen    = "open"
+	TopicDecided = "decided"
 )
 
 type BrainstormTopic struct {
-	ID           int64     `json:"id"`
-	ProjectID    int64     `json:"projectId"`
-	Name         string    `json:"name"`
-	Description  string    `json:"description"`
-	Archived     bool      `json:"archived"`
-	Participants []int64   `json:"participants"` // always non-nil
-	CreatedAt    time.Time `json:"createdAt"`
+	ID           int64      `json:"id"`
+	ProjectID    int64      `json:"projectId"`
+	Name         string     `json:"name"`
+	Description  string     `json:"description"`
+	Archived     bool       `json:"archived"`
+	Participants []int64    `json:"participants"` // always non-nil
+	AutoRounds   int        `json:"autoRounds"`   // how many rounds the automatic sequence runs
+	Status       string     `json:"status"`       // open | decided
+	DecidedAt    *time.Time `json:"decidedAt"`
+	CreatedAt    time.Time  `json:"createdAt"`
 }
 
 type BrainstormRound struct {
 	ID        int64     `json:"id"`
 	TopicID   int64     `json:"topicId"`
 	Text      string    `json:"text"`
+	Kind      string    `json:"kind"`      // ask | react
+	Auto      bool      `json:"auto"`      // part of the automatic sequence
+	Selection bool      `json:"selection"` // work only on the selected fragments
 	CreatedAt time.Time `json:"createdAt"`
 }
 
@@ -61,6 +81,14 @@ type BrainstormCard struct {
 	Error     string    `json:"error"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
+
+	// The debate fields (migration 064).
+	Stance     string               `json:"stance"`
+	Summary    string               `json:"summary"`
+	Data       json.RawMessage      `json:"data"` // always valid JSON, {} by default
+	VerdictID  *int64               `json:"verdictId"`
+	Superseded bool                 `json:"superseded"`
+	Fragments  []BrainstormFragment `json:"fragments"` // filled by TopicCards / GetCard, never nil there
 }
 
 type BrainstormFile struct {
@@ -74,22 +102,34 @@ type BrainstormFile struct {
 }
 
 const brainstormCardCols = `id, topic_id, round_id, agent_id, status, kind, title, text, basis, options, answer, picked, priority,
-	follows_id, source_a, source_b, edited, run_id, error, created_at, updated_at`
+	follows_id, source_a, source_b, edited, run_id, error, created_at, updated_at,
+	stance, summary, data, verdict_id, superseded`
 
 // Combined says whether the card is a combination of two ideas.
 func (c BrainstormCard) Combined() bool { return c.SourceA != nil }
 
 func scanCard(sc scanner) (BrainstormCard, error) {
 	var c BrainstormCard
-	var opts, created, updated string
+	var opts, created, updated, data string
 	err := sc.Scan(&c.ID, &c.TopicID, &c.RoundID, &c.AgentID, &c.Status, &c.Kind, &c.Title, &c.Text, &c.Basis, &opts, &c.Answer,
-		&c.Picked, &c.Priority, &c.FollowsID, &c.SourceA, &c.SourceB, &c.Edited, &c.RunID, &c.Error, &created, &updated)
+		&c.Picked, &c.Priority, &c.FollowsID, &c.SourceA, &c.SourceB, &c.Edited, &c.RunID, &c.Error, &created, &updated,
+		&c.Stance, &c.Summary, &data, &c.VerdictID, &c.Superseded)
 	if err != nil {
 		return BrainstormCard{}, notFound(err)
 	}
 	c.Options = parseList(opts)
 	c.CreatedAt, c.UpdatedAt = parseTime(created), parseTime(updated)
+	c.Data = cleanData(json.RawMessage(data))
+	c.Fragments = []BrainstormFragment{}
 	return c, nil
+}
+
+// cleanData makes sure a card's data is valid JSON ({} when empty or broken).
+func cleanData(d json.RawMessage) json.RawMessage {
+	if len(d) == 0 || !json.Valid(d) {
+		return json.RawMessage(`{}`)
+	}
+	return d
 }
 
 func (s *Store) cardsWhere(where string, args ...any) ([]BrainstormCard, error) {
@@ -130,8 +170,11 @@ func (s *Store) CreateTopic(t *BrainstormTopic) error {
 	}
 	defer tx.Rollback()
 	ts := now()
-	res, err := tx.Exec(`INSERT INTO brainstorm_topics (project_id, name, description, archived, created_at) VALUES (?, ?, ?, ?, ?)`,
-		t.ProjectID, t.Name, t.Description, t.Archived, ts)
+	if t.AutoRounds == 0 {
+		t.AutoRounds = 3
+	}
+	res, err := tx.Exec(`INSERT INTO brainstorm_topics (project_id, name, description, archived, created_at, auto_rounds) VALUES (?, ?, ?, ?, ?, ?)`,
+		t.ProjectID, t.Name, t.Description, t.Archived, ts, t.AutoRounds)
 	if isUnique(err) {
 		return ErrConflict
 	}
@@ -148,6 +191,7 @@ func (s *Store) CreateTopic(t *BrainstormTopic) error {
 		t.Participants = []int64{}
 	}
 	t.CreatedAt = parseTime(ts)
+	t.Status = TopicOpen
 	return tx.Commit()
 }
 
@@ -174,15 +218,20 @@ func (s *Store) UpdateTopic(t BrainstormTopic) error {
 func scanTopic(sc scanner) (BrainstormTopic, error) {
 	var t BrainstormTopic
 	var created string
-	if err := sc.Scan(&t.ID, &t.ProjectID, &t.Name, &t.Description, &t.Archived, &created); err != nil {
+	var decided sql.NullString
+	if err := sc.Scan(&t.ID, &t.ProjectID, &t.Name, &t.Description, &t.Archived, &created, &t.AutoRounds, &t.Status, &decided); err != nil {
 		return BrainstormTopic{}, notFound(err)
 	}
 	t.CreatedAt = parseTime(created)
+	if decided.Valid {
+		d := parseTime(decided.String)
+		t.DecidedAt = &d
+	}
 	t.Participants = []int64{}
 	return t, nil
 }
 
-const topicCols = `id, project_id, name, description, archived, created_at`
+const topicCols = `id, project_id, name, description, archived, created_at, auto_rounds, status, decided_at`
 
 // fillParticipants fills Participants for all the given topics.
 func (s *Store) fillParticipants(topics []BrainstormTopic) error {
@@ -241,15 +290,24 @@ func (s *Store) ListTopics(projectID int64) ([]BrainstormTopic, error) {
 	return out, s.fillParticipants(out)
 }
 
-// AddRound saves the round and one waiting card per agent, in a transaction.
+// AddRound saves an "ask" round and one waiting answer card per agent, in a transaction.
 func (s *Store) AddRound(r *BrainstormRound, agentIDs []int64) ([]BrainstormCard, error) {
+	return s.AddRoundKind(r, agentIDs, CardAnswer)
+}
+
+// AddRoundKind saves the round (r.Kind, "ask" when empty) and one waiting card of cardKind per agent, in a transaction.
+func (s *Store) AddRoundKind(r *BrainstormRound, agentIDs []int64, cardKind string) ([]BrainstormCard, error) {
+	if r.Kind == "" {
+		r.Kind = RoundAsk
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
 	ts := now()
-	res, err := tx.Exec(`INSERT INTO brainstorm_rounds (topic_id, text, created_at) VALUES (?, ?, ?)`, r.TopicID, r.Text, ts)
+	res, err := tx.Exec(`INSERT INTO brainstorm_rounds (topic_id, text, created_at, kind, auto, selection) VALUES (?, ?, ?, ?, ?, ?)`,
+		r.TopicID, r.Text, ts, r.Kind, r.Auto, r.Selection)
 	if err != nil {
 		return nil, err
 	}
@@ -259,8 +317,8 @@ func (s *Store) AddRound(r *BrainstormRound, agentIDs []int64) ([]BrainstormCard
 	r.CreatedAt = parseTime(ts)
 	cards := []BrainstormCard{}
 	for _, a := range agentIDs {
-		res, err := tx.Exec(`INSERT INTO brainstorm_cards (topic_id, round_id, agent_id, status, created_at, updated_at)
-			VALUES (?, ?, ?, 'waiting', ?, ?)`, r.TopicID, r.ID, a, ts, ts)
+		res, err := tx.Exec(`INSERT INTO brainstorm_cards (topic_id, round_id, agent_id, status, kind, created_at, updated_at)
+			VALUES (?, ?, ?, 'waiting', ?, ?, ?)`, r.TopicID, r.ID, a, cardKind, ts, ts)
 		if err != nil {
 			return nil, err
 		}
@@ -268,22 +326,25 @@ func (s *Store) AddRound(r *BrainstormRound, agentIDs []int64) ([]BrainstormCard
 		if err != nil {
 			return nil, err
 		}
-		cards = append(cards, BrainstormCard{ID: id, TopicID: r.TopicID, RoundID: r.ID, AgentID: a, Status: CardWaiting,
-			Options: []string{}, CreatedAt: parseTime(ts), UpdatedAt: parseTime(ts)})
+		cards = append(cards, BrainstormCard{ID: id, TopicID: r.TopicID, RoundID: r.ID, AgentID: a, Status: CardWaiting, Kind: cardKind,
+			Options: []string{}, Data: json.RawMessage(`{}`), Fragments: []BrainstormFragment{}, CreatedAt: parseTime(ts), UpdatedAt: parseTime(ts)})
 	}
 	return cards, tx.Commit()
 }
 
 // AddCard saves a card with the given fields (used for answers to a question, FollowsID).
 func (s *Store) AddCard(c *BrainstormCard) error {
+	c.Data = cleanData(c.Data)
 	if c.Status == "" {
 		c.Status = CardWaiting
 	}
 	ts := now()
 	res, err := s.db.Exec(`INSERT INTO brainstorm_cards (topic_id, round_id, agent_id, status, kind, title, text, basis, options, answer,
-		picked, priority, follows_id, source_a, source_b, edited, run_id, error, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		picked, priority, follows_id, source_a, source_b, edited, run_id, error, created_at, updated_at,
+		stance, summary, data, verdict_id, superseded) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		c.TopicID, c.RoundID, c.AgentID, c.Status, c.Kind, c.Title, c.Text, c.Basis, jsonList(c.Options), c.Answer,
-		c.Picked, c.Priority, nullPtr(c.FollowsID), nullPtr(c.SourceA), nullPtr(c.SourceB), c.Edited, c.RunID, c.Error, ts, ts)
+		c.Picked, c.Priority, nullPtr(c.FollowsID), nullPtr(c.SourceA), nullPtr(c.SourceB), c.Edited, c.RunID, c.Error, ts, ts,
+		c.Stance, c.Summary, string(c.Data), nullPtr(c.VerdictID), c.Superseded)
 	if err != nil {
 		return err
 	}
@@ -293,16 +354,27 @@ func (s *Store) AddCard(c *BrainstormCard) error {
 	if c.Options == nil {
 		c.Options = []string{}
 	}
+	if c.Fragments == nil {
+		c.Fragments = []BrainstormFragment{}
+	}
 	c.CreatedAt, c.UpdatedAt = parseTime(ts), parseTime(ts)
 	return nil
 }
 
 func (s *Store) GetCard(id int64) (BrainstormCard, error) {
-	return scanCard(s.db.QueryRow(`SELECT `+brainstormCardCols+` FROM brainstorm_cards WHERE id = ?`, id))
+	c, err := scanCard(s.db.QueryRow(`SELECT `+brainstormCardCols+` FROM brainstorm_cards WHERE id = ?`, id))
+	if err != nil {
+		return BrainstormCard{}, err
+	}
+	l := []BrainstormCard{c}
+	if err := s.fillFragments(l); err != nil {
+		return BrainstormCard{}, err
+	}
+	return l[0], nil
 }
 
 func (s *Store) TopicRounds(topicID int64) ([]BrainstormRound, error) {
-	rows, err := s.db.Query(`SELECT id, topic_id, text, created_at FROM brainstorm_rounds WHERE topic_id = ? ORDER BY id`, topicID)
+	rows, err := s.db.Query(`SELECT id, topic_id, text, created_at, kind, auto, selection FROM brainstorm_rounds WHERE topic_id = ? ORDER BY id`, topicID)
 	if err != nil {
 		return nil, err
 	}
@@ -311,7 +383,7 @@ func (s *Store) TopicRounds(topicID int64) ([]BrainstormRound, error) {
 	for rows.Next() {
 		var r BrainstormRound
 		var created string
-		if err := rows.Scan(&r.ID, &r.TopicID, &r.Text, &created); err != nil {
+		if err := rows.Scan(&r.ID, &r.TopicID, &r.Text, &created, &r.Kind, &r.Auto, &r.Selection); err != nil {
 			return nil, err
 		}
 		r.CreatedAt = parseTime(created)
@@ -321,7 +393,11 @@ func (s *Store) TopicRounds(topicID int64) ([]BrainstormRound, error) {
 }
 
 func (s *Store) TopicCards(topicID int64) ([]BrainstormCard, error) {
-	return s.cardsWhere(`WHERE topic_id = ? ORDER BY id`, topicID)
+	cards, err := s.cardsWhere(`WHERE topic_id = ? ORDER BY id`, topicID)
+	if err != nil {
+		return nil, err
+	}
+	return cards, s.fillFragments(cards)
 }
 
 // NextCard returns the agent's waiting card: first those with priority, then the oldest.

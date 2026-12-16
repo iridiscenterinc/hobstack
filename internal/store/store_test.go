@@ -63,8 +63,8 @@ func TestOpenAppliesMigrationsOnce(t *testing.T) {
 		if err := s.db.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 			t.Fatal(err)
 		}
-		if v != 63 {
-			t.Fatalf("user_version = %d, want 63", v)
+		if v != 64 {
+			t.Fatalf("user_version = %d, want 64", v)
 		}
 		s.Close()
 	}
@@ -476,6 +476,21 @@ func TestMigrationClearsEmojiAvatars(t *testing.T) {
 		`ALTER TABLE project_memory DROP COLUMN kind`,
 		`ALTER TABLE project_memory DROP COLUMN paths`,
 		`ALTER TABLE project_memory DROP COLUMN confirmed_at`,
+	} {
+		if _, err := s.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 064 (brainstorm debate): tables and columns
+	for _, q := range []string{
+		`DROP TABLE brainstorm_fragments`, `DROP TABLE brainstorm_moderations`, `DROP TABLE brainstorm_verdicts`,
+		`ALTER TABLE brainstorm_topics DROP COLUMN auto_rounds`, `ALTER TABLE brainstorm_topics DROP COLUMN status`,
+		`ALTER TABLE brainstorm_topics DROP COLUMN decided_at`,
+		`ALTER TABLE brainstorm_rounds DROP COLUMN kind`, `ALTER TABLE brainstorm_rounds DROP COLUMN auto`,
+		`ALTER TABLE brainstorm_rounds DROP COLUMN selection`,
+		`ALTER TABLE brainstorm_cards DROP COLUMN verdict_id`, `ALTER TABLE brainstorm_cards DROP COLUMN superseded`,
+		`ALTER TABLE brainstorm_cards DROP COLUMN stance`, `ALTER TABLE brainstorm_cards DROP COLUMN summary`,
+		`ALTER TABLE brainstorm_cards DROP COLUMN data`,
 	} {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatal(err)
