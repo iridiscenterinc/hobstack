@@ -2739,13 +2739,19 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
    covers the bottom-right corner (set by assistant.js), so neither covers the chat input. Under the modals (30) unless the
    panel was opened over one (.over-modal); the button stays clickable over a modal's dim background (not over the code
    explorer, where ⌘K's ask row opens it). code-explorer.js / file-view.js leave the keys typed in the panel alone. */
-.hs-assistant-button { position: fixed; right: calc(var(--hsa-right, 0px) + 18px); bottom: 18px; z-index: 31; width: 44px; height: 44px;
-  border-radius: 50%; border: var(--border-w) solid var(--line-2); background: var(--card); color: var(--amber); font-size: 19px; line-height: 1;
-  display: grid; place-items: center; cursor: pointer; padding: 0;
-  box-shadow: var(--shadow, 0 8px 24px rgba(0, 0, 0, .4)); transition: right .18s ease, background .12s, transform .12s; }
-.hs-assistant-button:hover { background: var(--card-hi); transform: translateY(-1px); }
+.hs-assistant-button { position: fixed; right: calc(var(--hsa-right, 0px) + 18px); bottom: 18px; z-index: 31; height: 44px;
+  padding: 0 18px 0 14px; border-radius: 999px; border: 0; background: var(--amber); color: var(--amber-ink);
+  font: 650 14px var(--sans); line-height: 1; display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  box-shadow: 0 0 0 4px var(--amber-bg), var(--shadow, 0 8px 24px rgba(0, 0, 0, .45));
+  transition: right .18s ease, background .12s, transform .12s, box-shadow .12s; }
+.hs-assistant-button .hsa-star { font-size: 18px; }
+.hs-assistant-button:hover { background: #f7c565; transform: translateY(-2px);
+  box-shadow: 0 0 0 6px var(--amber-bg), var(--shadow, 0 10px 28px rgba(0, 0, 0, .5)); }
+.hs-assistant-button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 .hs-assistant-button[hidden] { display: none; }
-.hsa-unread { position: absolute; top: 1px; right: 1px; width: 10px; height: 10px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 2px var(--bg); }
+/* narrow windows: the round button only */
+@media (max-width: 760px) { .hs-assistant-button { width: 48px; height: 48px; padding: 0; justify-content: center; } .hsa-btn-label { display: none; } }
+.hsa-unread { position: absolute; top: -2px; right: -2px; width: 12px; height: 12px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 2px var(--bg); }
 .hsa-unread[hidden] { display: none; }
 
 .hs-assistant-panel { position: fixed; right: calc(var(--hsa-right, 0px) + 16px); bottom: 16px; z-index: 19;

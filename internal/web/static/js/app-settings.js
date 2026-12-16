@@ -235,7 +235,7 @@ export function assistantSettings() {
     const usd = (n) => "$" + (Number(n) || 0).toFixed(2);
     const sp = d.spend || {};
     fill(box,
-      sectionHead("Assistant", "HobStack's own helper: the ✦ button at the bottom right of every page, or a question in the ⌘K field. It answers questions about the app, opens the right page, and explains why something does not work."),
+      sectionHead("Assistant", "HobStack's own helper: the ✦ Ask HobStack button at the bottom right of every page, or a question in the ⌘K field. It answers questions about the app, opens the right page, and explains why something does not work."),
       el("h3", { class: "set-sub" }, "Mode"),
       el("div", { class: "set-group" }, el("div", { class: "set-row set-modes-row" }, modes)),
       el("p", { class: "hint set-note" }, MODES_NOW),
@@ -248,7 +248,7 @@ export function assistantSettings() {
         settingRow("Start a fresh session after", "When the conversation's context passes this size, the next message starts a fresh Claude session with a short recap of the last messages. A smaller context is cheaper and faster. The chat itself stays.", context)),
       el("h3", { class: "set-sub" }, "Panel"),
       el("div", { class: "set-group" },
-        settingRow("Show the floating button", "The round ✦ button at the bottom right of every page. Off: only ⌘K opens the assistant.",
+        settingRow("Show the floating button", "The \"✦ Ask HobStack\" button at the bottom right of every page. Off: only ⌘K opens the assistant.",
           toggle(!p.hidden, "Show the floating button", (on) => put({ hidden: !on }), busy)),
         settingRow("Spend", "What the assistant cost. It is not counted in any project's Total cost.",
           el("span", { class: "set-spend" }, el("span", {}, el("strong", {}, usd(sp.monthUsd)), " this month"),

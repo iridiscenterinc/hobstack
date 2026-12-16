@@ -190,7 +190,8 @@ function build() {
     el("div", { class: "hsa-compose" }, input, sendBtn));
   const dot = el("span", { class: "hsa-unread", hidden: true, "aria-hidden": "true" });
   const button = el("button", { type: "button", class: "hs-assistant-button", "aria-label": "Ask HobStack", title: "Ask HobStack",
-    onclick: () => setOpen(true) }, el("span", { "aria-hidden": "true" }, "✦"), dot);
+    onclick: () => setOpen(true) }, el("span", { class: "hsa-star", "aria-hidden": "true" }, "✦"),
+    el("span", { class: "hsa-btn-label", "aria-hidden": "true" }, "Ask HobStack"), dot);
 
   input.addEventListener("input", grow);
   // keys stay in the panel: Enter / Esc must not reach a task modal or the board underneath

@@ -946,7 +946,7 @@ includeLog, clientId}; navigate and bug_report act only in the tab whose clientI
 message (run.clientID), not a message queued behind it. finish saves the answer, session and spend before it drops the run; cmd/hobstack calls
 Manager.Close before the runner's Shutdown on every exit / restart (no queued message starts a run after it). A deleted account chosen in
 Settings → Assistant gives the row "...was deleted; choose another: #/settings/assistant", and the select shows "(deleted account)". Phase 1 has
-no change tools: the first-use card and Settings → Assistant add "For now I guide you and open pages; making changes for you comes in a later version." UI: assistant.js (the ✦ button .hs-assistant-button and the floating panel
+no change tools: the first-use card and Settings → Assistant add "For now I guide you and open pages; making changes for you comes in a later version." UI: assistant.js (the amber "✦ Ask HobStack" pill .hs-assistant-button, round under 760 px with a red dot for an unread answer, and the floating panel
 .hs-assistant-panel, both stable theme hooks in docs/themes.md, Expand / Minimize kept in localStorage "hobstack-assistant", --hsa-right keeps
 them clear of the agent panel; markdown answers with the routes they name as links, "working…" + Stop, New chat, the first-use mode card), Settings
 → Assistant (app-settings.js assistantSettings: mode, model, effort, account, the button switch, spend, New chat). ⌘K: assistant-logic.js

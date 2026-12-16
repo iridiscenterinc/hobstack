@@ -2,7 +2,7 @@
 HobStack's own helper: it answers questions about the app, opens the right page, and explains why something does not work.
 
 ## Opening it
-- The round ✦ button at the bottom right of every page opens a chat panel titled "HobStack" (Expand makes it bigger,
+- The amber "✦ Ask HobStack" button at the bottom right of every page opens a chat panel titled "HobStack" (Expand makes it bigger,
   Minimize goes back to the button; the conversation stays). The ⋯ menu in its header has New chat and Settings; the chip
   next to the title shows the mode. When an agent's panel is open, the button sits to its left.
 - In the ⌘K / Ctrl+K field on the top bar, a question (ending with "?", or a sentence starting with how, where, why, what...)
