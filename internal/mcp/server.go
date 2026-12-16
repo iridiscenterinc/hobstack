@@ -29,6 +29,7 @@ type Caller struct {
 	DraftID          string // != "" = the AI draft of a new agent; sees only propose_agent
 	MapRunID         string // != "" = the cartographer drawing the project map; sees only save_diagram / delete_diagram
 	NotesRunID       string // != "" = the code-notes init run; sees only remember / recall / search_memory / forget
+	AssistantRunID   string // != "" = the HobStack assistant; sees only assistantTools
 	BrainstormCardID int64  // != 0 = brainstorming run; sees only brainstorm_reply
 	StageKind        string // stage of the current task: "work", "check" or "" (no stages)
 	HasStages        bool   // the project has stages: in create_task assignee is optional
@@ -259,6 +260,11 @@ type RememberInput struct {
 
 // Backend does the actual work. Returned errors reach the agent as
 // a result with isError, so they must be clear messages for it.
+// AssistantBackend answers the assistant's tools (the assistant's wrapper is the outermost backend).
+type AssistantBackend interface {
+	AssistantTool(c Caller, name string, args map[string]any) (string, error)
+}
+
 type Backend interface {
 	Resolve(token string) (Caller, bool)
 	CreateTask(c Caller, title, description, assignee, continues, stage string, b TaskBrief) (string, error)
@@ -405,6 +411,17 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 
 	var text string
 	var err error
+	if c.AssistantRunID != "" {
+		ab, ok := s.backend.(AssistantBackend)
+		if !ok {
+			return toolResult("the assistant is not available", true)
+		}
+		text, err = ab.AssistantTool(c, p.Name, p.Arguments)
+		if err != nil {
+			return toolResult(err.Error(), true)
+		}
+		return toolResult(text, false)
+	}
 	switch p.Name {
 	case "create_task":
 		b, berr := argBrief(p.Arguments)

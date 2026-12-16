@@ -258,6 +258,54 @@ var mapTools = []Tool{
 	},
 }
 
+// the HobStack assistant's tools (Caller.AssistantRunID): read-only, plus opening a page and a bug report draft
+var assistantTools = []Tool{
+	{
+		Name:        "get_overview",
+		Description: "Returns an overview of HobStack: every project with its status and what needs the user, plus the app version.",
+		InputSchema: schema(nil, map[string]any{}),
+	},
+	{
+		Name:        "get_project",
+		Description: "Returns one project's details: team, board summary, what needs the user and settings.",
+		InputSchema: schema([]string{"project"}, map[string]any{"project": str("The project's name or numeric id")}),
+	},
+	{
+		Name:        "api_get",
+		Description: "Reads HobStack's own API (GET only) and returns the JSON, shortened if long. Use it for details the other tools do not give.",
+		InputSchema: schema([]string{"path"}, map[string]any{"path": str("The API path, e.g. /api/projects/3/memory")}),
+	},
+	{
+		Name:        "read_help",
+		Description: "Returns one help topic about how HobStack works, with the route map of its pages.",
+		InputSchema: schema([]string{"topic"}, map[string]any{"topic": str("The topic name, as listed by search_help")}),
+	},
+	{
+		Name:        "search_help",
+		Description: "Searches the help topics and returns the matching topic names with a short excerpt.",
+		InputSchema: schema([]string{"query"}, map[string]any{"query": str("Words to look for")}),
+	},
+	{
+		Name:        "read_app_log",
+		Description: "Returns the last lines of HobStack's own log, with the home folder and secrets hidden.",
+		InputSchema: schema(nil, map[string]any{"lines": map[string]any{"type": "integer", "minimum": 1, "maximum": 200, "description": "How many lines, 1 to 200 (default 50)"}}),
+	},
+	{
+		Name:        "open_page",
+		Description: "Opens a HobStack page in the user's window; route from read_help / the route map.",
+		InputSchema: schema([]string{"route"}, map[string]any{"route": str("The page route, e.g. #/library or #/p/3/memory")}),
+	},
+	{
+		Name:        "draft_bug_report",
+		Description: "Opens the Report a bug form prefilled; the user reviews and sends it. Use only for HobStack bugs, not the user's setup.",
+		InputSchema: schema([]string{"title", "body", "include_log"}, map[string]any{
+			"title":       str("One line: what is wrong"),
+			"body":        str("What happened, what was expected and how to reproduce it"),
+			"include_log": map[string]any{"type": "boolean", "description": "Attach the recent HobStack log"},
+		}),
+	},
+}
+
 var brainstormReplyTool = Tool{
 	Name:        "brainstorm_reply",
 	Description: "Submits your answer to the brainstorming session: one idea or one question. Call it exactly once per run. Use kind \"wild\" only for truly bold ideas. Use kind \"question\" only when the answer would change your idea.",
@@ -632,6 +680,9 @@ func mergeProps(a, b map[string]any) map[string]any {
 // toolsFor returns the union of the tools for the agent's roles.
 // Every team agent gets ask_user; the wizard analyst does not.
 func toolsFor(c Caller) []Tool {
+	if c.AssistantRunID != "" {
+		return assistantTools
+	}
 	if c.MapRunID != "" {
 		return mapTools
 	}

@@ -265,6 +265,7 @@ func setup(t *testing.T) (*fakeBackend, *httptest.Server) {
 		"solo":         {ProjectID: 1, AgentID: 5},
 		"setup":        {SetupID: "s1"},
 		"map":          {ProjectID: 1, MapRunID: "m1"},
+		"assistant":    {AssistantRunID: "a1"},
 		"brainstorm":   {ProjectID: 1, AgentID: 40, BrainstormCardID: 5, IsLead: true, CanAddAgents: true},
 		"writer":       {ProjectID: 1, AgentID: 30, HasParent: true, CanWrite: true},
 		"stagework":    {ProjectID: 1, AgentID: 6, TaskID: 9, StageKind: "work"},
@@ -1158,5 +1159,65 @@ func TestRootTaskToolsHaveReport(t *testing.T) {
 	chat := names(Caller{ProjectID: 1, AgentID: 1, IsRoot: true, CanAddAgents: true})
 	if strings.Contains(chat, ",report_done,") || !strings.Contains(chat, ",take_task,") {
 		t.Fatalf("root in chat: %s", chat)
+	}
+}
+
+// AssistantTool records what the assistant's tools received
+func (f *fakeBackend) AssistantTool(c Caller, name string, args map[string]any) (string, error) {
+	b, _ := json.Marshal(args)
+	f.calls = append(f.calls, "assistant|"+c.AssistantRunID+"|"+name+"|"+string(b))
+	return "ok", nil
+}
+
+func TestAssistantToolsOnly(t *testing.T) {
+	var names []string
+	for _, tl := range toolsFor(Caller{AssistantRunID: "r"}) {
+		names = append(names, tl.Name)
+	}
+	want := "get_overview,get_project,api_get,read_help,search_help,read_app_log,open_page,draft_bug_report"
+	if strings.Join(names, ",") != want {
+		t.Fatalf("assistant tools = %v", names)
+	}
+	if allowed(Caller{AssistantRunID: "r"}, "create_task") {
+		t.Fatal("the assistant has no team tools")
+	}
+	if allowed(Caller{AgentID: 1, IsLead: true}, "api_get") {
+		t.Fatal("a lead does not have the assistant's tools")
+	}
+}
+
+func TestAssistantDispatch(t *testing.T) {
+	fb, ts := setup(t)
+	calls := map[string]string{
+		"get_overview":     `{}`,
+		"get_project":      `{"project":"Acme"}`,
+		"api_get":          `{"path":"/api/projects"}`,
+		"read_help":        `{"topic":"tasks"}`,
+		"search_help":      `{"query":"hooks"}`,
+		"read_app_log":     `{"lines":50}`,
+		"open_page":        `{"route":"#/library"}`,
+		"draft_bug_report": `{"body":"b","include_log":true,"title":"t"}`,
+	}
+	i := 0
+	for name, args := range calls {
+		i++
+		_, resp := rpc(t, ts, "assistant", fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"%s","arguments":%s}}`, i, name, args))
+		if _, isErr := toolText(t, resp); isErr {
+			t.Fatalf("%s: %v", name, resp)
+		}
+		got := fb.calls[len(fb.calls)-1]
+		if got != "assistant|a1|"+name+"|"+args {
+			t.Fatalf("%s: backend got %q", name, got)
+		}
+	}
+	// a backend that is not an AssistantBackend answers an error
+	plain := struct{ Backend }{fb}
+	mux := http.NewServeMux()
+	mux.Handle("POST /mcp/{token}", NewServer(plain))
+	ts2 := httptest.NewServer(mux)
+	defer ts2.Close()
+	_, resp := rpc(t, ts2, "assistant", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_overview","arguments":{}}}`)
+	if text, isErr := toolText(t, resp); !isErr || !strings.Contains(text, "not available") {
+		t.Fatalf("plain backend: %q %v", text, isErr)
 	}
 }
