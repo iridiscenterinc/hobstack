@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"hobstack/internal/appprefs"
+	"hobstack/internal/assistant"
 	"hobstack/internal/autostart"
 	"hobstack/internal/cartograph"
 	"hobstack/internal/claudecli"
@@ -358,9 +359,35 @@ func start(args []string) error {
 	cm := cartograph.New(mgr, st, func(pid int64) { hub.Publish(pid, "map", nil) }, url, filepath.Join(paths.Root, "setup"))
 	// the code notes init run ("Map the code into memory"): its tokens are resolved first
 	nm := codenotes.New(mgr, st, func(pid int64) { hub.Publish(pid, "memory", nil) }, url, filepath.Join(paths.Root, "setup"))
-	webSrv := web.New(st, tm, mgr, hub, mcp.NewServer(nm.Wrap(cm.Wrap(dm.Wrap(sm.Wrap(tm))))),
+	// the assistant: the outermost MCP backend (its tokens are resolved first). Its deps that need the web server
+	// (api_get, the log) go through webSrv, which is built right after; the cost is never added to a project.
+	var webSrv *web.Server
+	am := assistant.New(assistant.Deps{
+		Starter: mgr, DB: st, BaseURL: url, Dir: filepath.Join(paths.Root, "assistant"),
+		Prefs: func() appprefs.Assistant { // read at every run, so Settings changes apply at the next one
+			if a := appprefs.Load(paths.Root).Assistant; a != nil {
+				return *a
+			}
+			return appprefs.Assistant{}
+		},
+		AccountEnv: func(id int64) ([]string, error) {
+			if id == 0 {
+				return nil, nil
+			}
+			a, err := st.Account(id)
+			if err != nil {
+				return nil, err
+			}
+			return a.Env(), nil
+		},
+		APIGet:  func(path string) (int, []byte) { return webSrv.InternalGet(path) },
+		LogTail: func(n int) []string { return webSrv.LogTail(n) },
+		Publish: func(ev assistant.Event) { hub.PublishApp("assistant", ev) },
+	})
+	webSrv = web.New(st, tm, mgr, hub, mcp.NewServer(am.Wrap(nm.Wrap(cm.Wrap(dm.Wrap(sm.Wrap(tm)))))),
 		web.Dirs{Projects: paths.Projects, Workspaces: paths.Workspaces, Themes: filepath.Join(paths.Root, "themes")}, picker.Pick, picker.Available())
 	webSrv.SetSetup(sm)
+	webSrv.SetAssistant(am)
 	webSrv.SetClaude(ctx, home, claudeBin == "")
 	webSrv.SetDraft(dm)
 	webSrv.SetMap(cm)

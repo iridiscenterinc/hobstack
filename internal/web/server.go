@@ -21,6 +21,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"hobstack/internal/assistant"
 	"hobstack/internal/cartograph"
 	"hobstack/internal/clipfiles"
 	"hobstack/internal/codefiles"
@@ -74,6 +75,8 @@ type Server struct {
 	maps        *cartograph.Manager   // nil = the project map cannot be drawn
 	codeNotes   *codenotes.Manager    // nil = the code notes cannot be mapped
 	lib         *library.Lib          // nil = the Library routes answer 503
+	assistant   *assistant.Manager    // nil = the /api/assistant routes answer 503
+	handler     http.Handler          // what Handler() built, for InternalGet
 
 	registry *mcpregistry.Client // the MCP registry (search from Library -> Add MCP server)
 	// catalog: the local copy of the registry (nil = search goes only to the registry); catalogCtx is the app's
@@ -199,6 +202,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/projects/{id}/resume", s.resumeProject)
 	mux.HandleFunc("GET /api/projects/{id}/events", s.projectEvents)
 	mux.HandleFunc("GET /api/events", s.appEvents)
+	s.assistantRoutes(mux)
 	mux.HandleFunc("POST /api/projects/{id}/open", s.openProject)
 	mux.HandleFunc("GET /api/projects/{id}/stats", s.getProjectStats)
 	mux.HandleFunc("GET /api/projects/{id}/hooks", s.listHooks)
@@ -388,7 +392,8 @@ func (s *Server) Handler() http.Handler {
 	for _, m := range []string{"GET", "POST", "DELETE"} {
 		mux.HandleFunc(m+" /mcp-proxy/", s.serveMCPProxy)
 	}
-	return guard(mux)
+	s.handler = guard(mux)
+	return s.handler
 }
 
 // guard protects the API from cross-site requests: a site in the browser can send

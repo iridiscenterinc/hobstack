@@ -51,6 +51,38 @@ func (s *Server) appLogPath() string {
 	return s.app.logFile
 }
 
+// readLogTail: the last n lines of the log file, redacted; no file yet = no lines.
+func readLogTail(path, home string, n int) ([]string, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return []string{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var cut bool
+	if info, err := f.Stat(); err == nil && info.Size() > logTailBytes {
+		f.Seek(info.Size()-logTailBytes, io.SeekStart)
+		cut = true
+	}
+	data, err := io.ReadAll(io.LimitReader(f, logTailBytes))
+	if err != nil {
+		return nil, err
+	}
+	return logTail(data, cut, n, home), nil
+}
+
+// LogTail: the app log's last n lines, redacted (the assistant's read_log tool); nil without a log.
+func (s *Server) LogTail(n int) []string {
+	path := s.appLogPath()
+	if path == "" {
+		return nil
+	}
+	lines, _ := readLogTail(path, s.app.home, n)
+	return lines
+}
+
 // getFeedbackLog: GET /api/feedback/log {path, lines}: the app log's last lines, redacted, for a bug report.
 // path is shown with ~ for the home folder; lines is empty when there is no log yet.
 func (s *Server) getFeedbackLog(w http.ResponseWriter, r *http.Request) {
@@ -60,21 +92,8 @@ func (s *Server) getFeedbackLog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	home := s.app.home
-	lines := []string{}
-	if f, err := os.Open(path); err == nil {
-		defer f.Close()
-		var cut bool
-		if info, err := f.Stat(); err == nil && info.Size() > logTailBytes {
-			f.Seek(info.Size()-logTailBytes, io.SeekStart)
-			cut = true
-		}
-		data, err := io.ReadAll(io.LimitReader(f, logTailBytes))
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		lines = logTail(data, cut, logTailLines, home)
-	} else if !errors.Is(err, os.ErrNotExist) {
+	lines, err := readLogTail(path, home, logTailLines)
+	if err != nil {
 		fail(w, err)
 		return
 	}
