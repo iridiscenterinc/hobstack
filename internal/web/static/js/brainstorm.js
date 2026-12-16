@@ -1,35 +1,53 @@
-// The Brainstorm tab of a project: topics on the left (like channels), on the right the thread of the open
-// topic. Each user message is a round; under it, one card per participating agent
-// (idea, "wild" idea or a question back). Picked ideas stay pinned at the top.
+// The Brainstorm tab of a project: topics on the left (like channels), on the right the debate of the open topic.
+// A user message is an ask round: every participant answers with a stance, a title, a summary and fragments.
+// After it, the agents react to each other for a few automatic rounds, and a moderator (HobStack, not an agent)
+// writes the consensus of each round. The user selects fragments, settles the dispute ("You decide") and asks for
+// a verdict, which the participants sign. The pure part is in brainstorm-logic.js; "Read all" in brainstorm-read.js.
 import { api, upload } from "./api.js";
 import { el, avatar, kindOf, toneOf, toast, clock } from "./ui.js";
 import { userText } from "./md.js";
 import { onPasteFiles, fileThumb, releaseThumb } from "./paste.js";
-import { openIdea as openIdeaModal, syncIdea, closeIdea, plainText, ideaTags, stateText } from "./brainstorm-idea.js";
+import { attachAgentMentions } from "./mentions.js";
+import { openReadAll, syncReadAll, closeReadAll } from "./brainstorm-read.js";
+import {
+  selectionSummary, consensusCounts, topicBadge, nestReactions, toneLabel, roundPill, mentionPrefill, segments,
+  selectedFragments, verdictGate, verdictCard, latestModeration, memoryDraft, taskDraft, cardState,
+} from "./brainstorm-logic.js";
 
-// brainstormView(projectId, { agents, onBadge })
+// brainstormView(projectId, { agents, onBadge, newTask })
 //   agents: () => the project's agents (current list from the workspace)
-//   onBadge(n): the number of open questions from all topics (the tab badge)
-// open(topicId): opens the topic (null = the first); refresh(topicId): after an SSE event
-// "brainstorm" (0 / missing = reload everything, another topic = only the list).
-export function brainstormView(projectId, { agents, onBadge }) {
+//   onBadge(n): the number of topics waiting on the user (the tab badge)
+//   newTask({ title, description }): opens the New task modal prefilled
+// open(topicId, sub): opens the topic (null = the first); sub "verdict" = its verdict view.
+// refresh(topicId): after an SSE event "brainstorm" (0 / missing = reload everything, another topic = only the list).
+export function brainstormView(projectId, { agents, onBadge, newTask }) {
   const st = {
     topics: [],      // the list from GET /api/projects/{id}/brainstorm
     topicId: null,   // the topic requested through the address (null = the first)
-    data: null,      // GET /api/brainstorm/{tid}: { topic, files, rounds }
+    sub: null,       // null = the debate, "verdict" = the verdict view
+    data: null,      // GET /api/brainstorm/{tid}
     mode: "thread",  // "thread", "new" (the new topic form) or "edit"
     pending: [],     // files chosen for the next round
-    busy: new Set(),   // buttons pressed: cardId:action, so we do not send twice
-    sending: false,    // the round is being sent: Send stays disabled even if an event redraws
-    selected: new Set(), // ideas ticked for Combine (ids, in ticking order)
-    combineWith: null,   // agent chosen in the Combine bar (null = author of the first tick)
-    combining: false,    // Combine is being sent
+    busy: new Set(), // buttons pressed (a key per action), so we do not send twice
+    sending: false,  // a round is being sent: Send stays disabled even if an event redraws
+    author: null,    // "Written by": the agent chosen for the verdict (null = the default)
+    memForm: null,   // the open Save to Memory form (kept across redraws)
     loaded: false,
   };
   const agentsNow = () => (typeof agents === "function" ? agents() : agents) || [];
   const agentBy = (id) => agentsNow().find((a) => a.id === id);
+  const nameOf = (id) => agentBy(id)?.name || st.data?.cards.find((c) => c.agentId === id)?.agentName || "an agent";
   const face = (name, id, size) => avatar(name, kindOf(agentBy(id)), size);
+  const tone = (id, name) => toneOf(name || nameOf(id), kindOf(agentBy(id)))[0];
   const topicHref = (id) => `#/p/${projectId}/brainstorm/${id}`;
+  const archived = () => !!st.data?.topic.archived;
+  // participants: the topic's agents in team order (the server's agentsOrder), then any left out
+  const participants = () => {
+    const d = st.data;
+    if (!d) return [];
+    const ids = [...(d.agentsOrder || []), ...d.topic.participants.filter((id) => !(d.agentsOrder || []).includes(id))];
+    return ids.map(agentBy).filter(Boolean);
+  };
   // the "Send to lead" menu open now (closes on a click outside, like the other menus)
   let sendMenu = null;
   const closeMenus = (e) => { if (sendMenu && !sendMenu.contains(e.target)) sendMenu.open = false; };
@@ -37,30 +55,30 @@ export function brainstormView(projectId, { agents, onBadge }) {
 
   const list = el("nav", { class: "bs-topics", "aria-label": "Topics" });
   const head = el("div", { class: "bs-head" });
-  const picked = el("div", { class: "bs-picked", hidden: true });
   const thread = el("div", { class: "bs-thread" });
   const form = el("div", { class: "bs-form-slot", hidden: true });
 
-  // the bottom field: a growing textarea (as in chat), Attach, Send
-  const input = el("textarea", { rows: 1, placeholder: "Ask the team for ideas…", "aria-label": "Message to the participants" });
+  // ---------- the footer: suggested prompts, the composer, Ask for the verdict ----------
+  const prompts = el("div", { class: "bs-prompts", hidden: true });
+  const input = el("textarea", { rows: 1, "aria-label": "Message to the participants" });
   const picker = el("input", { type: "file", multiple: true, hidden: true });
   const chips = el("div", { class: "chips bs-pending" });
   const sendBtn = el("button", { type: "submit", class: "btn primary" }, "Send");
-  // syncSend: Send needs text (the server refuses a round with only files), does not work on an
-  // archived topic nor while the round is being sent
+  // syncSend: Send needs text (the server refuses a round with only files), does not work on an archived topic
+  // nor while the round is being sent
   const syncSend = () => {
-    const archived = !!st.data?.topic.archived;
     const noText = !input.value.trim();
-    sendBtn.disabled = archived || st.sending || noText;
-    sendBtn.title = !archived && noText && st.pending.length ? "Write a message to send with the files" : "";
+    sendBtn.disabled = archived() || st.sending || noText;
+    sendBtn.title = !archived() && noText && st.pending.length ? "Write a message to send with the files" : "";
   };
-  const composerForm = el("form", { onsubmit: sendRound },
+  const composerForm = el("form", { onsubmit: (e) => { e.preventDefault(); sendRound({}); } },
     el("button", { type: "button", class: "clip", "aria-label": "Attach files", title: "Attach files", onclick: () => picker.click() }, "\u{1F4CE}"),
     picker, input, sendBtn);
   const archivedNote = el("div", { class: "bs-archived-note", hidden: true });
-  // the Combine bar: appears above the input field when at least one idea is ticked
-  const combineBar = el("div", { class: "bs-combine", hidden: true, role: "region", "aria-label": "Combine ideas" });
-  const composer = el("div", { class: "composer bs-composer" }, combineBar, archivedNote, chips, composerForm);
+  const verdictRow = el("div", { class: "bs-verdict-row" });
+  // the top row: the prompts on the left, Ask for the verdict on the right (above the corner the assistant's button covers)
+  const composer = el("div", { class: "composer bs-composer" },
+    el("div", { class: "bs-foot-row" }, prompts, verdictRow), archivedNote, chips, composerForm);
   const grow = () => {
     input.style.height = "auto";
     input.style.height = input.scrollHeight + "px";
@@ -75,8 +93,10 @@ export function brainstormView(projectId, { agents, onBadge }) {
   picker.addEventListener("change", () => { addPending(picker.files); picker.value = ""; });
   onPasteFiles(input, addPending);
   dropZone(composer, addPending);
+  // @ in the composer: the topic's participants (the server asks only the @-mentioned agents)
+  attachAgentMentions(input, composer, async () => participants().map((a) => ({ name: a.name, role: a.role })));
 
-  const main = el("section", { class: "bs-main" }, head, form, picked, thread, composer);
+  const main = el("section", { class: "bs-main" }, head, form, thread, composer);
   const empty = el("div", { class: "bs-empty", hidden: true });
   const root = el("div", { class: "tab-body bs" }, list, main, empty);
 
@@ -105,7 +125,7 @@ export function brainstormView(projectId, { agents, onBadge }) {
       const data = await api(`/api/brainstorm/${t.id}`);
       if (current()?.id !== t.id) return; // the topic changed in the meantime
       const same = st.data?.topic.id === t.id;
-      if (!same) clearSelection(); // ticks belong only to the open topic
+      if (!same) { st.author = null; st.memForm = null; closeReadAll(); }
       st.data = data;
       render(same ? "keep" : "bottom");
     } catch (err) {
@@ -117,17 +137,20 @@ export function brainstormView(projectId, { agents, onBadge }) {
   // ---------- topic list ----------
   function renderList() {
     const cur = current();
-    const row = (t) => el("a", {
-      class: "bs-topic" + (st.mode !== "new" && t.id === cur?.id ? " active" : "") + (t.archived ? " archived" : ""),
-      href: topicHref(t.id), "aria-current": st.mode !== "new" && t.id === cur?.id ? "page" : null,
-      onclick: () => { if (st.mode !== "thread") { st.mode = "thread"; render(); } },
-    },
-    el("span", { class: "bs-hash", "aria-hidden": "true" }, "#"),
-    el("span", { class: "bs-topic-name" }, t.name),
-    t.waiting ? el("span", { class: "bs-topic-dot", title: `${t.waiting} ${t.waiting === 1 ? "card" : "cards"} waiting` }) : null,
-    t.openQuestions ? el("span", { class: "bs-count", title: `${t.openQuestions} open ${t.openQuestions === 1 ? "question" : "questions"}` }, t.openQuestions) : null);
+    const row = (t) => {
+      const b = topicBadge(t);
+      return el("a", {
+        class: "bs-topic" + (st.mode !== "new" && t.id === cur?.id ? " active" : "") + (t.archived ? " archived" : "") +
+          (t.status === "decided" ? " decided" : ""),
+        href: topicHref(t.id), "aria-current": st.mode !== "new" && t.id === cur?.id ? "page" : null,
+        onclick: () => { if (st.mode !== "thread") { st.mode = "thread"; render(); } },
+      },
+      el("span", { class: "bs-hash", "aria-hidden": "true" }, "#"),
+      el("span", { class: "bs-topic-name" }, t.name),
+      b.kind ? el("span", { class: `bs-badge ${b.kind}` }, b.text) : null);
+    };
     const active = st.topics.filter((t) => !t.archived);
-    const archived = st.topics.filter((t) => t.archived);
+    const arch = st.topics.filter((t) => t.archived);
     fill(list,
       el("div", { class: "bs-topics-label" }, "Topics"),
       ...active.map(row),
@@ -135,8 +158,8 @@ export function brainstormView(projectId, { agents, onBadge }) {
         type: "button", class: "bs-topic bs-new" + (st.mode === "new" ? " active" : ""),
         onclick: () => openForm("new"),
       }, el("span", { class: "bs-hash", "aria-hidden": "true" }, "+"), el("span", { class: "bs-topic-name" }, "New topic")),
-      archived.length ? el("details", { class: "bs-archived", open: archived.some((t) => t.id === cur?.id) || null },
-        el("summary", {}, `Archived (${archived.length})`), ...archived.map(row)) : null);
+      arch.length ? el("details", { class: "bs-archived", open: arch.some((t) => t.id === cur?.id) || null },
+        el("summary", {}, `Archived (${arch.length})`), ...arch.map(row)) : null);
   }
 
   // ---------- the open topic ----------
@@ -149,36 +172,33 @@ export function brainstormView(projectId, { agents, onBadge }) {
     if (noTopics) {
       empty.replaceChildren(
         el("h2", {}, "Brainstorm with your team"),
-        el("p", {}, "Open a topic, ask a question and every participant answers with an idea. Pick the good ones and send them to a lead."),
+        el("p", {}, "Open a topic and ask a question: every participant answers, they react to each other, and HobStack shows where they agree. You settle the dispute and they write a verdict that becomes tasks."),
         el("button", { type: "button", class: "btn primary", onclick: () => openForm("new") }, "+ New topic"));
       return;
     }
     const inForm = st.mode !== "thread";
     form.hidden = !inForm;
-    head.hidden = picked.hidden = thread.hidden = composer.hidden = inForm;
+    head.hidden = thread.hidden = composer.hidden = inForm;
     if (inForm) return;
     if (!st.data) {
       head.replaceChildren();
-      picked.hidden = true;
-      renderCombine(); // without a topic the bar disappears
+      composer.hidden = true;
       thread.replaceChildren(el("p", { class: "muted" }, st.loaded ? "Loading…" : ""));
       return;
     }
     const nearBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 120;
     const top = thread.scrollTop;
     renderHead();
-    renderPicked();
-    pruneSelection();
+    if (st.sub === "verdict") {
+      composer.hidden = true;
+      renderVerdictPlaceholder();
+      thread.scrollTop = 0;
+      return;
+    }
     renderThread();
-    renderCombine();
-    const byId = new Map(allCards().map((c) => [c.id, c]));
-    syncIdea((id) => byId.get(id)); // the modal is open: the fresh card
-    const t = st.data.topic;
-    archivedNote.hidden = !t.archived;
-    archivedNote.replaceChildren("This topic is archived. ",
-      el("button", { type: "button", class: "link-btn", onclick: () => patchTopic({ archived: false }) }, "Unarchive"), " to continue.");
-    input.disabled = t.archived;
-    syncSend();
+    renderFoot();
+    const byId = new Map(st.data.cards.map((c) => [c.id, c]));
+    syncReadAll((id) => byId.get(id)); // the Read all modal is open: the fresh cards
     if (scroll === "bottom" || nearBottom) thread.scrollTop = thread.scrollHeight;
     else thread.scrollTop = top;
   }
@@ -187,7 +207,6 @@ export function brainstormView(projectId, { agents, onBadge }) {
     const { topic: t, files } = st.data;
     sendMenu = null;
     const leads = agentsNow().filter((a) => a.isRoot || a.isLead);
-    const anyPicked = allCards().some((c) => c.picked);
     const filePicker = el("input", { type: "file", multiple: true, hidden: true });
     filePicker.addEventListener("change", () => { uploadFiles(filePicker.files); filePicker.value = ""; });
     const fileRow = el("div", { class: "bs-files" },
@@ -205,12 +224,12 @@ export function brainstormView(projectId, { agents, onBadge }) {
         leads.map((a) => el("option", { value: a.id }, a.name)));
       sel.value = String((leads.find((a) => a.isRoot) || leads[0]).id);
       const menu = el("details", { class: "menu bs-send" },
-        el("summary", { class: "btn small", title: anyPicked ? "Send the picked ideas to a lead" : "Pick at least one idea first" }, "Send to lead"),
+        el("summary", { class: "btn small", title: "Send a summary of this topic to a lead" }, "Send to lead"),
         el("div", { class: "menu-panel bs-send-panel" },
-          el("span", { class: "label" }, "Send the picked ideas to"),
+          el("span", { class: "label" }, "Send a summary of this topic to"),
           sel,
           el("button", {
-            type: "button", class: "btn primary small", disabled: !anyPicked || null,
+            type: "button", class: "btn primary small",
             onclick: async (e) => {
               e.currentTarget.disabled = true;
               try {
@@ -220,13 +239,15 @@ export function brainstormView(projectId, { agents, onBadge }) {
               } catch (err) { toast(err.message); }
               e.currentTarget.disabled = false;
             },
-          }, "Send"),
-          anyPicked ? null : el("span", { class: "hint" }, "Pick at least one idea first.")));
+          }, "Send")));
       send = sendMenu = menu;
     }
+    const pill = roundPill(st.data);
     fill(head,
       el("div", { class: "bs-head-top" },
         el("h2", { class: "bs-title" }, el("span", { class: "bs-hash" }, "#"), el("span", { class: "bs-title-text" }, t.name)),
+        pill ? el("span", { class: "bs-pill accent" }, pill) : null,
+        t.status === "decided" ? el("span", { class: "bs-pill ok" }, "Decided") : null,
         el("div", { class: "bs-faces", "aria-label": "Participants" },
           t.participants.map((id) => {
             const a = agentBy(id);
@@ -234,6 +255,7 @@ export function brainstormView(projectId, { agents, onBadge }) {
           })),
         el("span", { class: "grow" }),
         el("div", { class: "bs-head-actions" },
+          st.sub === "verdict" ? el("a", { class: "btn small", href: topicHref(t.id) }, "See the debate") : null,
           el("button", { type: "button", class: "btn small ghost", onclick: () => openForm("edit") }, "Edit"),
           el("button", {
             type: "button", class: "btn small ghost", title: "Save a summary of this topic in the project's Files",
@@ -247,247 +269,333 @@ export function brainstormView(projectId, { agents, onBadge }) {
             },
           }, "Save to Files"),
           send)),
-      t.description ? el("p", { class: "bs-desc" }, t.description) : null,
       fileRow);
   }
 
-  // Picked: the picked ideas, pinned at the top as small tiles (title + author); click = modal
-  function renderPicked() {
-    const cards = allCards().filter((c) => c.picked);
-    picked.hidden = !cards.length;
-    picked.replaceChildren(
-      el("div", { class: "bs-picked-label" }, `Picked (${cards.length})`),
-      el("div", { class: "bs-picked-list" }, cards.map((c) => el("div", {
-        class: "bs-pin" + (c.kind === "wild" ? " wild" : ""), style: `--c:${tone(c)}`,
-      },
-      el("button", { type: "button", class: "bs-pin-open", title: "Open the idea", onclick: () => openIdea(c, cards) },
-        el("span", { class: "bs-pin-title" }, c.title || "Idea"),
-        el("span", { class: "bs-pin-who" }, face(c.agentName, c.agentId, 16), c.agentName || "Agent")),
-      el("button", { type: "button", class: "bs-pin-x", "aria-label": "Unpick", title: "Unpick", onclick: () => cardAction(c, "unpick") }, "×")))));
+  // the verdict view (#/p/<pid>/brainstorm/<tid>/verdict): drawn by the verdict page; until then a placeholder
+  function renderVerdictPlaceholder() {
+    const t = st.data.topic;
+    thread.replaceChildren(el("section", { class: "bs-box bs-verdict-placeholder" },
+      el("h2", {}, "Verdict"),
+      el("p", { class: "muted" }, st.data.verdict ? "The verdict of this topic." : "This topic has no verdict yet."),
+      el("a", { class: "btn", href: topicHref(t.id) }, "See the debate")));
   }
 
   function renderThread() {
-    const { rounds } = st.data;
-    if (!rounds.length) {
+    const d = st.data;
+    const segs = segments(d);
+    if (!segs.length) {
       thread.replaceChildren(el("div", { class: "bs-hint" },
-        el("p", {}, "Describe a problem or ask a question below. Every participant answers with one idea; some may ask you something first.")));
+        el("p", {}, "Ask the team a question below. Every participant answers; then they react to each other and HobStack shows where they agree.")));
       return;
     }
-    thread.replaceChildren(...rounds.map((r) => el("div", { class: "bs-round" },
-      el("div", { class: "bs-ask" },
-        el("div", { class: "bs-bubble" }, userText(r.text || "")),
-        el("span", { class: "bs-time" }, clock(r.createdAt))),
-      el("div", { class: "bs-cards" }, r.cards.map((c) => card(c, r.cards))),
-      r.combined?.length ? el("div", { class: "bs-combined" },
-        el("div", { class: "bs-combined-label" }, "Combined"),
-        el("div", { class: "bs-cards" }, r.combined.map((c) => card(c, r.combined)))) : null)));
+    fill(thread,
+      segs.map((seg) => [
+        bubble(seg.ask),
+        consensusBox(seg),
+        el("div", { class: "bs-agents" }, seg.answers.map((c) => agentCard(c, seg.answers))),
+        seg.reacts.map(reactSection),
+      ]),
+      selectionBox(),
+      decideBox(),
+      verdictStrip());
   }
 
-  // ---------- selection and the Combine bar ----------
-  // selectable: only finished ideas can be combined (idea / wild, and the combined ones), not on an archived topic
-  const selectable = (c) => c.status === "done" && (c.kind === "idea" || c.kind === "wild") && !st.data?.topic.archived;
-
-  function clearSelection() {
-    st.selected.clear();
-    st.combineWith = null;
+  // bubble: the user's message of an ask round (a selection round says so)
+  function bubble(r) {
+    return el("div", { class: "bs-ask" },
+      el("div", { class: "bs-bubble" },
+        r.selection ? el("span", { class: "bs-bubble-tag" }, "Work only on the selection") : null,
+        r.text ? userText(r.text) : null),
+      r.createdAt ? el("span", { class: "bs-time" }, clock(r.createdAt)) : null);
   }
 
-  // pruneSelection: removes the ticks of ideas that no longer exist or can no longer be combined (after a reload)
-  function pruneSelection() {
-    const ok = new Set(allCards().filter(selectable).map((c) => c.id));
-    for (const id of st.selected) if (!ok.has(id)) st.selected.delete(id);
-    if (!st.selected.size) st.combineWith = null;
-  }
-
-  // toggleSelect: the tick on a tile; changes only the tile and the bar (no redraw, focus stays on the tick)
-  function toggleSelect(c, on, tile) {
-    if (on) st.selected.add(c.id); else st.selected.delete(c.id);
-    if (!st.selected.size) st.combineWith = null;
-    tile.classList.toggle("sel", on);
-    renderCombine();
-  }
-
-  // renderCombine: "<N> selected · Combine with <agent> · Clear · Combine"; Combine only with exactly two ticked
-  function renderCombine() {
-    const n = st.selected.size;
-    combineBar.hidden = !n || !st.data;
-    if (combineBar.hidden) { combineBar.replaceChildren(); return; }
-    const byId = new Map(allCards().map((c) => [c.id, c]));
-    const people = st.data.topic.participants.map(agentBy).filter(Boolean);
-    const first = byId.get([...st.selected][0]);
-    const def = people.find((a) => a.id === st.combineWith) || people.find((a) => a.id === first?.agentId) || people[0];
-    const who = el("select", {
-      class: "select-small", "aria-label": "Agent who combines the ideas",
-      onchange: () => { st.combineWith = Number(who.value); },
-    }, people.map((a) => el("option", { value: a.id }, a.name)));
-    if (def) who.value = String(def.id);
-    const ready = n === 2 && !!def && !st.combining;
-    combineBar.replaceChildren(
-      el("span", { class: "bs-combine-count" }, `${n} selected`),
-      el("span", { class: "bs-combine-sep", "aria-hidden": "true" }, "·"),
-      el("label", { class: "bs-combine-who" }, el("span", {}, "Combine with"), who),
-      el("span", { class: "bs-combine-actions" },
-        el("button", { type: "button", class: "btn small ghost", onclick: () => { clearSelection(); render(); } }, "Clear"),
-        el("button", {
-          type: "button", class: "btn small primary", disabled: !ready || null,
-          title: n !== 2 ? "Select two ideas" : !def ? "Add a participant to this topic first" : null,
-          onclick: combine,
-        }, "Combine")));
-  }
-
-  async function combine() {
-    const t = st.data?.topic;
-    const [a, b] = [...st.selected];
-    if (!t || st.selected.size !== 2 || st.combining) return;
-    const agentId = Number(combineBar.querySelector("select")?.value) || 0; // the choice from the bar (or its default)
-    st.combining = true;
-    renderCombine();
-    try {
-      await api(`/api/brainstorm/${t.id}/combine`, { method: "POST", body: { a, b, agentId } });
-      clearSelection();
-    } catch (err) {
-      toast(err.message);
+  // ---------- the consensus box ----------
+  function consensusBox(seg) {
+    const m = seg.moderation;
+    const box = (...kids) => el("section", { class: "bs-box bs-consensus", "aria-label": "Consensus" }, ...kids);
+    const label = el("div", { class: "bs-eyebrow" }, "Consensus");
+    if (!m) {
+      const working = seg.last && [...seg.answers, ...seg.reacts.flatMap((r) => r.cards)].some((c) => c.status === "waiting" || c.status === "running");
+      return working ? box(label, el("p", { class: "muted" }, "The consensus comes when every agent has answered.")) : null;
     }
-    st.combining = false;
-    await loadTopic();
-    renderCombine(); // even if the reload failed
-  }
-
-  // ---------- the tiles ----------
-  // allCards: all the cards of the topic (including combined ones), in round order
-  const allCards = () => (st.data?.rounds || []).flatMap((r) => [...r.cards, ...(r.combined || [])]);
-  const tone = (c) => toneOf(c.agentName, kindOf(agentBy(c.agentId)))[0];
-
-  // jump: scrolls to a card's tile and highlights it for 1.5 s
-  function jump(id) {
-    const node = document.getElementById(`bs-card-${id}`);
-    if (!node) return;
-    node.scrollIntoView({ block: "center", behavior: "smooth" });
-    node.classList.remove("flash");
-    void node.offsetWidth; // restarts the animation if it was already highlighted
-    node.classList.add("flash");
-    setTimeout(() => node.classList.remove("flash"), 1500);
-  }
-
-  const ideaCtx = {
-    face: (c, size) => face(c.agentName, c.agentId, size),
-    role: (c) => agentBy(c.agentId)?.role || "",
-    busy: (c, action) => st.busy.has(`${c.id}:${action}`),
-    act: (c, action, body) => cardAction(c, action, body),
-    edit: editCard,
-    jump,
-  };
-  // openIdea(c, siblings): the idea modal; siblings = the tiles in the same row (the arrows)
-  const openIdea = (c, siblings, opts) => openIdeaModal(c, siblings, ideaCtx, opts);
-
-  // card(c, siblings): a card's tile (idea, wild, question, combined or waiting); click = modal
-  function card(c, siblings) {
-    const done = c.status === "done";
-    const question = done && c.kind === "question";
-    const open = question && !c.answer;
-    const cls = ["bs-tile", `s-${c.status}`];
-    if (done) cls.push(`k-${c.kind}`);
-    if (c.picked) cls.push("picked");
-    if (open) cls.push("open");
-    if (!done) cls.push("dim");
-    const canSelect = selectable(c);
-    if (canSelect && st.selected.has(c.id)) cls.push("sel");
-    const role = agentBy(c.agentId)?.role;
-    const stop = (e) => e.stopPropagation(); // the buttons on the tile do not open the modal
-
-    // the text: the idea's excerpt, the answer to the question or the state
-    let text = null;
-    if (done && c.kind !== "question") text = plainText(c.text);
-    else if (question && c.text && c.text !== c.title) text = plainText(c.text);
-    const title = done ? (c.title || (c.kind === "question" ? "Question" : "Idea")) : (c.title || null);
-
-    let foot;
-    if (!done) {
-      foot = [
-        el("span", { class: "bs-state " + c.status },
-          c.status === "running" ? el("span", { class: "typing-dots", "aria-hidden": "true" }, el("i"), el("i"), el("i")) : null,
-          stateText(c)),
+    if (m.status === "waiting" || m.status === "running") {
+      return box(label, el("p", { class: "bs-reading" },
+        el("span", { class: "typing-dots", "aria-hidden": "true" }, el("i"), el("i"), el("i")), "Reading the answers…"));
+    }
+    if (m.status === "failed") {
+      return box(label, el("div", { class: "bs-row" },
+        el("p", { class: "bs-state failed" }, m.error || "The moderator could not read the round."),
         el("span", { class: "grow" }),
-        c.status === "waiting" && !c.priority ? btn(c, "run-now", "Run now") : null,
-        c.status === "waiting" || c.status === "running" ? btn(c, "stop", "Stop", "btn small ghost") : null,
-        c.status === "stopped" || c.status === "failed" ? btn(c, "retry", "Retry") : null,
+        actBtn(`mod:${m.id}:retry`, "Retry", () => post(`/api/brainstorm/moderations/${m.id}/retry`), "btn small", archived())));
+    }
+    const n = consensusCounts(m);
+    const total = n.common + n.single + n.disputed;
+    const part = (count, cls) => (count ? el("span", { class: cls, style: `flex-grow:${count}` }) : null);
+    return box(
+      el("div", { class: "bs-consensus-text" }, label, el("p", { class: "bs-consensus-head" }, m.headline || "")),
+      el("div", { class: "bs-consensus-meter" },
+        total ? el("div", { class: "bs-bar", role: "img", "aria-label": `${n.common} common, ${n.single} proposed by one, ${n.disputed} disputed` },
+          part(n.common, "ok"), part(n.single, "warn"), part(n.disputed, "bad")) : null,
+        el("div", { class: "bs-legend" },
+          el("span", {}, el("i", { class: "dot ok" }), `${n.common} common ${n.common === 1 ? "point" : "points"}`),
+          el("span", {}, el("i", { class: "dot warn" }), `${n.single} proposed by one`),
+          el("span", {}, el("i", { class: "dot bad" }), `${n.disputed} disputed`))),
+      m.stale ? el("div", { class: "bs-stale" }, "Answers changed · ",
+        actBtn(`mod:${m.id}:refresh`, "Refresh", () => post(`/api/brainstorm/moderations/${m.id}/refresh`), "link-btn", archived())) : null);
+  }
+
+  // ---------- the agent cards ----------
+  function agentCard(c, siblings) {
+    const done = c.status === "done";
+    const role = agentBy(c.agentId)?.role;
+    const n = (c.fragments || []).filter((f) => f.selected && f.id).length;
+    const prefill = (kind) => () => {
+      input.value = mentionPrefill(c.agentName || nameOf(c.agentId), kind);
+      grow();
+      syncSend();
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    };
+    const locked = archived();
+    let body;
+    if (done) {
+      body = [
+        el("h3", { class: "bs-card-title" }, c.title || "Answer"),
+        c.summary ? el("p", { class: "bs-card-summary" }, c.summary) : null,
+        n ? el("span", { class: "bs-pill accent bs-card-sel" }, `${n} ${n === 1 ? "fragment" : "fragments"} selected`) : null,
+        el("div", { class: "bs-card-actions" },
+          el("button", { type: "button", class: "btn small ghost", disabled: locked || null, onclick: prefill("agree") }, "Agree"),
+          el("button", { type: "button", class: "btn small ghost", disabled: locked || null, onclick: prefill("dispute") }, "Dispute"),
+          el("button", { type: "button", class: "btn small ghost", disabled: locked || null, onclick: prefill("ask") }, "Ask"),
+          el("span", { class: "grow" }),
+          el("button", { type: "button", class: "link-btn", onclick: () => readAll(c, siblings) }, "Read all")),
       ];
-    } else if (open) {
-      foot = el("div", { class: "bs-options", onclick: stop },
-        c.options.map((o) => el("button", {
-          type: "button", class: "btn small", disabled: st.busy.has(`${c.id}:answer`) || null,
-          onclick: () => cardAction(c, "answer", { answer: o }),
-        }, o)),
-        el("button", { type: "button", class: "btn small ghost", onclick: () => openIdea(c, siblings, { other: true }) }, "Other…"));
     } else {
-      foot = [
-        question && c.answer ? el("span", { class: "bs-you", title: c.answer }, el("b", {}, "You: "), c.answer) : null,
-        ...ideaTags(c, jump),
-        c.followsId ? el("span", { class: "bs-follow", title: "Follows an earlier card" }, "↳") : null,
+      body = [
+        c.title ? el("h3", { class: "bs-card-title" }, c.title) : null,
+        stateLine(c),
+        el("div", { class: "bs-card-actions" }, el("span", { class: "grow" }), cardButtons(c)),
       ];
     }
-    // "Combined from: A + B": the titles lead to the source tiles
-    let from = null;
-    if (c.combinedFrom?.length) {
-      const links = [];
-      c.combinedFrom.forEach((s, k) => {
-        if (k) links.push(" + ");
-        links.push(el("button", { type: "button", class: "link-btn", onclick: (e) => { e.stopPropagation(); jump(s.id); } }, s.title || "Idea"));
-      });
-      from = el("p", { class: "bs-from" }, el("span", {}, "Combined from: "), links);
-    }
-    const check = canSelect ? el("label", { class: "bs-check", title: "Select to combine" },
-      el("input", {
-        type: "checkbox", checked: st.selected.has(c.id) || null, "aria-label": `Select ${c.title || "idea"} to combine`,
-        onchange: (e) => toggleSelect(c, e.target.checked, e.target.closest(".bs-tile")),
-      })) : null;
     return el("article", {
-      class: cls.join(" "), id: `bs-card-${c.id}`, style: `--c:${tone(c)}`,
-      tabindex: "0", "aria-label": `${c.agentName || "Agent"}: ${c.title || stateText(c) || "idea"}`,
-      onclick: (e) => { if (!e.target.closest("button, a, input, textarea, label")) openIdea(c, siblings); },
-      onkeydown: (e) => { if (e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); openIdea(c, siblings); } },
+      class: `bs-agent-card s-${c.status}` + (n ? " has-sel" : ""), id: `bs-card-${c.id}`,
+      style: `--c:${tone(c.agentId, c.agentName)}`, "aria-label": `${c.agentName || "Agent"}: ${c.title || cardState(c) || "answer"}`,
     },
-    el("div", { class: "bs-who" }, face(c.agentName, c.agentId, 20),
+    el("div", { class: "bs-who" }, face(c.agentName, c.agentId, 22),
       el("span", { class: "bs-agent" }, c.agentName || "Agent", role ? el("span", { class: "bs-role" }, ` · ${role}`) : null),
-      check),
-    title ? el("h3", { class: "bs-tile-title", title }, title) : null,
-    from,
-    text ? el("p", { class: "bs-tile-text" }, text) : null,
-    el("div", { class: "bs-tile-foot" }, foot));
+      c.stance ? el("span", { class: "bs-pill ok bs-stance", title: c.stance }, c.stance) : null),
+    body);
   }
 
-  function btn(c, action, label, cls = "btn small") {
-    const key = `${c.id}:${action}`;
-    return el("button", {
-      type: "button", class: cls, disabled: st.busy.has(key) || null,
-      onclick: (e) => { e.stopPropagation(); cardAction(c, action); },
-    }, label);
+  function stateLine(c) {
+    return el("p", { class: "bs-state " + c.status },
+      c.status === "running" ? el("span", { class: "typing-dots", "aria-hidden": "true" }, el("i"), el("i"), el("i")) : null,
+      cardState(c));
   }
 
-  // editCard: Save from the modal on a combined idea; returns true if it worked
-  async function editCard(c, title, text) {
-    try {
-      await api(`/api/brainstorm/cards/${c.id}/edit`, { method: "POST", body: { title, text } });
-    } catch (err) {
-      toast(err.message);
-      return false;
-    }
-    await loadTopic();
-    return true;
+  // cardButtons: Run now / Stop / Retry on a card that is not done (working, waiting, failed, stopped)
+  function cardButtons(c, retry) {
+    const act = (action, label, cls = "btn small") => actBtn(`${c.id}:${action}`, label, () => post(`/api/brainstorm/cards/${c.id}/${action}`), cls, archived());
+    return [
+      c.status === "waiting" && !c.priority ? act("run-now", "Run now") : null,
+      c.status === "waiting" || c.status === "running" ? act("stop", "Stop", "btn small ghost") : null,
+      c.status === "stopped" || c.status === "failed"
+        ? (retry ? actBtn(`${c.id}:retry`, "Retry", retry, "btn small", archived()) : act("retry", "Retry")) : null,
+    ];
   }
 
-  async function cardAction(c, action, body) {
-    const key = `${c.id}:${action}`;
+  function readAll(c, siblings) {
+    const list = siblings.filter((x) => x.status === "done");
+    openReadAll(list, Math.max(0, list.findIndex((x) => x.id === c.id)), {
+      face: (x, size) => face(x.agentName, x.agentId, size),
+      role: (x) => agentBy(x.agentId)?.role || "",
+      archived,
+      busy: (x, action) => st.busy.has(`${x.id}:${action}`),
+      toggle: (f, on) => run(`frag:${f.id}`, () => api(`/api/brainstorm/fragments/${f.id}`, { method: "PUT", body: { selected: on } })),
+      selectAll: (x, on) => run(`${x.id}:all`, () => api(`/api/brainstorm/cards/${x.id}/select-all`, { method: "POST", body: { on } })),
+      another: async (x) => {
+        await run(`${x.id}:another`, () => api(`/api/brainstorm/cards/${x.id}/another`, { method: "POST" }));
+        toast(`${x.agentName || "The agent"} is writing another answer.`, "ok");
+      },
+    });
+  }
+
+  // ---------- reactions ----------
+  function reactSection(r) {
+    return el("section", { class: "bs-reacts", "aria-label": `Round ${r.number} reactions` },
+      el("h3", { class: "bs-eyebrow" }, `Round ${r.number}: they answer each other`),
+      nestReactions(r.cards).map(({ card: c, item, nested }) => {
+        const tag = item ? el("span", { class: `bs-pill ${{ dispute: "bad", partial: "warn" }[item.tone] || "ok"}` }, toneLabel(item.tone, nameOf(item.to))) : null;
+        return el("div", { class: "bs-reply" + (nested ? " nested" : "") + (item ? "" : " dim") },
+          face(c.agentName, c.agentId, 26),
+          el("div", { class: "bs-reply-body" },
+            el("div", { class: "bs-row" }, el("b", {}, c.agentName || "Agent"), tag,
+              !item && c.status === "done" ? el("span", { class: "muted" }, "No reaction.") : null),
+            item ? el("p", {}, item.text) : null,
+            !item && c.status !== "done" ? el("div", { class: "bs-row" }, stateLine(c), el("span", { class: "grow" }), cardButtons(c)) : null));
+      }));
+  }
+
+  // ---------- your selection ----------
+  function selectionBox() {
+    const sel = selectedFragments(st.data);
+    if (!sel.length) { st.memForm = null; return null; }
+    const t = st.data.topic;
+    const authors = [...new Set(sel.map((f) => f.agentName || "Agent"))];
+    const locked = archived();
+    return el("section", { class: "bs-box bs-sel", "aria-label": "Your selection" },
+      el("div", { class: "bs-row" },
+        el("span", { class: "bs-eyebrow accent" }, "Your selection"),
+        el("span", { class: "muted" }, `${sel.length} ${sel.length === 1 ? "fragment" : "fragments"} from ${authors.join(", ")}`),
+        el("span", { class: "grow" }),
+        actBtn("clear", "Clear", () => post(`/api/brainstorm/${t.id}/clear-selection`), "link-btn", locked)),
+      el("div", { class: "bs-sel-summary" }, el("div", { class: "bs-sel-label" }, "Summary"), el("p", {}, selectionSummary(sel))),
+      el("div", { class: "bs-chips" }, sel.map((f) => el("span", { class: "bs-chip" },
+        face(f.agentName, f.agentId, 16), f.label,
+        el("button", {
+          type: "button", "aria-label": `Remove ${f.label} from the selection`, title: "Remove", disabled: locked || null,
+          onclick: () => run(`frag:${f.id}`, () => api(`/api/brainstorm/fragments/${f.id}`, { method: "PUT", body: { selected: false } })),
+        }, "×")))),
+      el("div", { class: "bs-row wrap" },
+        el("button", {
+          type: "button", class: "btn primary", disabled: locked || st.sending || null,
+          title: "Start a round where the team continues only from these fragments (with your message, if any)",
+          onclick: () => sendRound({ selection: true }),
+        }, "Work only on the selection"),
+        el("button", { type: "button", class: "btn", onclick: () => newTask?.(taskDraft(t, sel)) }, "Make a task from the selection"),
+        el("button", { type: "button", class: "btn", onclick: () => { st.memForm = st.memForm || memoryForm(sel); render(); st.memForm.querySelector("input")?.focus(); } }, "Save to Memory")),
+      st.memForm);
+  }
+
+  // memoryForm: Save to Memory from the selection (a rule decision.<topic>; the memory API)
+  function memoryForm(sel) {
+    const draft = memoryDraft(st.data.topic, sel);
+    const key = el("input", { type: "text", maxlength: 60, value: draft.key, "aria-label": "Key" });
+    const summary = el("input", { type: "text", maxlength: 140, value: draft.summary, "aria-label": "Summary" });
+    const body = el("textarea", { rows: 4, maxlength: 4000, value: draft.body, "aria-label": "Text" });
+    const err = el("p", { class: "bs-state failed", hidden: true });
+    const save = el("button", { type: "submit", class: "btn primary small" }, "Save");
+    const node = el("form", {
+      class: "bs-mem",
+      onsubmit: async (e) => {
+        e.preventDefault();
+        save.disabled = true;
+        err.hidden = true;
+        try {
+          await api(`/api/projects/${projectId}/memory`, { method: "POST",
+            body: { key: key.value.trim(), summary: summary.value.trim(), body: body.value.trim(), kind: "rule" } });
+          toast(`Saved to Memory as ${key.value.trim()}.`, "ok");
+          st.memForm = null;
+          render();
+        } catch (ex) {
+          err.textContent = ex.status === 409 ? "An entry with this key already exists. Change the key, or edit the entry in Memory." : ex.message;
+          err.hidden = false;
+          save.disabled = false;
+        }
+      },
+    },
+    el("div", { class: "field" }, el("label", {}, "Key"), key),
+    el("div", { class: "field" }, el("label", {}, "Summary"), summary),
+    el("div", { class: "field" }, el("label", {}, "Text"), body),
+    err,
+    el("div", { class: "bs-row" }, el("span", { class: "grow" }),
+      el("button", { type: "button", class: "btn small ghost", onclick: () => { st.memForm = null; render(); } }, "Cancel"), save));
+    return node;
+  }
+
+  // ---------- you decide ----------
+  function decideBox() {
+    const m = latestModeration(st.data);
+    if (!m || m.status !== "done" || !m.dispute) return null;
+    const rounds = st.data.rounds.length;
+    const locked = archived();
+    return el("section", { class: "bs-box bs-decide", "aria-label": "You decide" },
+      el("div", { class: "bs-row" },
+        el("span", { class: "bs-eyebrow bad" }, "You decide"),
+        el("span", { class: "muted" }, `They did not agree after ${rounds} ${rounds === 1 ? "round" : "rounds"}`)),
+      el("h3", { class: "bs-decide-q" }, m.dispute.question),
+      el("div", { class: "bs-options" },
+        (m.dispute.options || []).map((o, i) => el("button", {
+          type: "button", class: "bs-option" + (m.choice === i ? " on" : ""), "aria-pressed": String(m.choice === i),
+          style: `--c:${tone(o.agent)}`, disabled: locked || st.busy.has(`choice:${m.id}`) || null,
+          onclick: () => run(`choice:${m.id}`, () => api(`/api/brainstorm/moderations/${m.id}/choice`, { method: "PUT", body: { choice: m.choice === i ? null : i } })),
+        }, el("strong", {}, o.title), o.text)),
+        actBtn("more", "One more round", () => post(`/api/brainstorm/${st.data.topic.id}/more`), "btn bs-more", locked)));
+  }
+
+  // ---------- the verdict's state (the verdict view draws the verdict itself) ----------
+  function verdictStrip() {
+    const v = st.data.verdict;
+    const c = verdictCard(st.data);
+    if (!v || !c) return null;
+    const author = nameOf(v.authorId);
+    const open = el("a", { class: "btn small primary", href: `${topicHref(st.data.topic.id)}/verdict` }, "Open the verdict");
+    let text, extra = null;
+    if (v.acceptedAt) { text = "Verdict accepted."; extra = open; }
+    else if (c.status === "done") { text = `The verdict by ${author} is ready.`; extra = open; }
+    else if (c.status === "waiting" || c.status === "running") { text = `${author} is writing the verdict · ${cardState(c)}`; extra = cardButtons(c); }
+    else { text = `The verdict failed: ${cardState(c)}`; extra = cardButtons(c, () => post(`/api/brainstorm/verdicts/${v.id}/retry`)); }
+    return el("section", { class: "bs-box bs-vstrip" + (c.status === "done" ? " ok" : ""), "aria-label": "Verdict" },
+      face(author, v.authorId, 26), el("span", { class: "bs-vstrip-text" }, text), el("span", { class: "grow" }), extra);
+  }
+
+  // ---------- the footer ----------
+  function renderFoot() {
+    const t = st.data.topic;
+    const m = latestModeration(st.data);
+    const sel = selectedFragments(st.data).length;
+    input.placeholder = sel ? `What should the team do with the ${sel} selected ${sel === 1 ? "fragment" : "fragments"}?` : "Reply to them, or tag an agent with @";
+    // suggested prompts: the latest moderation's, each sends a round
+    const list = !t.archived && m?.status === "done" ? m.prompts || [] : [];
+    prompts.hidden = !list.length;
+    prompts.replaceChildren(...list.map((p) => el("button", {
+      type: "button", class: "bs-prompt", disabled: st.sending || null, title: "Send this to the team", onclick: () => sendRound({ text: p }),
+    }, p)));
+    archivedNote.hidden = !t.archived;
+    archivedNote.replaceChildren("This topic is archived. ",
+      el("button", { type: "button", class: "link-btn", onclick: () => patchTopic({ archived: false }) }, "Unarchive"), " to continue.");
+    input.disabled = t.archived;
+    syncSend();
+    // Ask for the verdict + Written by
+    const people = participants();
+    const gate = verdictGate(st.data);
+    const who = el("select", { class: "select-small", "aria-label": "Written by", onchange: () => { st.author = Number(who.value); } },
+      people.map((a) => el("option", { value: a.id }, a.name)));
+    const def = people.find((a) => a.id === st.author) || people[0];
+    if (def) who.value = String(def.id);
+    verdictRow.hidden = t.archived || !st.data.rounds.length;
+    verdictRow.replaceChildren(
+      el("label", { class: "bs-written" }, el("span", {}, "Written by"), who),
+      el("button", {
+        type: "button", class: "btn", disabled: !gate.ok || !def || st.busy.has("verdict") || null, title: gate.why || null,
+        onclick: () => run("verdict", async () => {
+          await api(`/api/brainstorm/${t.id}/verdict`, { method: "POST", body: { authorId: Number(who.value) || 0 } });
+          toast(`Asked ${people.find((a) => a.id === Number(who.value))?.name || "the agent"} to write the verdict.`, "ok");
+        }),
+      }, "Ask for the verdict"));
+  }
+
+  // ---------- actions ----------
+  // run: one action at a time per key; errors become a toast; the topic reloads after (the SSE event follows too)
+  async function run(key, fn) {
     if (st.busy.has(key)) return;
     st.busy.add(key);
     try {
-      await api(`/api/brainstorm/cards/${c.id}/${action}`, { method: "POST", body });
+      await fn();
     } catch (err) {
       toast(err.message);
     }
     st.busy.delete(key);
-    await loadTopic(); // pick / unpick do not always send an event; we reload anyway
-    if (action === "answer") loadList();
+    await loadTopic();
+  }
+  const post = (path) => api(path, { method: "POST" });
+  // actBtn: a button that runs an action under a busy key
+  function actBtn(key, label, fn, cls = "btn small", disabled = false) {
+    return el("button", {
+      type: "button", class: cls, disabled: disabled || st.busy.has(key) || null,
+      onclick: (e) => { e.stopPropagation(); run(key, fn); },
+    }, label);
   }
 
   // ---------- new round ----------
@@ -504,27 +612,37 @@ export function brainstormView(projectId, { agents, onBadge }) {
       }, "×"))));
   }
 
-  async function sendRound(e) {
-    e.preventDefault();
+  // sendRound: the composer's message (text undefined) or a suggested prompt (text given); selection = a
+  // "Work only on the selection" round (the composer's text is optional then)
+  async function sendRound({ text, selection = false }) {
     const t = st.data?.topic;
-    const text = input.value.trim();
+    const fromInput = text === undefined;
+    const msg = (fromInput ? input.value : text).trim();
     if (!t || st.sending || t.archived) return;
-    if (!text) {
+    if (!msg && !selection) {
       if (st.pending.length) toast("Write a message to send with the files.");
       return;
     }
     st.sending = true;
     syncSend();
-    const fd = new FormData();
-    fd.append("text", text);
-    for (const f of st.pending) fd.append("files", f, f.name);
+    const files = fromInput ? st.pending : [];
     try {
-      await upload(`/api/brainstorm/${t.id}/rounds`, fd);
-      input.value = "";
-      grow();
-      st.pending.forEach(releaseThumb);
-      st.pending = [];
-      renderPending();
+      if (files.length) {
+        const fd = new FormData();
+        fd.append("text", msg);
+        if (selection) fd.append("selection", "true");
+        for (const f of files) fd.append("files", f, f.name);
+        await upload(`/api/brainstorm/${t.id}/rounds`, fd);
+      } else {
+        await api(`/api/brainstorm/${t.id}/rounds`, { method: "POST", body: { text: msg, selection } });
+      }
+      if (fromInput) {
+        input.value = "";
+        grow();
+        st.pending.forEach(releaseThumb);
+        st.pending = [];
+        renderPending();
+      }
       st.sending = false;
       await loadTopic();
       thread.scrollTop = thread.scrollHeight;
@@ -565,13 +683,21 @@ export function brainstormView(projectId, { agents, onBadge }) {
     const people = agentsNow();
     const chosen = new Set(t ? t.participants : people.filter((a) => !a.detached).map((a) => a.id));
     const name = el("input", { type: "text", maxlength: 60, placeholder: "e.g. Checkout ideas", value: t?.name || "", required: true });
-    const desc = el("textarea", { rows: 3, maxlength: 4000, placeholder: "What should the team think about? Goals, limits, what you already tried.", value: t?.description || "" });
+    const desc = el("textarea", {
+      rows: 3, maxlength: 4000, value: t?.description || "",
+      placeholder: t ? "What the topic is about" : "What should the team decide? Goals, limits, what you already tried.",
+    });
     const faces = el("div", { class: "bs-people" });
     const paintPeople = () => faces.replaceChildren(...people.map((a) => el("button", {
       type: "button", class: "bs-person", "aria-pressed": String(chosen.has(a.id)),
       onclick: () => { chosen.has(a.id) ? chosen.delete(a.id) : chosen.add(a.id); paintPeople(); },
     }, face(a.name, a.id, 22), el("span", {}, a.name), a.detached ? el("span", { class: "bs-person-note" }, "not linked") : null)));
     paintPeople();
+    // Automatic rounds: 1-5, the first answers count as one
+    const rounds = el("select", { class: "select-small bs-rounds", id: "bs-auto-rounds" },
+      [1, 2, 3, 4, 5].map((n) => el("option", { value: n }, String(n))));
+    rounds.value = String(t?.autoRounds || 3);
+    const rounds0 = rounds.value;
     const save = el("button", { type: "submit", class: "btn primary" }, t ? "Save" : "Create topic");
     const cancel = el("button", {
       type: "button", class: "btn ghost",
@@ -587,6 +713,8 @@ export function brainstormView(projectId, { agents, onBadge }) {
         e.preventDefault();
         save.disabled = true;
         const body = { name: name.value.trim(), description: desc.value.trim(), participants: [...chosen] };
+        // only a changed value is sent on edit: a finished automatic sequence refuses any change
+        if (!t || rounds.value !== rounds0) body.autoRounds = Number(rounds.value);
         try {
           if (t) {
             await api(`/api/brainstorm/${t.id}`, { method: "PATCH", body });
@@ -607,9 +735,12 @@ export function brainstormView(projectId, { agents, onBadge }) {
     },
     el("h2", { class: "bs-form-title" }, t ? `Edit # ${t.name}` : "New topic"),
     el("div", { class: "field" }, el("label", {}, "Name"), name),
-    el("div", { class: "field" }, el("label", {}, "Description"), desc),
+    el("div", { class: "field" }, el("label", {}, t ? "Description" : "Question"), desc,
+      t ? null : el("span", { class: "hint" }, "The team answers it when you create the topic.")),
     el("div", { class: "field" }, el("span", { class: "label" }, "Participants"), faces,
-      el("span", { class: "hint" }, "Each participant answers every message with one idea.")),
+      el("span", { class: "hint" }, "Each participant answers; then they react to each other.")),
+    el("div", { class: "field" }, el("label", { for: "bs-auto-rounds" }, "Automatic rounds"), rounds,
+      el("span", { class: "hint" }, "The first answers count as one: 3 = the answers and up to 2 rounds of reactions. After the first question only.")),
     el("div", { class: "bs-form-actions" }, archive, el("span", { class: "grow" }), cancel, save));
     form.replaceChildren(f);
     render();
@@ -640,15 +771,18 @@ export function brainstormView(projectId, { agents, onBadge }) {
 
   return {
     el: root,
-    async open(topicId) {
+    async open(topicId, sub = null) {
+      const subChanged = (sub || null) !== st.sub;
+      st.sub = sub || null;
       if (st.loaded && topicId === st.topicId && st.mode === "thread" && st.data) {
-        thread.scrollTop = thread.scrollHeight; // the data is already here (loaded for the badge)
+        if (subChanged) render(st.sub ? "keep" : "bottom");
+        else thread.scrollTop = thread.scrollHeight; // the data is already here (loaded for the badge)
         return;
       }
       st.topicId = topicId ?? null;
       if (st.mode === "new" || topicId != null) st.mode = "thread";
       await reloadAll();
-      if (st.data) thread.scrollTop = thread.scrollHeight;
+      if (st.data && !st.sub) thread.scrollTop = thread.scrollHeight;
     },
     // refresh: after the "brainstorm" event; the open topic (or 0) is reloaded, otherwise only the list
     refresh(topicId) {
@@ -663,7 +797,7 @@ export function brainstormView(projectId, { agents, onBadge }) {
     // destroy: on leaving the project (workspace cleanup)
     destroy() {
       clearTimeout(timer);
-      closeIdea();
+      closeReadAll();
       document.removeEventListener("pointerdown", closeMenus);
     },
   };
@@ -671,7 +805,7 @@ export function brainstormView(projectId, { agents, onBadge }) {
 
 // fill: like replaceChildren, but skips null (replaceChildren would write "null")
 function fill(node, ...kids) {
-  node.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
+  node.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false));
 }
 
 // dropZone: files dragged over the node; the counter accounts for dragenter/dragleave on children

@@ -90,8 +90,8 @@ const ALL_TABS = [
 ];
 const TABS = ALL_TABS.filter((t) => BRAINSTORM || t.id !== "brainstorm");
 
-// parseWorkspaceRoute: the rest of the hash after #/p/3 -> { tab, agentId, taskId, recurringId, topicId }.
-// #/p/3/brainstorm/4 opens topic 4 in Brainstorm.
+// parseWorkspaceRoute: the rest of the hash after #/p/3 -> { tab, agentId, taskId, recurringId, topicId, topicView }.
+// #/p/3/brainstorm/4 opens topic 4 in Brainstorm, #/p/3/brainstorm/4/verdict its verdict.
 // The old links #/p/3/agent/7 lead to the Team tab, with agent 7 selected.
 // #/p/3/tasks/12 opens the modal of task 12 over the board.
 // "?task=12" at the end opens it over any other tab (a mod's tab: hs.openTask), and closing it stays there.
@@ -120,9 +120,11 @@ function parseTabRoute(rest) {
   // #/p/3/tasks/recurring/5 opens the Run history of recurring task 5 over the board
   const recurringId = tab === "tasks" && parts[1] === "recurring" && /^\d+$/.test(parts[2] || "") ? Number(parts[2]) : null;
   const topicId = tab === "brainstorm" ? num : null;
+  // #/p/3/brainstorm/4/verdict opens the verdict view of topic 4
+  const topicView = topicId && parts[2] === "verdict" ? "verdict" : null;
   const memoryId = tab === "memory" ? num : null; // #/p/3/memory/5 opens entry 5
   const mapKey = tab === "map" && parts[1] ? decodeURIComponent(parts[1]) : null; // #/p/3/map/overview opens that diagram
-  return { tab, agentId, taskId, recurringId, topicId, memoryId, mapKey };
+  return { tab, agentId, taskId, recurringId, topicId, topicView, memoryId, mapKey };
 }
 
 export async function workspaceView(root, projectId, route) {
@@ -349,11 +351,12 @@ export async function workspaceView(root, projectId, route) {
     agentKind: (id) => kindOf(state.project.agents.find((a) => a.id === id)),
     agentRole: (id) => state.project.agents.find((a) => a.id === id)?.role || "",
   });
-  // the Brainstorm tab: the topic list loads from the start (badge with the open questions)
+  // the Brainstorm tab: the topic list loads from the start (badge: the topics waiting on the user)
   let bsBadge = 0;
   const brainstorm = BRAINSTORM ? brainstormView(projectId, {
     agents: () => state.project.agents,
     onBadge: (n) => { if (n !== bsBadge) { bsBadge = n; renderTabs(); } },
+    newTask: (draft) => openTaskForm(draft), // "Make a task from the selection"
   }) : { el: el("div", { hidden: true }), open() {}, refresh() {}, destroy() {} }; // off: no requests, no badge
   // the Memory tab: loads on first entry, then on "memory" events
   const memory = memoryView(projectId, { onCode: (start) => toggleExplorer(start) });
@@ -670,7 +673,7 @@ export async function workspaceView(root, projectId, route) {
       class: "tab", href: `#/p/${projectId}/${t.id}`,
       "aria-current": t.id === state.tab ? "page" : null,
     }, t.label, t.id === "brainstorm" && bsBadge
-      ? el("span", { class: "tab-badge", title: `${bsBadge} open ${bsBadge === 1 ? "question" : "questions"}` }, bsBadge) : null)),
+      ? el("span", { class: "tab-badge", title: `${bsBadge} ${bsBadge === 1 ? "topic waits" : "topics wait"} on you` }, bsBadge) : null)),
       ...projectTabLinks(projectId, state.project, state.tab === "mod" ? `${state.mod.slug}.${state.mod.id}` : null));
     for (const [id, body] of Object.entries(bodies)) body.hidden = id !== state.tab;
     const panel = state.panel;
@@ -807,7 +810,7 @@ export async function workspaceView(root, projectId, route) {
     if (r.tab === "map") map.enter(r.mapKey); else map.destroy();
     if (r.tab === "hooks") enterHooks();
     if (r.tab === "mod") modTab.show(r.mod); else modTab.hide();
-    if (r.tab === "brainstorm") brainstorm.open(r.topicId);
+    if (r.tab === "brainstorm") brainstorm.open(r.topicId, r.topicView);
     syncHash();
     if (!chatBox.hidden) scrollDown(true);
   }
@@ -1514,13 +1517,13 @@ export async function workspaceView(root, projectId, route) {
   // openTaskForm: the New task window (a modal). Assignee: an agent (standard path) or a stage
   // ("stage:<id>", the first free agent in the stage takes it); stageId / agentId preselect it.
   // Already open: only the preselection changes. Esc / a click outside close it, after asking when
-  // something was already filled in.
-  function openTaskForm({ stageId = null, agentId = null } = {}) {
+  // something was already filled in. title / description prefill a new form (Brainstorm: "Make a task from the selection").
+  function openTaskForm({ stageId = null, agentId = null, title: title0 = "", description: desc0 = "" } = {}) {
     if (taskForm) { taskForm.pick(stageId, agentId); return; }
     const p = state.project;
     const stages = p.stages || [];
-    const title = el("input", { type: "text", maxlength: 200, placeholder: "e.g. Login page", required: true });
-    const description = el("textarea", { rows: 3, placeholder: "What needs to be done, acceptance criteria (optional)" });
+    const title = el("input", { type: "text", maxlength: 200, placeholder: "e.g. Login page", required: true, value: title0.slice(0, 200) });
+    const description = el("textarea", { rows: desc0 ? 8 : 3, placeholder: "What needs to be done, acceptance criteria (optional)", value: desc0 });
     // Done when: the checklist shown at the top of the task (optional, one item per line, max 5)
     const doneWhen = el("textarea", { rows: 3, placeholder: "Optional: one checkable item per line (max 5)" });
     const doneLines = () => doneWhen.value.split("\n").map((x) => x.trim()).filter(Boolean);
@@ -2458,7 +2461,7 @@ export async function workspaceView(root, projectId, route) {
     clearInterval(agesTimer);
   };
   if (state.tab === "stats") stats.load(); // page opened directly on #/p/3/stats
-  if (state.tab === "brainstorm") brainstorm.open(route.topicId); // or directly on #/p/3/brainstorm/4
+  if (state.tab === "brainstorm") brainstorm.open(route.topicId, route.topicView); // or directly on #/p/3/brainstorm/4
   else brainstorm.refresh(0); // only for the badge
   if (state.tab === "memory") memory.enter(route.memoryId); // or directly on #/p/3/memory/5
   if (state.tab === "map") map.enter(route.mapKey); // or directly on #/p/3/map/overview

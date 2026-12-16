@@ -161,3 +161,17 @@ export function attachSkills(input, anchor, load) {
     idPrefix: "skill",
   });
 }
+
+// attachAgentMentions: @ opens a list of agents (the Brainstorm composer: the topic's participants).
+// load() -> [{ name, role }]; picking writes "@Name ". Returns { close() }.
+export function attachAgentMentions(input, anchor, load) {
+  return attachPicker(input, anchor, {
+    find: mentionAt,
+    search: async (q) => filterSkills(await load(), q),
+    insert: (a) => "@" + a.name + " ",
+    row: (a) => [el("span", { class: "mention-name" }, a.name), el("span", { class: "mention-dir" }, a.role || "")],
+    empty: (q) => (q ? "No participant with that name" : "This topic has no participants"),
+    label: "Participants",
+    idPrefix: "agent-mention",
+  });
+}

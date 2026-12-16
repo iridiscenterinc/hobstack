@@ -2116,7 +2116,7 @@ input.task-search:focus { border-color: var(--amber); outline: none; }
 .mcp-request-secrets { display: grid; gap: 8px; margin: 6px 0; }
 .mcp-request-secrets .field { display: grid; gap: 4px; }
 
-/* ---------- Brainstorm: topics on the left (like channels), the topic's thread on the right ---------- */
+/* ---------- Brainstorm: topics on the left (like channels), the topic's debate on the right ---------- */
 .bs { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; min-width: 0; align-items: stretch; }
 .bs [hidden] { display: none !important; }
 .bs-topics { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -2128,8 +2128,11 @@ input.task-search:focus { border-color: var(--amber); outline: none; }
 .bs-topic.archived { color: var(--dim); }
 .bs-hash { color: var(--dim); font-weight: 600; flex: none; }
 .bs-topic-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bs-topic-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--teal); }
-.bs-count { flex: none; font-size: 11px; font-weight: 700; color: var(--amber-ink); background: var(--amber); border-radius: 999px; min-width: 18px; height: 18px; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center; }
+/* the topic badges: "1 to decide" / "ready for a verdict" (amber), "verdict ready" (green), "decided" (faded green) */
+.bs-badge { flex: none; font: 600 11px/1.6 var(--sans); padding: 0 7px; border-radius: 999px; white-space: nowrap; }
+.bs-badge.warn { color: var(--amber); background: var(--amber-bg); }
+.bs-badge.ok { color: var(--teal); background: var(--teal-bg); }
+.bs-badge.done { color: var(--teal); background: var(--teal-bg); opacity: .6; }
 .bs-new { color: var(--muted); }
 .bs-archived { margin-top: 10px; }
 .bs-archived > summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 4px 10px; }
@@ -2150,7 +2153,6 @@ input.task-search:focus { border-color: var(--amber); outline: none; }
 .bs-head-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .bs-send-panel { display: grid; gap: 10px; }
 .bs-send-panel .select-small { width: 100%; }
-.bs-desc { margin: 0; color: var(--soft); font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bs-files { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border-radius: 8px; }
 .bs-file { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 10px; border-radius: 999px; background: var(--card); font-size: 12px; max-width: 100%; }
 .bs-file a { color: var(--soft); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -2158,94 +2160,127 @@ input.task-search:focus { border-color: var(--amber); outline: none; }
 .bs-file button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 14px; padding: 0 6px; }
 .bs-file button:hover { color: var(--red); }
 
-.bs-picked { padding: 10px 18px 12px; border-bottom: 1px solid var(--line); background: var(--amber-bg); display: grid; gap: 8px; }
-.bs-picked-label { font-size: 12px; font-weight: 600; color: var(--amber); text-transform: uppercase; letter-spacing: .06em; }
-.bs-picked-list { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
-.bs-pin { flex: none; width: 210px; max-width: 70vw; display: flex; align-items: flex-start; border-radius: 10px; background: var(--card);
-  border-top: 3px solid var(--c, var(--line-2)); min-width: 0; }
-.bs-pin.wild { background: linear-gradient(160deg, rgba(199, 155, 242, .16), var(--card) 65%); }
-.bs-pin-open { flex: 1; min-width: 0; display: grid; gap: 4px; padding: 8px 4px 8px 10px; background: none; border: 0; text-align: left; cursor: pointer; color: var(--text); font: inherit; }
-.bs-pin-title { font: 600 13px/1.3 var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bs-pin-who { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); min-width: 0; overflow: hidden; white-space: nowrap; }
-.bs-pin-open:hover .bs-pin-title { text-decoration: underline; }
-.bs-pin-x { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 15px; padding: 6px 8px; }
-.bs-pin-x:hover { color: var(--text); }
+/* pills: the round, a stance, a reaction's tone, "N fragments selected" */
+.bs-pill { display: inline-flex; align-items: center; max-width: 100%; font: 600 12px/1.5 var(--sans); padding: 1px 9px; border-radius: 999px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--soft); background: var(--line); }
+.bs-pill.accent { color: var(--amber); background: var(--amber-bg); box-shadow: inset 0 0 0 1px var(--amber-line); }
+.bs-pill.ok { color: var(--teal); background: var(--teal-bg); }
+.bs-pill.warn { color: var(--amber); background: var(--amber-bg); }
+.bs-pill.bad { color: var(--red); background: var(--red-bg); }
+.bs-eyebrow { margin: 0; font: 700 12px/1.4 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.bs-eyebrow.accent { color: var(--amber); }
+.bs-eyebrow.bad { color: var(--red); }
+.bs-row { display: flex; align-items: center; gap: 8px 10px; min-width: 0; }
+.bs-row.wrap { flex-wrap: wrap; }
+.bs-row .grow { flex: 1; }
 
-.bs-thread { flex: 1; min-height: 0; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 22px; }
+.bs-thread { flex: 1; min-height: 0; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 18px; }
 .bs-hint { margin: auto; max-width: 420px; text-align: center; color: var(--muted); line-height: 1.55; }
 .bs-hint p { margin: 0; }
-.bs-round { display: grid; gap: 10px; }
 .bs-ask { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
 .bs-bubble { background: var(--me); color: var(--text); border-radius: 14px 14px 4px 14px; padding: 10px 14px; max-width: min(640px, 85%); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; font-size: 14px; }
+.bs-bubble-tag { display: block; font-size: 12px; font-weight: 600; color: var(--amber); }
 .bs-time { font-size: 11px; color: var(--dim); }
-/* the tiles (design B): the same height per row, the top line in the agent's color (--c), click = modal */
-.bs-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
-.bs-tile { background: var(--card); border-radius: 12px; border-top: 3px solid var(--c, var(--line-2)); padding: 11px 13px 12px;
-  display: flex; flex-direction: column; gap: 7px; min-width: 0; min-height: 168px; font-size: 13px; cursor: pointer;
-  transition: background .12s, box-shadow .12s; }
-.bs-tile:hover { background: var(--card-hi); }
-.bs-tile:focus-visible { outline: 2px solid var(--amber-line); outline-offset: 2px; }
-.bs-tile.picked { box-shadow: inset 0 0 0 1px var(--amber-line); }
-.bs-tile.sel { box-shadow: inset 0 0 0 2px var(--amber); }
-.bs-tile.k-wild { background: linear-gradient(160deg, rgba(199, 155, 242, .24), var(--card) 65%); }
-.bs-tile.k-wild:hover { background: linear-gradient(160deg, rgba(199, 155, 242, .3), var(--card-hi) 65%); }
-.bs-tile.open { background: var(--teal-bg); border-top-color: var(--teal); }
-.bs-tile.open:hover { background: rgba(79, 195, 161, .18); }
-.bs-tile.dim { background: var(--them); }
-.bs-tile.dim .bs-who, .bs-tile.dim .bs-tile-title, .bs-tile.dim .bs-tile-text { opacity: .6; }
-.bs-tile.s-skipped { opacity: .5; }
-.bs-tile.flash { animation: bs-flash 1.5s ease-out; }
-@keyframes bs-flash { 0%, 40% { box-shadow: 0 0 0 2px var(--amber); } 100% { box-shadow: 0 0 0 2px transparent; } }
+
+/* the boxes of the debate: consensus, selection, you decide, the verdict's state */
+.bs-box { background: var(--card); border: var(--border-w) solid var(--line-2); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.bs-consensus { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.bs-consensus > .bs-eyebrow { flex-basis: 100%; }
+.bs-consensus > p { margin: 0; }
+.bs-consensus-text { flex: 1 1 280px; display: grid; gap: 2px; min-width: 0; }
+.bs-consensus-head { margin: 0; font-size: 16px; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+.bs-consensus-meter { flex: 1 1 240px; display: grid; gap: 6px; min-width: 0; }
+.bs-bar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; gap: 2px; background: var(--line); }
+.bs-bar > span { display: block; min-width: 4px; }
+.bs-bar .ok, .bs-legend .dot.ok { background: var(--teal); }
+.bs-bar .warn, .bs-legend .dot.warn { background: var(--amber); }
+.bs-bar .bad, .bs-legend .dot.bad { background: var(--red); }
+.bs-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
+.bs-legend .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.bs-reading { margin: 0; display: inline-flex; align-items: center; gap: 10px; color: var(--teal); font-size: 13.5px; }
+.bs-consensus .bs-row { flex: 1 1 100%; }
+.bs-stale { flex-basis: 100%; font-size: 13px; color: var(--amber); }
+.bs-stale .link-btn { color: var(--amber); font-weight: 600; }
+
+/* the agent cards: the agent's color on top (--c) */
+.bs-agents { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; align-items: stretch; }
+.bs-agent-card { background: var(--card); border-radius: var(--radius); border-top: 3px solid var(--c, var(--line-2)); padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 8px; min-width: 0; font-size: 13px; }
+.bs-agent-card.has-sel { box-shadow: inset 0 0 0 1px var(--amber-line); }
+.bs-agent-card:not(.s-done) { background: var(--them); }
+.bs-agent-card.s-skipped { opacity: .5; }
 .bs-who { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .bs-agent { font-weight: 600; font-size: 12.5px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .bs-role { font-weight: 500; color: var(--muted); }
-/* the checkmark for Combine, in the top right corner of the tile */
-.bs-check { margin-left: auto; flex: none; display: inline-grid; place-items: center; padding: 3px; margin-block: -3px; margin-right: -3px; cursor: pointer; }
-.bs-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--amber); cursor: pointer; }
-.bs-from { margin: 0; font-size: 12px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.bs-from > span:first-child { font-weight: 600; color: var(--soft); }
-.bs-from .link-btn { color: var(--amber); font-weight: 600; }
-/* the Combined row: the combined ideas of the round, under its tiles */
-.bs-combined { display: grid; gap: 8px; }
-.bs-combined-label { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 600; color: var(--blue); text-transform: uppercase; letter-spacing: .06em; }
-.bs-combined-label::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-.bs-tile-title { margin: 0; font-size: 14.5px; line-height: 1.3; font-weight: 650; color: var(--text); overflow-wrap: anywhere;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.bs-tile-text { margin: 0; color: var(--muted); line-height: 1.45; overflow-wrap: anywhere;
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.bs-tile-foot { margin-top: auto; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
-.bs-tile-foot .grow { flex: 1; }
-.bs-tile-foot .btn.small { height: 26px; padding: 0 9px; font-size: 12px; }
-.bs-tile-foot .bs-options { gap: 5px; }
-.bs-tile-foot .bs-options .btn { min-height: 26px; padding: 3px 9px; font-size: 12px; }
-.bs-you { font-size: 12.5px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 100%; }
-.bs-you b { color: var(--teal); font-weight: 600; }
-.bs-tag { flex: none; font: 700 11px/1.5 var(--sans); padding: 0 8px; border-radius: 999px; border: 0; color: var(--muted); background: var(--line); }
-.bs-tag.picked { color: var(--amber); background: var(--amber-bg); }
-.bs-tag.wild { color: var(--purple); background: rgba(199, 155, 242, .15); }
-.bs-tag.question { color: var(--teal); background: var(--teal-bg); }
-.bs-tag.combined { color: var(--blue); background: rgba(140, 158, 255, .14); }
-/* Merged: the label clickable to the combined idea, like a link */
-.bs-tag.merged { color: var(--blue); background: rgba(140, 158, 255, .14); }
-.bs-tag.edited { color: var(--soft); background: var(--line-2); }
-button.bs-tag { cursor: pointer; }
-button.bs-tag:hover { color: var(--text); }
-button.bs-tag.merged:hover { color: var(--blue); text-decoration: underline; }
-.bs-follow { color: var(--muted); font-size: 13px; }
+.bs-stance { margin-left: auto; flex: 0 1 auto; min-width: 0; }
+.bs-card-title { margin: 0; font-size: 15px; line-height: 1.3; font-weight: 650; color: var(--text); overflow-wrap: anywhere; }
+.bs-card-summary { margin: 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+.bs-card-sel { align-self: flex-start; }
+.bs-card-actions { margin-top: auto; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.bs-card-actions .grow { flex: 1; }
+.bs-card-actions .btn.small { height: 28px; padding: 0 10px; font-size: 12.5px; }
+.bs-card-actions .link-btn, .bs-sel .link-btn { color: var(--amber); font-weight: 600; }
 .bs-state { margin: 0; color: var(--muted); font-size: 12.5px; display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .bs-state.running { color: var(--teal); }
 .bs-state.failed { color: var(--red); }
-.bs-answer { margin: 0; font-size: 14px; color: var(--text); overflow-wrap: anywhere; }
-.bs-answer span { font-weight: 600; color: var(--soft); }
-.bs-options { display: flex; flex-wrap: wrap; gap: 6px; }
-.bs-options .btn:not(.ghost) { background: var(--deep); }
-.bs-options .btn:not(.ghost):hover { background: #0f1216; }
-.bs-options .btn { height: auto; min-height: 30px; padding-block: 5px; white-space: normal; text-align: left; line-height: 1.35; max-width: 100%; }
-.bs-other { display: flex; gap: 6px; align-items: flex-end; }
-.bs-other textarea { min-height: 40px; flex: 1; min-width: 0; font-size: 13px; }
 
-/* the idea modal */
+/* the reactions of a round; an answer to an earlier reaction is indented */
+.bs-reacts { display: flex; flex-direction: column; gap: 10px; }
+.bs-reply { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+.bs-reply.nested { margin-left: 34px; }
+.bs-reply.dim { opacity: .75; }
+.bs-reply-body { flex: 1; min-width: 0; background: var(--card); border-radius: 4px var(--radius) var(--radius) var(--radius); padding: 9px 13px; display: grid; gap: 4px; }
+.bs-reply-body b { font-size: 13px; }
+.bs-reply-body p { margin: 0; line-height: 1.5; color: var(--soft); overflow-wrap: anywhere; }
+
+/* your selection */
+.bs-sel { border-color: var(--amber-line); }
+.bs-sel-summary { background: var(--deep); border-radius: var(--radius-sm); padding: 10px 14px; }
+.bs-sel-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+.bs-sel-summary p { margin: 0; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+.bs-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.bs-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 2px 2px 6px; border-radius: 999px;
+  background: var(--amber-bg); color: var(--text); font-size: 12.5px; }
+.bs-chip button { background: none; border: 0; color: var(--amber); cursor: pointer; font-size: 15px; line-height: 1; padding: 2px 7px; border-radius: 999px; }
+.bs-chip button:hover { background: var(--amber-bg); }
+.bs-mem { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.bs-mem .field { margin: 0; }
+
+/* you decide: one button per option, the agent's color (--c) on the left */
+.bs-decide { border-color: rgba(240, 122, 110, .4); }
+.bs-decide-q { margin: 0; font-size: 17px; line-height: 1.35; overflow-wrap: anywhere; }
+.bs-options { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.bs-option { flex: 1 1 220px; display: grid; gap: 3px; text-align: left; padding: 10px 14px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line-2); border-left: 3px solid var(--c, var(--line-2)); background: var(--deep); color: var(--soft); font: inherit; font-size: 13px; line-height: 1.45; cursor: pointer; }
+.bs-option strong { color: var(--text); font-size: 14px; }
+.bs-option:hover:not(:disabled) { background: var(--card-hi); }
+.bs-option.on { border-color: var(--amber); background: var(--amber-bg); }
+.bs-option:disabled { cursor: default; opacity: .6; }
+.bs-more { flex: 0 1 200px; min-height: 44px; height: auto; border-style: dashed; }
+
+/* the verdict's state under the debate */
+.bs-vstrip { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 10px; }
+.bs-vstrip.ok { border-color: var(--teal-line); }
+.bs-vstrip .grow { flex: 1; }
+.bs-vstrip-text { min-width: 0; overflow-wrap: anywhere; }
+.bs-verdict-placeholder { align-items: flex-start; }
+.bs-verdict-placeholder h2 { font-size: 20px; }
+.bs-verdict-placeholder p { margin: 0; }
+
+/* the footer: suggested prompts, the composer, Ask for the verdict */
+.bs-composer { border-top: 1px solid var(--line); padding: 12px 18px 14px; }
+.bs-prompts { display: flex; flex-wrap: wrap; gap: 6px; }
+.bs-prompt { border: 1px solid var(--line-2); background: var(--card); color: var(--soft); border-radius: 999px; padding: 4px 12px; font: 500 12.5px var(--sans); cursor: pointer; }
+.bs-prompt:hover:not(:disabled) { color: var(--text); border-color: var(--amber-line); }
+.bs-foot-row { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.bs-foot-row > .bs-prompts { flex: 1 1 300px; min-width: 0; }
+.bs-verdict-row { flex: none; margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bs-written { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.bs-written .select-small { height: 32px; max-width: 180px; }
+.bs-archived-note { font-size: 13px; color: var(--muted); }
+.bs-archived-note .link-btn { color: var(--amber); font-weight: 600; }
+
+/* the Read all modal (brainstorm-read.js) */
 .bs-idea-overlay { z-index: 40; }
 .bs-idea { background: var(--bg); border: var(--border-w) solid var(--line-2); border-radius: calc(var(--radius) + 4px); width: 100%; max-width: 720px; max-height: 100%;
   display: flex; flex-direction: column; box-shadow: var(--shadow, 0 24px 70px rgba(0, 0, 0, .55)); outline: none; overflow: hidden; }
@@ -2257,37 +2292,30 @@ button.bs-tag.merged:hover { color: var(--blue); text-decoration: underline; }
 .bs-idea-nav { background: none; border: 0; border-radius: 8px; color: var(--muted); font-size: 22px; line-height: 1; width: 32px; height: 32px; cursor: pointer; }
 .bs-idea-nav:hover:not(:disabled) { color: var(--text); background: var(--card); }
 .bs-idea-nav:disabled { opacity: .3; cursor: default; }
-.bs-idea-body { padding: 18px 22px 20px; overflow-y: auto; display: grid; gap: 12px; align-content: start; min-height: 0; }
-.bs-idea-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.bs-idea-body { padding: 18px 22px 20px; overflow-y: auto; display: grid; gap: 10px; align-content: start; min-height: 0; }
 .bs-idea-title { margin: 0; font-size: 21px; line-height: 1.3; font-weight: 700; overflow-wrap: anywhere; letter-spacing: -.01em; }
-.bs-idea-body .md { font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; }
 .bs-idea-meta { margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; line-height: 1.5; }
 .bs-idea-meta > span:first-child { font-weight: 600; color: var(--soft); }
-.bs-idea-meta .link-btn { color: var(--amber); font-weight: 600; }
-.bs-idea-question { display: grid; gap: 10px; }
-.bs-idea-edit-title { font-size: 16px; font-weight: 600; }
-.bs-idea-edit-text { min-height: 240px; font-size: 14px; line-height: 1.5; }
 .bs-idea-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 22px; border-top: 1px solid var(--line); background: var(--deep); }
-.bs-idea-body .bs-idea-actions { padding: 0; border: 0; background: none; }
 .bs-idea-actions .grow { flex: 1; }
-
-.bs-composer { border-top: 1px solid var(--line); padding: 12px 18px 14px; }
-/* the Combine bar (above the writing field) */
-.bs-combine { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; margin-bottom: 10px; padding: 7px 8px 7px 14px;
-  background: var(--deep); border: 1px solid var(--amber-line); border-radius: 10px; font-size: 13px; color: var(--soft); }
-.bs-combine[hidden] { display: none; }
-.bs-combine-actions { margin-left: auto; display: flex; gap: 6px; }
-.bs-combine-count { font-weight: 700; color: var(--amber); }
-.bs-combine-sep { color: var(--dim); }
-.bs-combine-who { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-.bs-combine-who .select-small { height: 30px; max-width: 180px; }
-.bs-archived-note { font-size: 13px; color: var(--muted); }
-.bs-archived-note .link-btn { color: var(--amber); font-weight: 600; }
+.bs-read-hint { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.bs-read-hint .link-btn { margin-left: auto; color: var(--amber); font-weight: 600; }
+.bs-read-count { font-size: 13px; color: var(--amber); }
+.bs-frag { display: flex; gap: 12px; align-items: flex-start; text-align: left; width: 100%; padding: 10px 12px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line-2); background: var(--col); color: var(--soft); font: inherit; font-size: 14px; line-height: 1.55; cursor: pointer; overflow-wrap: anywhere; }
+.bs-frag:hover:not(:disabled) { border-color: var(--amber-line); }
+.bs-frag.on { border-color: var(--amber); background: var(--amber-bg); color: var(--text); }
+.bs-frag.fixed { cursor: default; }
+.bs-frag-check { flex: none; width: 18px; height: 18px; margin-top: 2px; border-radius: 5px; border: 1.5px solid var(--line-2); display: grid; place-items: center;
+  font-size: 12px; font-weight: 700; color: var(--amber-ink); }
+.bs-frag.on .bs-frag-check { background: var(--amber); border-color: var(--amber); }
+.bs-frag-label { display: block; font-weight: 650; color: var(--text); margin-bottom: 2px; }
 
 .bs-form-slot { padding: 18px; overflow-y: auto; }
 .bs-form { max-width: 640px; }
 .bs-form-title { margin: 0; font-size: 18px; }
 .bs-form textarea { min-height: 80px; }
+.bs-form .bs-rounds { width: 90px; }
 .bs-people { display: flex; flex-wrap: wrap; gap: 6px; }
 .bs-person { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px 0 6px; border-radius: 999px; border: 1px solid var(--line-2);
   background: var(--deep); color: var(--muted); font: 500 13px var(--sans); cursor: pointer; }
@@ -2304,25 +2332,21 @@ button.bs-tag.merged:hover { color: var(--blue); text-decoration: underline; }
   .ws[data-tab="brainstorm"] .bs { flex: 1; min-height: 0; }
   .bs-topics { overflow-y: auto; }
 }
-/* medium screen: two tiles per row */
-@media (max-width: 1100px) {
-  .bs-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 /* on phone: the topics in a scrollable row above the thread, the cards one under the other */
 @media (max-width: 900px) {
   .bs { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .bs-topics { flex-direction: row; overflow-x: auto; scrollbar-width: none; gap: 4px; padding-bottom: 2px; }
   .bs-topics::-webkit-scrollbar { display: none; }
   .bs-topics-label { display: none; }
-  .bs-topic { flex: none; max-width: 200px; background: var(--col); }
+  .bs-topic { flex: none; max-width: 240px; background: var(--col); }
   .bs-archived { margin: 0; flex: none; }
   .bs-archived[open] { display: flex; gap: 4px; }
   .bs-archived > summary { padding: 7px 10px; }
   .bs-main { border-radius: 10px; }
   .bs-thread { overflow: visible; padding: 14px 12px; }
-  .bs-head, .bs-picked { padding-inline: 12px; }
-  .bs-cards { grid-template-columns: minmax(0, 1fr); }
-  .bs-tile { min-height: 0; }
+  .bs-head { padding-inline: 12px; }
+  .bs-agents { grid-template-columns: minmax(0, 1fr); }
+  .bs-reply.nested { margin-left: 18px; }
   .bs-idea-overlay { padding: 10px; }
   .bs-idea-body, .bs-idea-actions { padding-inline: 16px; }
   .bs-idea-head { padding-left: 16px; }
