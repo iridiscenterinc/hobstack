@@ -1055,3 +1055,56 @@ func (t *Team) sendToLeadLocked(topicID, leadID int64) (store.Message, int64, er
 	m, err := t.addUserMessage(lead, b.String(), nil, false, false)
 	return m, d.topic.ProjectID, err
 }
+
+// DeleteTopic deletes a brainstorm topic for good (the user's Delete): its running card runs and its moderator run
+// are stopped first (each ends against a missing row and changes nothing), then the rows go. Tasks already created
+// from an accepted verdict stay on the board. It returns the topic's project, so the caller removes the files.
+func (t *Team) DeleteTopic(topicID int64) (int64, error) {
+	t.work.Lock()
+	tp, err := t.st.GetTopic(topicID)
+	if err != nil {
+		t.work.Unlock()
+		return 0, err
+	}
+	cards, err := t.st.TopicCards(topicID)
+	if err != nil {
+		t.work.Unlock()
+		return 0, err
+	}
+	mods, err := t.st.TopicModerations(topicID)
+	if err != nil {
+		t.work.Unlock()
+		return 0, err
+	}
+	err = t.st.DeleteTopic(topicID)
+	t.work.Unlock()
+	if err != nil {
+		return 0, err
+	}
+	running := map[int64]bool{}
+	for _, c := range cards {
+		if c.Status == store.CardRunning {
+			running[c.ID] = true
+		}
+	}
+	for len(running) > 0 && t.stopRun(func(_ int64, ar activeRun) bool {
+		if running[ar.cardID] {
+			delete(running, ar.cardID)
+			return true
+		}
+		return false
+	}) {
+	}
+	// the moderator stops only through moderator.Manager.Stop (ModeratorStarter has only Start)
+	if s, ok := t.moderator.(interface{ Stop(int64) error }); ok {
+		for _, m := range mods {
+			if m.Status == modRunning {
+				if err := s.Stop(m.ID); err != nil {
+					log.Printf("brainstorm topic %d: stopping moderation %d: %v", topicID, m.ID, err)
+				}
+			}
+		}
+	}
+	t.topicChanged(tp.ProjectID, topicID)
+	return tp.ProjectID, nil
+}

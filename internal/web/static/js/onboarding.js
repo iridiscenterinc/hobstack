@@ -39,7 +39,7 @@ const TIPS = {
   memory: ["Memory", "Facts and decisions the agents saved, so a new session does not start from zero. Lock an entry to stop agents from changing it."],
   hooks: ["Hooks", "Rules for this project: when something happens (an agent edits a file, a task moves to a column), run a command or tell the agent what to do."],
   map: ["Map", "Diagrams of how the project works, drawn by AI from the code. Click a box with a file to open the code; Refresh when the code has moved on."],
-  brainstorm: ["Brainstorm", "Ask a question and each agent answers with an idea, a wild one or a question back. Combine two ideas, then send the one you pick to the lead."],
+  brainstorm: ["Brainstorm", "Ask a question: each agent answers, then they react to each other while HobStack sums up where they agree and where they differ. Tick the parts you like, decide the disputes, then ask for a verdict that turns into tasks."],
   stats: ["Stats", "What the team spent, how long tasks take, how often work is sent back, and how much of your Claude limit is left."],
   library: ["Library", "Tools, skills and MCP servers you reuse across projects. Turn them on per project in its Settings, or make one a default for all."],
   gallery: ["Mods", "Mods add features to HobStack's own pages. Before a mod is installed you see what it does and what it asks for; install one from the community list, GitHub, a .zip or a folder."],

@@ -34,7 +34,10 @@ Open it: the project's **Brainstorm** section (`#/p/{project}/brainstorm`). A to
   **Edit the verdict** changes the headline and decision lines (existing sign-offs say "signed before your edit").
   **One more round** and **See the debate** go back to the debate; **Save to Memory** keeps the decision as a memory entry.
 - **Save to Files** saves a summary of the topic in the project's Files; **Send to lead** sends it to a lead's chat.
-  Archive / Unarchive a topic. A decided topic still takes messages and a new verdict.
+  A decided topic still takes messages and a new verdict.
+- **Edit** on a topic has **Archive** / **Unarchive** (the topic moves to the folded "Archived" group under the list)
+  and **Delete**, which removes the topic for good after a confirmation: its rounds, answers, consensus, verdicts and
+  files. Tasks already created from an accepted verdict stay on the board.
 - The topic list shows "1 to decide", "ready for a verdict", "verdict ready" and "decided"; the Brainstorm tab shows how
   many topics wait for you.
 - Brainstorm runs read the project only and work even with the team stopped. Topics from the old version keep their ideas,

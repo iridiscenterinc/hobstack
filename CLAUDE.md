@@ -473,7 +473,7 @@ Stop / Run now / Retry); sign-off cards run in parallel when it is saved and nev
 marks "signed before your edit", nothing re-runs. Accept (team/debate_actions.go): creates the ticked tasks (verdict + accepted reserve tasks) in Queued for their owners,
 ByUser, description with the decision lines and the topic link, topic = decided; an owner gone -> the root lead; Undo archives them and reopens the topic, refused once any left
 Queued; a decided topic still takes messages, One more round and a new verdict (back to open). Save to Files / Send to lead write the question + the latest verdict (or the
-latest consensus). API: /api/projects/{id}/brainstorm (POST takes autoRounds), /api/brainstorm/{id} (GET, PATCH), /rounds {text, agents?, selection?}, /more, /files,
+latest consensus). API: /api/projects/{id}/brainstorm (POST takes autoRounds), /api/brainstorm/{id} (GET, PATCH, DELETE: team.DeleteTopic stops the topic's card and moderator runs, the rows cascade, the files folder goes; Delete in the topic's Edit form, after a confirm; tasks made from it stay), /rounds {text, agents?, selection?}, /more, /files,
 PUT /fragments/{id}, POST /cards/{id}/select-all, POST /{id}/clear-selection, PUT /moderations/{id}/choice, POST /moderations/{id}/retry|refresh, POST /{id}/verdict {authorId},
 PUT /verdicts/{id}, POST /verdicts/{id}/accept|undo|retry, /cards/{id}/{action} (stop, run-now, retry, another), /save, /send (combine, pick, answer, edit removed); the SSE event
 "brainstorm" {topicId}. UI: head pill "Round N of M: ...", Consensus box, agent cards (Agree / Dispute / Ask fill the composer with "@<name> " and a lead-in; prompt chips fill it too),

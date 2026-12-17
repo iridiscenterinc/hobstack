@@ -226,6 +226,23 @@ func (s *Server) createTopic(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, t)
 }
 
+// deleteTopic deletes the topic for good (team.DeleteTopic stops its runs first), then its files folder.
+func (s *Server) deleteTopic(w http.ResponseWriter, r *http.Request) {
+	t, ok := s.topicOf(w, r)
+	if !ok {
+		return
+	}
+	pid, err := s.team.DeleteTopic(t.ID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if err := os.RemoveAll(s.topicDir(pid, t.ID)); err != nil {
+		log.Printf("brainstorm topic %d: removing files: %v", t.ID, err)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) patchTopic(w http.ResponseWriter, r *http.Request) {
 	t, ok := s.topicOf(w, r)
 	if !ok {

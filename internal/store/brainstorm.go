@@ -216,6 +216,14 @@ func (s *Store) UpdateTopic(t BrainstormTopic) error {
 	return tx.Commit()
 }
 
+// DeleteTopic deletes the topic for good: its participants, rounds, cards, fragments, moderations, verdicts, file
+// rows and sessions go with it (ON DELETE CASCADE). Tasks already created from an accepted verdict stay.
+// The files on disk are the caller's (web.topicDir).
+func (s *Store) DeleteTopic(id int64) error {
+	res, err := s.db.Exec(`DELETE FROM brainstorm_topics WHERE id = ?`, id)
+	return mustAffect(res, err)
+}
+
 func scanTopic(sc scanner) (BrainstormTopic, error) {
 	var t BrainstormTopic
 	var created string
