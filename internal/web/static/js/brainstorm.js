@@ -283,6 +283,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
         el("div", { class: "bs-head-actions" },
           st.sub === "verdict" ? el("a", { class: "btn small", href: topicHref(t.id) }, "See the debate") : null,
           el("button", { type: "button", class: "btn small ghost", onclick: () => openForm("edit") }, "Edit"),
+          el("button", { type: "button", class: "btn small ghost danger", onclick: () => deleteTopic(t) }, "Delete"),
           el("button", {
             type: "button", class: "btn small ghost", title: "Save a summary of this topic in the project's Files",
             onclick: async (e) => {
@@ -793,6 +794,21 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
   }
 
   // ---------- the form: new topic / edit ----------
+  // Delete: for good, after a confirmation; the tasks created from an accepted verdict stay on the board
+  async function deleteTopic(t) {
+    if (!confirm(`Delete "${t.name}" for good? Its rounds, answers, consensus, verdicts and files are removed. Tasks already created from it stay on the board.`)) return;
+    try {
+      await api(`/api/brainstorm/${t.id}`, { method: "DELETE" });
+    } catch (err) { toast(err.message); return; }
+    st.mode = "thread";
+    st.topicId = null;
+    st.data = null;
+    toast(`Deleted "${t.name}".`, "ok");
+    location.hash = `#/p/${projectId}/brainstorm`;
+    await loadList();
+    await loadTopic();
+  }
+
   function openForm(mode) {
     st.mode = mode;
     const t = mode === "edit" ? st.data?.topic : null;
@@ -823,23 +839,6 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
       type: "button", class: "btn ghost",
       onclick: async () => { await patchTopic({ archived: !t.archived }); st.mode = "thread"; render(); },
     }, t.archived ? "Unarchive" : "Archive") : null;
-    // Delete: for good, after a confirmation; the tasks created from an accepted verdict stay on the board
-    const del = t ? el("button", {
-      type: "button", class: "btn ghost danger",
-      onclick: async () => {
-        if (!confirm(`Delete "${t.name}" for good? Its rounds, answers, consensus, verdicts and files are removed. Tasks already created from it stay on the board.`)) return;
-        try {
-          await api(`/api/brainstorm/${t.id}`, { method: "DELETE" });
-        } catch (err) { toast(err.message); return; }
-        st.mode = "thread";
-        st.topicId = null;
-        st.data = null;
-        toast(`Deleted "${t.name}".`, "ok");
-        location.hash = `#/p/${projectId}/brainstorm`;
-        await loadList();
-        await loadTopic();
-      },
-    }, "Delete") : null;
     const f = el("form", {
       class: "section bs-form",
       onsubmit: async (e) => {
@@ -874,7 +873,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
       el("span", { class: "hint" }, "Each participant answers; then they react to each other.")),
     el("div", { class: "field" }, el("label", { for: "bs-auto-rounds" }, "Automatic rounds"), rounds,
       el("span", { class: "hint" }, "The first answers count as one: 3 = the answers and up to 2 rounds of reactions. After the first question only.")),
-    el("div", { class: "bs-form-actions" }, archive, del, el("span", { class: "grow" }), cancel, save));
+    el("div", { class: "bs-form-actions" }, archive, el("span", { class: "grow" }), cancel, save));
     form.replaceChildren(f);
     render();
     name.focus();
