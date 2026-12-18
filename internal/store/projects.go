@@ -63,6 +63,9 @@ func (s *Store) CreateProject(p *Project) (Agent, error) {
 		return Agent{}, err
 	}
 
+	if err := s.addDefaultHooks(tx, p.ID); err != nil {
+		return Agent{}, err
+	}
 	lead := Agent{ProjectID: p.ID, Name: "Lead", Role: "Lead", Model: "sonnet"}
 	if err := insertAgent(tx, &lead); err != nil {
 		return Agent{}, err
@@ -94,6 +97,9 @@ func (s *Store) CreateProjectWithTeam(p *Project, team []NewMember) ([]Agent, er
 	}
 	agents, err := insertTeam(tx, p.ID, team, folderByIndex(p.Folders), false)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.addDefaultHooks(tx, p.ID); err != nil {
 		return nil, err
 	}
 	return agents, tx.Commit()

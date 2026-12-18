@@ -3,6 +3,11 @@ Per-project rules: when something happens (an agent uses a tool, a task moves), 
 
 Open it: the project's **Hooks** section (`#/p/{project}/hooks`).
 
+Every new project starts with one rule, turned off: **Document new endpoints on Done** (When a task enters Done, an instruction to
+its agent: if the task added or changed HTTP endpoints, write or update one Markdown file per route in `documentation/`,
+with the flow, parameters, responses and curl examples). It is a normal rule: turn it on with its switch, edit it or delete it.
+Projects created before it existed do not get it.
+
 ## Adding a hook
 **+ Add hook** (at most 50 per project). The form: Name, Event, the event's filters, "What it does": **Command** (a shell
 command on this machine) or **Instruction** (a text the agent receives), then **Add hook** / Save. Rules are saved as

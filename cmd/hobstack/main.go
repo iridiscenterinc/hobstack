@@ -288,6 +288,7 @@ func start(args []string) error {
 		return err
 	}
 	defer st.Close()
+	st.DefaultHooks = true // new projects start with the default hooks (store/default_hooks.go)
 	for _, old := range movedFrom {
 		// the old path in the agents' instructions and in the briefs becomes the new one
 		if err := st.RewriteDataRoot(old, paths.Root); err != nil {

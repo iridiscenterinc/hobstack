@@ -272,3 +272,29 @@ func TestApplyHookRequestChecksProject(t *testing.T) {
 		t.Fatal("the request must stay open")
 	}
 }
+
+// A new project starts with the default hooks, off and made by the user; both creation paths add them.
+func TestDefaultHooksOnNewProject(t *testing.T) {
+	for _, h := range DefaultHooks() {
+		if err := CheckHook(h, nil); err != nil {
+			t.Fatalf("default hook %q is invalid: %v", h.Name, err)
+		}
+	}
+	s := newStore(t)
+	s.DefaultHooks = true
+	p, _ := newProject(t, s)
+	q := Project{Name: "With team", Workdir: t.TempDir()}
+	if _, err := s.CreateProjectWithTeam(&q, []NewMember{{Agent: Agent{Name: "Ana", Model: "sonnet"}, Parent: -1, Reviewer: -1}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, pid := range []int64{p.ID, q.ID} {
+		list, err := s.ListHooks(pid)
+		if err != nil || len(list) != len(DefaultHooks()) {
+			t.Fatalf("project %d: %d hooks, %v", pid, len(list), err)
+		}
+		h := list[0]
+		if h.Name != "Document new endpoints on Done" || h.Enabled || h.CreatedBy != nil || h.Column != "done" || h.Position != 1 {
+			t.Errorf("project %d: %+v", pid, h)
+		}
+	}
+}

@@ -23,6 +23,9 @@ var migrations embed.FS
 
 type Store struct {
 	db *sql.DB
+	// DefaultHooks: new projects start with DefaultHooks (default_hooks.go). On in the app (cmd/hobstack),
+	// off in tests, so their projects start with no rules.
+	DefaultHooks bool
 }
 
 // Open opens (or creates) the database and applies the missing migrations.
