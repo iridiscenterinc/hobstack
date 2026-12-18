@@ -212,6 +212,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/hooks/{id}", s.deleteHook)
 	mux.HandleFunc("GET /api/tasks/{id}/hooks", s.taskHookRuns)
 	mux.HandleFunc("POST /api/hook-runs/{id}/stop", s.stopHookRun)
+	mux.HandleFunc("POST /api/hook-report/{secret}/start", s.hookReportStart) // `hobstack hook-run` (hooks/report.go)
+	mux.HandleFunc("POST /api/hook-report/{secret}/end", s.hookReportEnd)
 	mux.HandleFunc("GET /api/projects/{id}/memory", s.listMemory)
 	mux.HandleFunc("POST /api/projects/{id}/memory", s.createMemory)
 	mux.HandleFunc("GET /api/projects/{id}/memory/map", s.getMemoryMap)

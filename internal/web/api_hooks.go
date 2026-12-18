@@ -305,3 +305,38 @@ func (s *Server) hookOf(taskID int64) *hookView {
 	}
 	return out
 }
+
+// hookReportStart / hookReportEnd: the live report of `hobstack hook-run` while a project's Claude Code hook command
+// runs in an agent's run (team/claude_hooks_live.go). The secret in the path is this process's (a run started by an
+// older process reports nowhere). The wrapper waits at most 300 ms for these answers.
+func (s *Server) hookReportStart(w http.ResponseWriter, r *http.Request) {
+	if !s.team.HookReportSecretOK(r.PathValue("secret")) {
+		fail(w, store.ErrNotFound)
+		return
+	}
+	var in hooks.ReportStart
+	if err := decode(r, &in); err != nil {
+		fail(w, err)
+		return
+	}
+	key, err := s.team.HookStarted(in)
+	if err != nil {
+		fail(w, badRequest(err.Error()))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"key": key})
+}
+
+func (s *Server) hookReportEnd(w http.ResponseWriter, r *http.Request) {
+	if !s.team.HookReportSecretOK(r.PathValue("secret")) {
+		fail(w, store.ErrNotFound)
+		return
+	}
+	var in hooks.ReportEnd
+	if err := decode(r, &in); err != nil {
+		fail(w, err)
+		return
+	}
+	s.team.HookEnded(in)
+	w.WriteHeader(http.StatusNoContent)
+}

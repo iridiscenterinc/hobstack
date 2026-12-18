@@ -28,6 +28,11 @@ On tasks (HobStack):
 - A command runs with your user's permissions, without asking. A hook can block a tool, never approve one.
 - On tasks a command runs in the assignee's folder; the card shows "Hook: <name> running…" (with Stop), "Hook waiting"
   (more than 4 at once), or a red "Hook failed: <name>" until the task's next move. Output is in the task's Hooks tab.
+- A command on a Claude Code event (Before / After a tool, Agent stops...) that runs longer than half a second shows in
+  the agent's chat ("Hook Lint running after Edit", in the "is working" block) and on its task's card ("Hook: Lint
+  running…", no Stop: it ends with the agent's run). A non-zero exit goes into the task's history ("Hook Lint failed
+  (PostToolUse Edit) · exit 1 · 3.2s: <last stderr line>"; exit 2 reads as what the hook did: blocked the tool, kept the
+  agent going, gave it feedback), or as a row in the agent's chat for a run with no task.
 - While a Before move command runs, the task stays drawn in its old column and other moves are refused
   ("A hook is running on T-N").
 - An instruction on a task is a note to the assignee; with no assignee it is skipped.

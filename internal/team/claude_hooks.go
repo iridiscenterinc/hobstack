@@ -36,6 +36,8 @@ func (t *Team) claudeHooks(p store.Project, a store.Agent, taskID int64) ([]prom
 		"HOBSTACK_PROJECT=" + strconv.FormatInt(p.ID, 10),
 		"HOBSTACK_PROJECT_NAME=" + p.Name,
 		"HOBSTACK_AGENT=" + a.Name,
+		"HOBSTACK_AGENT_ID=" + strconv.FormatInt(a.ID, 10),
+		"HOBSTACK_HOOK_REPORT=" + t.HookReportURL(), // the wrapper reports running commands here (hooks/report.go)
 	}
 	if taskID != 0 {
 		if task, err := t.st.GetTask(taskID); err == nil {

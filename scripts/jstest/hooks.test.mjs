@@ -74,7 +74,7 @@ test("reorderIds: within one event only", () => {
   assert.equal(reorderIds(rules, 1, 99), null);
 });
 
-import { heldKey, hookLabel, formatDuration, runTitle, runStatusText } from "../../internal/web/static/js/hooks-logic.js";
+import { heldKey, hookLabel, formatDuration, runTitle, runStatusText, liveHookText } from "../../internal/web/static/js/hooks-logic.js";
 
 test("heldKey maps the held column to the board column key", () => {
   const st = [{ id: 7 }];
@@ -148,4 +148,21 @@ test("parseMatcher / joinMatcher: ticks for known tools, the rest kept as typed"
   assert.deepEqual([...parseMatcher("mcp__.*").picked], ["mcp__.*"]);
   assert.equal(parseMatcher("bash").other, "bash");
   assert.ok(MATCHER_TOOLS.every((t) => t.desc));
+});
+
+test("hookLabel: a running Claude Code hook on the task, without Stop", () => {
+  const live = [{ taskId: 5, agentId: 2, name: "Lint", event: "PostToolUse", tool: "Edit" }, { taskId: 6, agentId: 3, name: "x" }];
+  assert.deepEqual(hookLabel({ id: 5 }, live), { kind: "running", text: "Hook: Lint running…", name: "Lint", claude: true });
+  assert.equal(hookLabel({ id: 5 }, [...live, { taskId: 5, name: "Tests" }]).text, "Hook: Lint +1 running…");
+  assert.equal(hookLabel({ id: 7 }, live), null);
+  // a board hook's run wins (it has Stop)
+  assert.equal(hookLabel({ id: 5, hook: { running: { runId: 1, name: "deploy" } } }, live).runId, 1);
+});
+
+test("liveHookText: the agent's running hooks", () => {
+  assert.equal(liveHookText([], 2), "");
+  assert.equal(liveHookText([{ agentId: 2, name: "Lint", event: "PostToolUse", tool: "Edit" }], 2), "Hook Lint running after Edit");
+  assert.equal(liveHookText([{ agentId: 2, name: "Guard", event: "PreToolUse", tool: "Bash" }], 2), "Hook Guard running before Bash");
+  assert.equal(liveHookText([{ agentId: 2, name: "Notes", event: "Stop", tool: "" }], 2), "Hook Notes running");
+  assert.equal(liveHookText([{ agentId: 2, name: "A" }, { agentId: 2, name: "B" }, { agentId: 3, name: "C" }], 2), "Hooks A, B running");
 });

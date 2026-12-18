@@ -31,7 +31,7 @@ import { attachMentions, attachSkills } from "./mentions.js";
 import { openCodeExplorer, shortcutLabel, modKey } from "./code-explorer.js";
 import { libraryProposalBox, librarySharePrompt } from "./library-cards.js";
 import { moveAction, moveTask } from "./board-move.js";
-import { heldKey, hookLabel } from "./hooks-logic.js";
+import { heldKey, hookLabel, liveHookText } from "./hooks-logic.js";
 import { deletedPanel } from "./deleted.js";
 import { taskMatcher } from "./omnibox-logic.js";
 import { onPasteFiles, fileThumb, releaseThumb } from "./paste.js";
@@ -1750,7 +1750,7 @@ export async function workspaceView(root, projectId, route) {
   }
 
   function hookTag(t) {
-    const h = hookLabel(t);
+    const h = hookLabel(t, state.project?.claudeHooks);
     if (!h) return null;
     const title = h.kind === "failed" ? "A hook command failed on this task. It clears on the next move."
       : h.kind === "running" ? "A project hook is running on this task" : "A project hook is queued for this task";
@@ -2372,9 +2372,10 @@ export async function workspaceView(root, projectId, route) {
         }
       },
     }, "Stop");
-    const head = el("div", { class: "live-head" }, label, stopBtn);
+    const head = el("div", { class: "live-head" }, label, el("span", { class: "live-hook", hidden: true }), stopBtn);
     const box = el("div", { class: "live" }, head);
     thread.append(box);
+    renderLiveHook();
     scrollDown();
     const render = liveRenderer(box);
     const es = new EventSource(`/api/runs/${runId}/events`);
@@ -2396,6 +2397,16 @@ export async function workspaceView(root, projectId, route) {
     es.onerror = () => {
       if (es.readyState === EventSource.CLOSED) stopLive();
     };
+  }
+
+  // renderLiveHook: "Hook Lint running after Edit" in the selected agent's "is working" block while its project
+  // Claude Code hooks run (the hook_live event); hidden otherwise
+  function renderLiveHook() {
+    const span = thread.querySelector(".live .live-hook");
+    if (!span) return;
+    const text = liveHookText(state.project?.claudeHooks, state.selected);
+    span.hidden = !text;
+    span.replaceChildren(...(text ? [el("span", { class: "hook-spin", "aria-hidden": "true" }), text] : []));
   }
 
   function stopLive() {
@@ -2507,6 +2518,16 @@ export async function workspaceView(root, projectId, route) {
       if (ev.type === "task") runHistory?.refresh();
       // a hook run's output chunk only touches the open task's Hooks tab, not the whole board
       // (the modal re-reads the runs list, which carries the live output, throttled); other tasks' events skip it
+      // a project Claude Code hook started / ended in an agent's run: the cards' labels and the chat's working block
+      // follow the list it carries, without reloading the project
+      if (ev.type === "hook_live") {
+        if (state.project && Number(ev.data?.projectId) === Number(projectId)) {
+          state.project.claudeHooks = ev.data.live || [];
+          renderBoard();
+          renderLiveHook();
+        }
+        return;
+      }
       if (ev.type === "hook") {
         if (modal && Number(ev.data?.taskId) === Number(modal.taskId)) modal.refreshHooks?.();
         if (ev.data?.chunk) return;

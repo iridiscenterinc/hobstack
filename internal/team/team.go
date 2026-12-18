@@ -56,6 +56,8 @@ type Team struct {
 	hooks HookSink
 	// hookExe is the hobstack binary the project's Claude Code hooks (group A) run; empty = none (tests).
 	hookExe string
+	// live: the Claude Code hook commands running now, as the wrapper reports them (claude_hooks_live.go)
+	live *liveHooks
 	// moderator reads a brainstorm round once all its cards ended; nil = moderations stay waiting (tests).
 	moderator ModeratorStarter
 
@@ -156,6 +158,7 @@ func New(st *store.Store, runs Starter, hub *events.Hub, baseURL string) *Team {
 		runs:      runs,
 		hub:       hub,
 		baseURL:   baseURL,
+		live:      newLiveHooks(),
 		now:       time.Now,
 		active:    map[int64]activeRun{},
 		tokens:    map[string]mcp.Caller{},

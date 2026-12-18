@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"time"
 
 	"hobstack/internal/store"
 )
@@ -31,7 +32,16 @@ func RunWrapper(file string, stdin io.Reader, stdout, stderr io.Writer, env []st
 	if rule.Action == store.HookActionInstruction {
 		return runInstruction(rule, stdin, stdout)
 	}
-	return runCommand(rule.Text, stdin, stdout, stderr, env)
+	// a command is reported to HobStack while it runs (best effort, report.go); claude's input is read first
+	// for the tool's name, then handed to the command unchanged
+	input, _ := io.ReadAll(stdin)
+	rep := newReporter(env)
+	key := rep.start(rule, toolOf(input))
+	tail := &tailBuffer{max: reportTail}
+	started := time.Now()
+	code := runCommand(rule.Text, bytes.NewReader(input), stdout, io.MultiWriter(stderr, tail), env)
+	rep.end(key, code, time.Since(started), tail.String())
+	return code
 }
 
 // runInstruction prints the rule's text in the form claude reads for the event.

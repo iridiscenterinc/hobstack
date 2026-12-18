@@ -144,11 +144,17 @@ export function heldKey(task, stages) {
 }
 
 // hookLabel: the short card label of a task's hook state, or null. kind: "running" | "waiting" | "failed".
-// A failure shows only while nothing runs (the next move clears it on the server). A running one carries
-// its runId and name (the card's Stop hook).
-export function hookLabel(task) {
+// A failure shows only while nothing runs (the next move clears it on the server). A running board hook carries
+// its runId and name (the card's Stop hook). live: the project's running Claude Code hook commands (claudeHooks /
+// the hook_live event); one on this task shows as running too, without a runId (it ends with the agent's run).
+export function hookLabel(task, live = []) {
   const h = task?.hook;
   if (h?.running) return { kind: "running", text: `Hook: ${h.running.name} running…`, runId: h.running.runId, name: h.running.name };
+  const mine = (live || []).filter((x) => task && x.taskId === task.id);
+  if (mine.length) {
+    const more = mine.length > 1 ? ` +${mine.length - 1}` : "";
+    return { kind: "running", text: `Hook: ${mine[0].name}${more} running…`, name: mine[0].name, claude: true };
+  }
   if (h?.waiting?.length) return { kind: "waiting", text: "Hook waiting" };
   if (task?.hookFailed) return { kind: "failed", text: `Hook failed: ${task.hookFailed}` };
   return null;
@@ -234,4 +240,15 @@ export function joinMatcher(picked, other) {
   const parts = MATCHER_TOOLS.filter((t) => picked.has(t.key)).map((t) => t.key);
   const rest = String(other || "").split("|").map((x) => x.trim()).filter(Boolean);
   return [...new Set([...parts, ...rest])].join("|");
+}
+
+// liveHookText: the line in an agent's "is working" block while its Claude Code hooks run ("" = none).
+// "Hook Lint running after Edit", "Hook Guard running before Bash", "Hooks Lint, Tests running".
+export function liveHookText(live, agentId) {
+  const mine = (live || []).filter((x) => x.agentId === agentId);
+  if (!mine.length) return "";
+  if (mine.length > 1) return `Hooks ${[...new Set(mine.map((x) => x.name))].join(", ")} running`;
+  const h = mine[0];
+  const when = h.tool ? (h.event === "PreToolUse" ? ` before ${h.tool}` : h.event === "PostToolUse" ? ` after ${h.tool}` : "") : "";
+  return `Hook ${h.name} running${when}`;
 }

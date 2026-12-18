@@ -15,6 +15,8 @@ import (
 
 // ruleData is the content of a rule file, what hook-run reads: the rule and nothing else (no project data, no secrets).
 type ruleData struct {
+	ID     int64  `json:"id"`   // the rule, for the live report to HobStack (report.go)
+	Name   string `json:"name"` // shown while the command runs
 	Event  string `json:"event"`
 	Action string `json:"action"`
 	Text   string `json:"text"`
@@ -39,7 +41,7 @@ func ClaudeHooks(dir, exe string, rules []store.Hook) ([]prompt.HookCmd, error) 
 		}
 		name := strconv.FormatInt(r.ID, 10) + ".json"
 		path := filepath.Join(dir, name)
-		data, err := json.Marshal(ruleData{Event: r.Event, Action: r.Action, Text: r.Text})
+		data, err := json.Marshal(ruleData{ID: r.ID, Name: r.Name, Event: r.Event, Action: r.Action, Text: r.Text})
 		if err != nil {
 			return nil, err
 		}

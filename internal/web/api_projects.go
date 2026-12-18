@@ -252,6 +252,9 @@ type projectDetail struct {
 	projectCard
 	Agents []agentView   `json:"agents"`
 	Tasks  []taskView    `json:"tasks"`
+	// ClaudeHooks: the project's Claude Code hook commands running now (longer than half a second); the SSE event
+	// hook_live carries the same list as it changes
+	ClaudeHooks []team.LiveHook `json:"claudeHooks"`
 	Stages []store.Stage `json:"stages"` // the custom columns (stages); empty = the default board
 	// UserDecides: the tasks in "To lead" that the user decides (buttons in the board)
 	UserDecides []int64 `json:"userDecides"`
@@ -495,7 +498,8 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 		}
 		views[i].FromProject = name
 	}
-	d := projectDetail{projectCard: c, Agents: []agentView{}, Tasks: views, Stages: stages, UserDecides: []int64{}, UserCanDecide: []int64{}, Questions: needs.Questions, Stuck: needs.Stuck, Access: needs.Access, AgentRequests: needs.AgentRequests, MCPRequests: needs.MCPRequests, ModRequests: needs.ModRequests, HookRequests: needs.HookRequests, Recurring: recurring, Links: links, WorkRequests: needs.WorkRequests, FillIns: needs.FillIns, LibraryProposals: needs.LibraryProposals, Archived: archived}
+	d := projectDetail{projectCard: c, Agents: []agentView{}, Tasks: views, Stages: stages, UserDecides: []int64{}, UserCanDecide: []int64{}, Questions: needs.Questions, Stuck: needs.Stuck, Access: needs.Access, AgentRequests: needs.AgentRequests, MCPRequests: needs.MCPRequests, ModRequests: needs.ModRequests, HookRequests: needs.HookRequests, Recurring: recurring, Links: links, WorkRequests: needs.WorkRequests, FillIns: needs.FillIns, LibraryProposals: needs.LibraryProposals, Archived: archived,
+		ClaudeHooks: s.team.LiveHooks(p.ID)}
 	for _, t := range tasks {
 		if s.team.UserDecides(t, agents, p.Autonomy) {
 			d.UserDecides = append(d.UserDecides, t.ID)
