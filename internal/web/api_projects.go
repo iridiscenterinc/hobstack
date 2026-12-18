@@ -244,6 +244,8 @@ type taskView struct {
 	Attachments  int       `json:"attachments"` // distinct paths handed over on the task (report_done files)
 	FromProject  string    `json:"fromProject"` // the project that requested the task ("" = nobody)
 	Hook         *hookView `json:"hook"`        // held column / running / waiting hook commands; nil = none
+	// WaitingOn: the work this task asked linked projects for and still waits for (request_project_work); empty = none
+	WaitingOn []store.WaitingOn `json:"waitingOn"`
 }
 
 type projectDetail struct {
@@ -458,6 +460,11 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	waitingOn, err := s.st.WaitingOnByTask(p.ID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	views := make([]taskView, len(tasks))
 	fromProject := map[int64]string{} // cache: source project id -> name
 	for i, t := range tasks {
@@ -467,7 +474,10 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 		t.Goal, t.Outcome = "", "" // the summary too: only the modal shows it
 		t.DoneWhen, t.Verified, t.NotDone, t.DoneMet = []string{}, []string{}, []string{}, []int{}
 		t.HowItWorks = nil
-		views[i] = taskView{Task: t, FilesChanged: changed[t.ID], Attachments: attached[t.ID], Hook: s.hookOf(t.ID)}
+		views[i] = taskView{Task: t, FilesChanged: changed[t.ID], Attachments: attached[t.ID], Hook: s.hookOf(t.ID), WaitingOn: waitingOn[t.ID]}
+		if views[i].WaitingOn == nil {
+			views[i].WaitingOn = []store.WaitingOn{}
+		}
 		if t.RequestID == nil {
 			continue
 		}

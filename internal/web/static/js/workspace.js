@@ -40,6 +40,7 @@ import { openStream } from "./sse.js";
 import { modsEvent, projectTabLinks, projectTabView, needsSlot, onPlacesChange } from "./mods.js";
 import { modRoute, splitTaskParam } from "./mods-logic.js";
 import { confirmDialog } from "./dialog.js";
+import { waitingLine, waitingTag } from "./waiting-logic.js";
 
 // long chat messages are shown collapsed: the visible lines (user message / agent code block)
 const USER_LINES = 10;
@@ -1739,6 +1740,15 @@ export async function workspaceView(root, projectId, route) {
   }
 
   // hookTag: the card label of a running / waiting project hook (a spinner) or of the hook that failed on the task
+  // waitingOnTag: one linked project this task waits on; a click opens the task there (or that project's board while
+  // the request waits for approval). The card is a draggable <button>: a span with role=link that stops the click.
+  function waitingOnTag(w) {
+    const v = waitingTag(w);
+    const open = (e) => { e.preventDefault(); e.stopPropagation(); location.hash = v.href; };
+    return el("span", { class: "label-tag waiting-on" + (v.pending ? " pending" : ""), role: "link", tabindex: "0", title: v.title,
+      onclick: open, onkeydown: (e) => { if (e.key === "Enter") open(e); }, onmousedown: (e) => e.stopPropagation() }, v.text);
+  }
+
   function hookTag(t) {
     const h = hookLabel(t);
     if (!h) return null;
@@ -1794,9 +1804,13 @@ export async function workspaceView(root, projectId, route) {
     // says what there is to do: Accept / Send back are in the modal (with the questions from Decide, if any)
     else if (decides) line = el("span", { class: "task-line warn", title: "Open the task to read the report and decide" }, "Your call: accept or send back");
     else if (stage) line = el("span", { class: "task-line warn" }, `With ${stage}`);
+    else if (t.status === "in_progress" && waitingLine(t.waitingOn))
+      line = el("span", { class: "task-line waiting-projects", title: "It asked linked projects for work and continues when they deliver" },
+        el("span", { class: "dot waiting-projects" }), waitingLine(t.waitingOn));
     else if (t.status === "in_progress") line = idleReason(t, who, byId, kids, stuck);
     const labels = [
       t.fromProject ? el("span", { class: "label-tag linked", title: `Requested by ${t.fromProject}` }, `\u2194 ${t.fromProject}`) : null,
+      ...(t.waitingOn || []).map(waitingOnTag),
       relationTag(t, members),
       t.recurringId ? el("span", { class: "label-tag recurring", title: "From a recurring task" }, "\u21bb recurring") : null,
       stuck ? el("span", { class: "label-tag stuck", title: "No one is moving this task" }, "stuck") : null,

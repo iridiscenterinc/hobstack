@@ -236,20 +236,24 @@ const notWaitingParent = ` AND NOT EXISTS (SELECT 1 FROM tasks sub WHERE sub.par
 const notWaitingAnswer = ` AND id NOT IN (SELECT task_id FROM questions WHERE status = 'open' AND task_id IS NOT NULL)` +
 	` AND id NOT IN (SELECT task_id FROM access_requests WHERE dismissed = 0 AND kind <> 'mcp_auth' AND task_id IS NOT NULL)`
 
+// notWaitingProject: a task that asked a linked project for work (request_project_work) waits In progress
+// until every such request is delivered, dismissed or closed; the delivery puts it back in the queue.
+const notWaitingProject = ` AND id NOT IN (SELECT from_task FROM project_requests WHERE kind = 'work' AND status IN ('pending', 'approved') AND from_task IS NOT NULL)`
+
 // RequeueInProgress moves the project's In progress tasks back to Queued
 // (on Stop team: the processes were stopped, the work resumes later) and clears
 // nudged_at, like any state change. Those that
-// wait for sub-tasks, an answer or an approval from the user stay In progress.
+// wait for sub-tasks, an answer or an approval from the user, or work from a linked project stay In progress.
 // Returns the ids of the tasks actually moved (for the history).
 func (s *Store) RequeueInProgress(projectID int64) ([]int64, error) {
 	return s.queryIDs(`UPDATE tasks SET status = 'queued', updated_at = ?, nudged_at = NULL
-		WHERE project_id = ? AND status = 'in_progress'`+notWaitingParent+notWaitingAnswer+` RETURNING id`, now(), projectID)
+		WHERE project_id = ? AND status = 'in_progress'`+notWaitingParent+notWaitingAnswer+notWaitingProject+` RETURNING id`, now(), projectID)
 }
 
 // RequeueAllInProgress does the same for all projects (at server start).
 func (s *Store) RequeueAllInProgress() ([]int64, error) {
 	return s.queryIDs(`UPDATE tasks SET status = 'queued', updated_at = ?, nudged_at = NULL
-		WHERE status = 'in_progress'`+notWaitingParent+notWaitingAnswer+` RETURNING id`, now())
+		WHERE status = 'in_progress'`+notWaitingParent+notWaitingAnswer+notWaitingProject+` RETURNING id`, now())
 }
 
 // queryIDs runs an UPDATE ... RETURNING id and collects the ids.

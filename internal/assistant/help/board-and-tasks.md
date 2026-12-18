@@ -45,3 +45,6 @@ Delete archives the task (its run stops); the toast has Undo, and Deleted (N) ab
 - "No one is moving this task": see Troubleshooting (a task stuck In progress).
 - "Team paused" / tasks do not start: the team is stopped; press Start team on the top bar.
 - "Hook failed: <name>": a project hook's command failed on this task (see Hooks).
+- "Waiting on <project>" (blue) with "⇢ <project> · T-N" tags: the task asked a linked project for work and stays In
+  progress until that project delivers it (then it goes back to Queued with the report). A tag reading "approval" waits
+  for you to approve the request in that project's Needs you; a click on a tag opens that project's task (or board).

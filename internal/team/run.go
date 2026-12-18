@@ -576,6 +576,17 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 		t.taskEvent(task, "waiting_subtasks", a.Name, "Waiting for subtasks "+strings.Join(open, ", "))
 		return t.note(ar.projectID, a.ID, fmt.Sprintf("%s is waiting for its subtasks: %s.", task.Ref(), strings.Join(open, ", ")), true)
 	}
+	// work asked from linked projects (request_project_work) holds the task too, until they deliver
+	if open, err := t.openProjectWork(task.ID); err != nil {
+		return err
+	} else if len(open) > 0 {
+		if o.Status == store.RunStopped && ar.userStop {
+			return nil // stopped by the user: it stays In progress, still waiting
+		}
+		if o.Status != store.RunFailed {
+			return t.waitingProjectsNote(task, a, open)
+		}
+	}
 	// rule: the task waits as long as it has any open question on it,
 	// or an access request from the agent (approval from "Needs you" puts it back in the queue)
 	waiting, err := t.st.HasOpenQuestionForTask(task.ID)

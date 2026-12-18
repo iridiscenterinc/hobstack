@@ -323,10 +323,10 @@ func (t *Team) RequestProjectWork(c mcp.Caller, project, title, description stri
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("%s got your request as %s (task %s). You will get its report as a message.", target.Name, r.Ref(), task.Ref()), nil
+		return fmt.Sprintf("%s got your request as %s (task %s). You will get its report as a message.", target.Name, r.Ref(), task.Ref()) + waitHint(c.TaskID), nil
 	}
 	t.emitRequest(r)
-	return fmt.Sprintf("Request %s sent to %s; the user approves it first. You will get a message either way.", r.Ref(), target.Name), nil
+	return fmt.Sprintf("Request %s sent to %s; the user approves it first. You will get a message either way.", r.Ref(), target.Name) + waitHint(c.TaskID), nil
 }
 
 // startRequestedWork creates the request's task in the target project (for the root,
@@ -376,12 +376,7 @@ func (t *Team) ApproveProjectRequest(id int64) error {
 	if err != nil {
 		return err
 	}
-	if r.FromAgent != nil {
-		if err := t.note(r.FromProject, *r.FromAgent, fmt.Sprintf("%s accepted %s (task %s there).", t.projectName(r.ToProject), r.Ref(), task.Ref()), false); err != nil {
-			log.Printf("approve %s: note to requester: %v", r.Ref(), err)
-		}
-		t.Kick(r.FromProject)
-	}
+	t.tellRequester(r, fmt.Sprintf("%s accepted %s (task %s there).", t.projectName(r.ToProject), r.Ref(), task.Ref()))
 	return nil
 }
 
@@ -400,12 +395,7 @@ func (t *Team) DismissProjectRequest(id int64) error {
 		return err
 	}
 	r.Status = store.ReqDismissed
-	if r.FromAgent != nil {
-		if err := t.note(r.FromProject, *r.FromAgent, fmt.Sprintf("The user dismissed your request %s to %s.", r.Ref(), t.projectName(r.ToProject)), false); err != nil {
-			log.Printf("dismiss %s: note to requester: %v", r.Ref(), err)
-		}
-		t.Kick(r.FromProject)
-	}
+	t.tellRequester(r, fmt.Sprintf("The user dismissed your request %s to %s.", r.Ref(), t.projectName(r.ToProject)))
 	t.emitRequest(r)
 	return nil
 }
@@ -428,18 +418,13 @@ func (t *Team) deliverRequest(task store.Task) error {
 		return err
 	}
 	r.Status, r.Answer = store.ReqDone, report
-	if r.FromAgent != nil {
-		text := fmt.Sprintf("%s finished %s: %s", t.projectName(task.ProjectID), r.Ref(), report)
-		if r.FromTask != nil {
-			if ft, err := t.st.GetTask(*r.FromTask); err == nil {
-				text += fmt.Sprintf(" (your task %s)", ft.Ref())
-			}
+	text := fmt.Sprintf("%s finished %s: %s", t.projectName(task.ProjectID), r.Ref(), report)
+	if r.FromTask != nil {
+		if ft, err := t.st.GetTask(*r.FromTask); err == nil {
+			text += fmt.Sprintf(" (your task %s)", ft.Ref())
 		}
-		if err := t.note(r.FromProject, *r.FromAgent, clip(text), false); err != nil {
-			log.Printf("deliver %s: note to requester: %v", r.Ref(), err)
-		}
-		t.Kick(r.FromProject)
 	}
+	t.tellRequester(r, text)
 	t.emitRequest(r)
 	return nil
 }
@@ -538,11 +523,15 @@ func (t *Team) closeOpenRequest(r store.ProjectRequest, why string) {
 		return
 	}
 	r.Status = to
-	if r.FromAgent != nil {
-		if err := t.note(r.FromProject, *r.FromAgent, fmt.Sprintf("%s to %s was closed: %s.", r.Ref(), t.projectName(r.ToProject), why), false); err != nil {
-			log.Printf("close %s: note to requester: %v", r.Ref(), err)
-		}
-		t.Kick(r.FromProject)
-	}
+	t.tellRequester(r, fmt.Sprintf("%s to %s was closed: %s.", r.Ref(), t.projectName(r.ToProject), why))
 	t.emitRequest(r)
+}
+
+// waitHint: on a task, the request holds it: the agent ends its run without report_done when it needs the work to go on.
+func waitHint(taskID int64) string {
+	if taskID == 0 {
+		return ""
+	}
+	return " If you need that work to continue this task, end your run now without report_done: the task waits In progress" +
+		" and comes back to you with the report when it is delivered."
 }

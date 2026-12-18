@@ -176,6 +176,62 @@ func (s *Store) OpenWorkRequestsFromTask(taskID int64) ([]string, error) {
 	return out, rows.Err()
 }
 
+// WaitingOn: a work request a task sent to a linked project and still waits for (pending approval there, or
+// approved with a task there that is not Done yet). Shown on the requesting task's card.
+type WaitingOn struct {
+	RequestID   int64  `json:"requestId"`
+	Ref         string `json:"ref"`       // W-N
+	ProjectID   int64  `json:"projectId"` // the project that owes the work
+	ProjectName string `json:"projectName"`
+	Status      string `json:"status"`     // ReqPending (waits for the user's approval there) / ReqApproved (being worked on)
+	TaskID      *int64 `json:"taskId"`     // the task there (approved only)
+	TaskRef     string `json:"taskRef"`    // its T-N there; "" while pending
+	TaskStatus  string `json:"taskStatus"` // that task's status; "" while pending
+	AgentName   string `json:"agentName"`  // its assignee there; "" while pending or unassigned
+}
+
+// WaitingOnByTaskID: the open work requests of one task (oldest first).
+func (s *Store) WaitingOnByTaskID(taskID int64) ([]WaitingOn, error) {
+	var pid int64
+	if err := s.db.QueryRow(`SELECT project_id FROM tasks WHERE id = ?`, taskID).Scan(&pid); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	all, err := s.WaitingOnByTask(pid)
+	return all[taskID], err
+}
+
+// WaitingOnByTask: for a project, the open work requests of each of its tasks (task id -> requests, oldest first).
+func (s *Store) WaitingOnByTask(projectID int64) (map[int64][]WaitingOn, error) {
+	rows, err := s.db.Query(`SELECT r.from_task, r.id, r.to_project, p.name, r.status, r.to_task,
+			COALESCE(t.number, 0), COALESCE(t.status, ''), COALESCE(a.name, '')
+		FROM project_requests r JOIN projects p ON p.id = r.to_project
+		LEFT JOIN tasks t ON t.id = r.to_task LEFT JOIN agents a ON a.id = t.assignee_id
+		WHERE r.from_project = ? AND r.kind = 'work' AND r.status IN ('pending', 'approved') AND r.from_task IS NOT NULL
+		ORDER BY r.id`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64][]WaitingOn{}
+	for rows.Next() {
+		var taskID int64
+		var w WaitingOn
+		var number int
+		if err := rows.Scan(&taskID, &w.RequestID, &w.ProjectID, &w.ProjectName, &w.Status, &w.TaskID, &number, &w.TaskStatus, &w.AgentName); err != nil {
+			return nil, err
+		}
+		w.Ref = ProjectRequest{ID: w.RequestID, Kind: RequestWork}.Ref()
+		if w.TaskID != nil && number > 0 {
+			w.TaskRef = Task{Number: number}.Ref()
+		}
+		out[taskID] = append(out[taskID], w)
+	}
+	return out, rows.Err()
+}
+
 // "How it works" (report_done how_it_works): for a task that changed code, the flow in plain words and the
 // main classes / methods / functions with their file and role, so the user gets the idea without reading the code.
 const (

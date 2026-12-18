@@ -88,6 +88,10 @@ func (t *Team) stuckKind(task store.Task, agents []store.Agent, tasks []store.Ta
 		if waiting, err := t.st.HasOpenAccessRequest(a.ID, task.ID); err != nil || waiting {
 			return "", store.Agent{}, false
 		}
+		// work asked from a linked project = waiting for that project (shown on the card)
+		if open, err := t.st.WaitingOnByTaskID(task.ID); err != nil || len(open) > 0 {
+			return "", store.Agent{}, false
+		}
 		return stuckOrphan, a, true
 	}
 	return "", store.Agent{}, false

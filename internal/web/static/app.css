@@ -2997,3 +2997,9 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 .reply-bar-close:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
 @media (prefers-reduced-motion: reduce) { .msg.msg-flash .bubble { animation: none; } }
 
+/* a task waiting on linked projects (request_project_work): the card's line and one tag per request, in blue */
+.task-line.waiting-projects { color: var(--blue); }
+.dot.waiting-projects { background: var(--blue); box-shadow: 0 0 0 3px rgba(140, 158, 255, .2); }
+.label-tag.waiting-on { background: rgba(140, 158, 255, .14); color: var(--blue); cursor: pointer; }
+.label-tag.waiting-on:hover, .label-tag.waiting-on:focus-visible { background: rgba(140, 158, 255, .26); outline: none; }
+.label-tag.waiting-on.pending { background: transparent; border: 1px dashed rgba(140, 158, 255, .5); padding: 1px 7px; }
