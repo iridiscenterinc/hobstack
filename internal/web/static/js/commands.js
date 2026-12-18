@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { el, toast } from "./ui.js";
+import { confirmDialog } from "./dialog.js";
 
 const MODES = [["allow", "Allow"], ["ask", "Ask"], ["block", "Block"]];
 
@@ -43,7 +44,7 @@ export function globalCommands() {
       el("div", { class: "cmd-add" }, input, el("button", { type: "button", class: "btn small", disabled: busy, onclick: add }, "+ Add command"),
         el("span", { class: "grow" }),
         el("button", { type: "button", class: "link-btn", onclick: async () => {
-          if (!confirm("Reset the command rules to the defaults?")) return;
+          if (!(await confirmDialog("Reset the command rules to the defaults?", { ok: "Reset", danger: true }))) return;
           try { await api("/api/settings/commands/reset", { method: "POST" }); load(); } catch (err) { toast(err.message); }
         } }, "Reset to defaults")));
   }

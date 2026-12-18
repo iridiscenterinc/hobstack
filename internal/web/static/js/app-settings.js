@@ -6,6 +6,7 @@ import { TAB_AGES } from "./project-tabs-logic.js";
 import { resetOnboarding, maybeShowIntro } from "./onboarding.js";
 import { feedbackRows } from "./feedback.js";
 import { MODES, MODES_NOW, refreshAssistant, newChat } from "./assistant.js";
+import { confirmDialog } from "./dialog.js";
 
 // app-settings.js: the app's own settings, one section each in Settings: General (start at login, window,
 // floating button, feedback, quit), Interface (tabs, recent projects, tips), Notifications and Assistant. HobStack runs without a
@@ -62,7 +63,8 @@ export function generalSettings() {
     } catch (err) {
       if (err.status === 409 && err.data && err.data.running) {
         const n = err.data.running;
-        if (confirm(`${n} agent${n === 1 ? " is" : "s are"} working right now. Quit anyway? Their tasks go back to Queued and continue the next time HobStack starts.`)) quit(true);
+        if (await confirmDialog(`Their tasks go back to Queued and continue the next time HobStack starts.`,
+          { title: `${n} agent${n === 1 ? " is" : "s are"} working right now. Quit anyway?`, ok: "Quit anyway", danger: true })) quit(true);
         return;
       }
       toast(err.message);

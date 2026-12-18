@@ -1,6 +1,7 @@
 import { agentText } from "./md.js";
 import { el, toast, avatar, kindOf } from "./ui.js";
 import { api } from "./api.js";
+import { confirmDialog } from "./dialog.js";
 
 // mcpRequestBox: an agent's install_mcp request, in "Needs you". The user sees the exact command, enters
 // the key values (or later, in Settings > Library) and installs; a failed probe offers "Install without test".
@@ -26,8 +27,8 @@ export function mcpRequestBox(r, { agent, onDone }) {
     } catch (err) {
       lock(false);
       if (err.data?.testFailed) {
-        status.replaceChildren(err.message, " ", el("button", { type: "button", class: "link-btn", onclick: () => {
-          if (confirm(`Install ${r.name} without checking that it starts?`)) install(true);
+        status.replaceChildren(err.message, " ", el("button", { type: "button", class: "link-btn", onclick: async () => {
+          if (await confirmDialog(`Install ${r.name} without checking that it starts?`, { ok: "Install anyway", danger: true })) install(true);
         } }, "Install without test"));
       } else {
         status.textContent = err.message;

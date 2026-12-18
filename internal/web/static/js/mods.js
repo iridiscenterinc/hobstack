@@ -12,6 +12,7 @@ import { highlightInto } from "./highlight.js";
 import { cachedProjects } from "./project-cache.js";
 import { taskMatcher } from "./omnibox-logic.js";
 import { createRegistry, parseKey, keyMatches, matchLinks, runOnce, withoutModsParam, withTaskParam } from "./mods-logic.js";
+import { confirmDialog } from "./dialog.js";
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 const ACTIVATE_BUDGET_MS = 5000; // a slower activate() is only a console warning
@@ -337,7 +338,7 @@ function makeHs(inst) {
       button: (label, onclick, { kind = "", title } = {}) =>
         el("button", { type: "button", class: "btn small" + (kind ? " " + kind : ""), title, onclick }, label),
       toast: (text, kind = "ok") => toast(String(text), kind),
-      confirm: (message) => Promise.resolve(window.confirm(message)),
+      confirm: (message, opts) => confirmDialog(message, opts || {}),
       avatar,
       md: (text) => renderMarkdown(text),
       highlight: (node, text, language) => highlightInto(node, text, language),

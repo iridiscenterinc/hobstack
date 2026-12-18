@@ -4,6 +4,7 @@
 // Spec: docs/superpowers/specs/2026-12-14-hobstack-project-hooks-design.md
 import { api } from "./api.js";
 import { el, toast } from "./ui.js";
+import { confirmDialog } from "./dialog.js";
 import {
   EVENTS, MAX_HOOKS, MAX_NAME, MAX_TEXT, groups, eventOf, columnOptions, ruleSummary, validate, normalize,
   groupByEvent, reorderIds, authorLabel, MATCHER_TOOLS, parseMatcher, joinMatcher,
@@ -55,7 +56,7 @@ export function hooksPane(projectId, getStages, getAgents = () => []) {
   }
 
   async function remove(r) {
-    if (!confirm(`Delete the hook "${r.name}"?`)) return;
+    if (!(await confirmDialog(`Delete the hook "${r.name}"?`, { ok: "Delete", danger: true }))) return;
     try { await api(`/api/hooks/${r.id}`, { method: "DELETE" }); } catch (err) { toast(err.message); }
     if (editing === r.id) editing = draft = null;
     await load();

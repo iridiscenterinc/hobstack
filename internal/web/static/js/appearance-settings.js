@@ -3,6 +3,7 @@ import { el, svg, toast } from "./ui.js";
 import { sectionHead } from "./app-settings.js";
 import { loadAppearance, setAppearance, defaultForced } from "./theme.js";
 import { ZONES, themeSlug, themeJSONPath, importKind } from "./theme-logic.js";
+import { confirmDialog } from "./dialog.js";
 
 // appearance-settings.js: Settings > Appearance. The theme (cards: pick, import, export, remove), the layout of
 // each zone. A layout choice is an override over the active theme ("From
@@ -158,7 +159,7 @@ export function appearanceSettings() {
     if (!kind) { toast(error); return; }
     const name = await incomingName(kind, entries);
     const same = name && (s.themes || []).find((t) => !t.builtin && t.slug === themeSlug(name));
-    if (same && !confirm(`Replace the theme "${same.manifest?.name || same.slug}" with the one you are importing?`)) return;
+    if (same && !(await confirmDialog(`Replace the theme "${same.manifest?.name || same.slug}" with the one you are importing?`, { ok: "Replace" }))) return;
     const form = new FormData();
     if (kind === "files") for (const e of entries) form.append("files", e.file, e.path); // the server reads the relative path
     else form.append(kind, entries[0].file, entries[0].file.name);
@@ -194,7 +195,7 @@ export function appearanceSettings() {
     if (s.busy) return;
     const last = url.replace(/[?#].*$/, "").replace(/\/+$/, "").split("/").pop() || "";
     const same = (s.themes || []).find((t) => !t.builtin && t.slug === themeSlug(last));
-    if (same && !confirm(`Replace the theme "${same.manifest?.name || same.slug}" with the one from GitHub?`)) return;
+    if (same && !(await confirmDialog(`Replace the theme "${same.manifest?.name || same.slug}" with the one from GitHub?`, { ok: "Replace" }))) return;
     s.busy = true;
     draw();
     try {
@@ -255,7 +256,7 @@ export function appearanceSettings() {
   async function remove(t) {
     const name = t.manifest?.name || t.slug;
     const active = t.slug === activeSlug();
-    if (!confirm(`Remove the theme "${name}"?${active ? " HobStack goes back to the Default theme." : ""}`)) return;
+    if (!(await confirmDialog(`Remove the theme "${name}"?${active ? " HobStack goes back to the Default theme." : ""}`, { ok: "Remove", danger: true }))) return;
     try {
       await api(`/api/themes/${encodeURIComponent(t.slug)}`, { method: "DELETE" });
       toast(`Theme "${name}" removed`, "ok"); // load() applies the Default look when it was the active one

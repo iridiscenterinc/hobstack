@@ -287,7 +287,7 @@ object). A key is 1 to 200 characters; a value is any JSON.
 ### UI helpers: `hs.ui`
 
 `el(tag, attrs, ...children)` (builds elements; `class`, `onclick` and other `on*` handlers work; text children are
-safe), `button(label, onclick, {kind?, title?})`, `toast(text, kind?)`, `confirm(message)` (a promise of a boolean),
+safe), `button(label, onclick, {kind?, title?})`, `toast(text, kind?)`, `confirm(message, {title?, ok?, cancel?, danger?})` (HobStack's confirmation dialog; a promise of a boolean),
 `avatar(...)` (the colored avatar as in the team), `md(text)` (markdown to DOM, as in chat), `highlight(node, text,
 language)` (colored code into a node).
 

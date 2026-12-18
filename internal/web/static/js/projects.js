@@ -6,6 +6,7 @@ import { projectCommands } from "./commands.js";
 import { libraryInstalls } from "./library-cards.js";
 import { ALL, savedCategory, saveCategory, loadCategories, categoryInput } from "./category.js";
 import { rememberProjects } from "./project-cache.js";
+import { confirmDialog } from "./dialog.js";
 
 export async function projectsView(root) {
   const [projects, setups] = await Promise.all([api("/api/projects"), api("/api/setup").catch(() => [])]);
@@ -531,7 +532,7 @@ export async function projectFormView(root, id, startTab) {
   }
 
   async function remove() {
-    if (!confirm(`Delete project ${p.name}? Tasks and conversations will be lost. The working folder is left untouched.`)) return;
+    if (!(await confirmDialog(`Delete project ${p.name}? Tasks and conversations will be lost. The working folder is left untouched.`, { ok: "Delete project", danger: true }))) return;
     try {
       await api(`/api/projects/${id}`, { method: "DELETE" });
       location.hash = "#/";
@@ -601,7 +602,7 @@ function linksSection(projectId, initial, categoryField) {
   }
 
   async function remove(l) {
-    if (!confirm(`Unlink ${l.name}? Open questions and unapproved requests between the two projects are closed.`)) return;
+    if (!(await confirmDialog(`Unlink ${l.name}? Open questions and unapproved requests between the two projects are closed.`, { ok: "Unlink", danger: true }))) return;
     try {
       await api(`/api/projects/${projectId}/links/${l.projectId}`, { method: "DELETE" });
       links = links.filter((x) => x.projectId !== l.projectId);
@@ -658,7 +659,7 @@ function foldersEditor(initial, canPick, agents, projectId) {
       }
       const current = context.value.trim();
       if (!manual && current) return; // the user typed in the meantime
-      if (manual && current && current !== res.content && !confirm("Replace the current context with the folder's CLAUDE.md?")) return;
+      if (manual && current && current !== res.content && !(await confirmDialog("Replace the current context with the folder's CLAUDE.md?", { ok: "Replace" }))) return;
       context.value = res.content;
       ctxHint.textContent = res.truncated ? "Loaded from CLAUDE.md (cut to 20000 characters)." : "Loaded from CLAUDE.md.";
     }
@@ -679,13 +680,13 @@ function foldersEditor(initial, canPick, agents, projectId) {
     return name;
   }
 
-  function remove(r) {
+  async function remove(r) {
     if (rows.length === 1) return;
     // agents without folderId are in the first folder: when it is deleted they move to the next one
     const first = rows.indexOf(r) === 0;
     const n = r.id ? agents.filter((a) => a.folderId === r.id || (first && a.folderId == null)).length : 0;
     const label = r.name.value.trim() || r.path.value.trim() || "this folder";
-    if (n && !confirm(`${n === 1 ? "1 agent works" : n + " agents work"} in ${label}. They will move to the first folder. Remove it?`)) return;
+    if (n && !(await confirmDialog(`${n === 1 ? "1 agent works" : n + " agents work"} in ${label}. They will move to the first folder.`, { title: `Remove ${label}?`, ok: "Remove", danger: true }))) return;
     rows.splice(rows.indexOf(r), 1);
     draw();
   }

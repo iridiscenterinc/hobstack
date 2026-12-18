@@ -1,5 +1,6 @@
 import { api, upload } from "./api.js";
 import { el, toast, topbar } from "./ui.js";
+import { confirmDialog } from "./dialog.js";
 
 // The "New project" page (#/new): name, goal, folder, starter files and
 // the team settings on the left; on the right the team (AI analysis or just the leader) and
@@ -190,7 +191,7 @@ export async function newProjectView(root) {
     try {
       const res = await api(`/api/folder-context?path=${encodeURIComponent(p)}`);
       if (!res.found) { toast("There is no CLAUDE.md in this folder."); return; }
-      if (context.value.trim() && context.value !== res.content && !confirm("Replace the shared context with the folder's CLAUDE.md?")) return;
+      if (context.value.trim() && context.value !== res.content && !(await confirmDialog("Replace the shared context with the folder's CLAUDE.md?", { ok: "Replace" }))) return;
       context.value = res.content;
       if (res.truncated) toast("Loaded from CLAUDE.md (cut to 20000 characters).", "ok");
     } catch (err) { toast(err.message); }

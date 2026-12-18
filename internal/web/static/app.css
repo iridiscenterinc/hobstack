@@ -1967,10 +1967,12 @@ pre.upd-error, pre.upd-note { font: 12px/1.5 var(--mono); background: var(--deep
 .ap-head .set-sub { margin: 0; }
 .ap-tabs { margin: 4px 0 6px; }
 .ap-head .hint { margin: 0; }
-.ap-import { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+/* the import row takes the head's width and wraps inside it (min-width 0), so the GitHub field never leaves the section */
+.ap-import { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; justify-content: flex-end; }
 .ap-import .hint { font-size: 12px; }
-.ap-gh { display: flex; align-items: center; gap: 6px; }
-.ap-gh-url { flex: 0 0 260px; width: 260px; max-width: 60vw; font-family: var(--mono); font-size: 12.5px; }
+.ap-gh { display: flex; align-items: center; gap: 6px; flex: 0 1 380px; min-width: 0; }
+.ap-gh-url { flex: 1 1 auto; width: auto; min-width: 0; font-family: var(--mono); font-size: 12.5px; }
+.ap-gh .btn { flex: none; }
 /* a theme dragged over Settings > Appearance: the whole section is the drop target */
 .ap-section.ap-dropping { outline: 2px dashed var(--amber); outline-offset: 4px; background-color: var(--amber-bg); }
 .ap-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
@@ -2886,11 +2888,11 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
   cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
 .hsa-chip:hover { color: var(--text); border-color: var(--muted); }
 .hsa-chip.unset { color: var(--amber); border-color: var(--amber-line); }
-.hsa-icon-btn { width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 600 16px var(--sans);
-  cursor: pointer; display: grid; place-items: center; list-style: none; flex: none; }
 /* the session's context against the fresh-session limit, right above the compose row */
 .hsa-context { display: flex; justify-content: flex-end; padding: 2px 12px 8px; flex: none; }
 .hsa-context:empty { display: none; }
+.hsa-icon-btn { width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 600 16px var(--sans);
+  cursor: pointer; display: grid; place-items: center; list-style: none; flex: none; }
 .hsa-icon-btn::-webkit-details-marker { display: none; }
 .hsa-icon-btn:hover, .hsa-menu[open] > .hsa-icon-btn { background: var(--card); color: var(--text); }
 .hsa-menu { position: relative; }
@@ -2945,3 +2947,28 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 .set-note { margin: 2px 0 0; }
 .set-spend { display: flex; gap: 16px; white-space: nowrap; color: var(--muted); }
 .set-spend strong { color: var(--text); }
+
+/* dialog.js: HobStack's confirmation dialog (instead of the browser's confirm()); over every modal and the toast */
+.hs-dialog-overlay { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 24px;
+  background: rgba(8, 10, 13, .58); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); animation: hs-dialog-fade .14s ease-out; }
+.hs-dialog-overlay.leaving { animation: hs-dialog-fade .12s ease-in reverse forwards; }
+.hs-dialog { width: 100%; max-width: 440px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px 16px; padding: 24px 24px 20px;
+  background: linear-gradient(180deg, var(--card) 0%, var(--bg) 100%); border: var(--border-w) solid var(--line-2);
+  border-radius: calc(var(--radius) + 4px); box-shadow: var(--shadow, 0 24px 60px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .03) inset);
+  animation: hs-dialog-pop .18s cubic-bezier(.2, .9, .3, 1.2); }
+.hs-dialog-overlay.leaving .hs-dialog { animation: hs-dialog-pop .12s ease-in reverse forwards; }
+.hs-dialog-icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font: 800 19px/1 var(--display);
+  color: var(--amber); background: var(--amber-bg); border: 1px solid var(--amber-line); }
+.hs-dialog.danger .hs-dialog-icon { color: var(--red); background: var(--red-bg); border-color: rgba(240, 122, 110, .45); }
+.hs-dialog-text { display: grid; gap: 6px; align-content: start; padding-top: 2px; min-width: 0; }
+.hs-dialog-text h2 { margin: 0; font: 700 16.5px/1.35 var(--display); color: var(--text); overflow-wrap: anywhere; }
+.hs-dialog-text p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--soft); overflow-wrap: anywhere; white-space: pre-line; }
+.hs-dialog-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.hs-dialog-actions .btn { min-width: 92px; }
+.hs-dialog-actions .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--amber-bg), 0 0 0 1px var(--amber-line); }
+.btn.hs-dialog-danger { background: var(--red); color: #2b0d0a; }
+.btn.hs-dialog-danger:hover { background: #f49086; }
+.hs-dialog-actions .btn.hs-dialog-danger:focus-visible { box-shadow: 0 0 0 3px var(--red-bg), 0 0 0 1px rgba(240, 122, 110, .55); }
+@keyframes hs-dialog-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hs-dialog-pop { from { opacity: 0; transform: translateY(6px) scale(.97); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .hs-dialog-overlay, .hs-dialog, .hs-dialog-overlay.leaving, .hs-dialog-overlay.leaving .hs-dialog { animation: none; } }

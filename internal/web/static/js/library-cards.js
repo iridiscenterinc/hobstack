@@ -2,6 +2,7 @@ import { api } from "./api.js";
 import { el, toast } from "./ui.js";
 import { run, chips, cmdBox, publishItem, keepItem, ago } from "./library.js";
 import { signInButton, disconnect } from "./mcp-signin.js";
+import { confirmDialog } from "./dialog.js";
 
 // The Library cards outside the Library pages: the proposals in "Needs you", the
 // "Share to ... library?" card in the chat and the project's Instructions > Library section.
@@ -138,7 +139,7 @@ export function libraryInstalls(projectId, kind, onRows) {
     const off = (scope, what) => {
       const b = el("button", { type: "button", class: "btn small ghost danger" }, "Disconnect");
       b.addEventListener("click", async () => {
-        if (!confirm(`Disconnect ${it.name} ${what}? Agents that use this sign-in lose the server's tools until you connect it again.`)) return;
+        if (!(await confirmDialog(`Disconnect ${it.name} ${what}? Agents that use this sign-in lose the server's tools until you connect it again.`, { ok: "Disconnect", danger: true }))) return;
         b.disabled = true;
         try {
           await disconnect(projectId, it.id, scope);
@@ -202,9 +203,9 @@ export function libraryInstalls(projectId, kind, onRows) {
         el("span", { class: "lib-secret-name" }, s.name),
         el("span", { class: "lib-secret-state" + (s.set || s.global ? " set" : "") }, s.set ? "set" : s.global ? "global" : "missing"),
         input,
-        s.set ? el("a", { href: "#", class: "hint", onclick: (e) => {
+        s.set ? el("a", { href: "#", class: "hint", onclick: async (e) => {
           e.preventDefault();
-          if (confirm(`Remove the saved value for ${s.name}?`)) put(r, { installed: true, clear: [s.name] });
+          if (await confirmDialog(`Remove the saved value for ${s.name}?`, { ok: "Remove", danger: true })) put(r, { installed: true, clear: [s.name] });
         } }, "Clear") : null);
     }) : [];
     const winNote = windows && it.kind === "tool" && (it.secrets || []).length

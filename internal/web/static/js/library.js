@@ -4,6 +4,7 @@ import { shortRef, sourceNode, updateDialog } from "./skill-source.js";
 import { signInButton, disconnect } from "./mcp-signin.js";
 import { rowList } from "./row-list.js";
 import { splitArgs, splitNames } from "./row-list-logic.js";
+import { confirmDialog } from "./dialog.js";
 
 // The Library pages: #/library/tools, #/library/skills, #/library/mcp and the page of one item,
 // #/library/item/<id>. All the text comes from the server (written by agents): it is set only through el() / textContent.
@@ -74,7 +75,7 @@ export function cmdBox(it) {
 // it shows the error and "Publish without test" (also with confirmation), which sends skipTest.
 async function testedAction(it, btn, { verb, busy, path, body, success, onDone }) {
   const cmd = commandOf(it);
-  if (cmd && !confirm(`${verb}ing runs this command once on your machine to test it: ${cmd}. Continue?`)) return;
+  if (cmd && !(await confirmDialog(`HobStack runs this command once on your machine to test it:\n${cmd}`, { title: `${verb} and test it?`, ok: verb }))) return;
   const host = btn.parentElement;
   const clear = () => host?.parentElement?.querySelectorAll(":scope > .lib-fail").forEach((n) => n.remove());
   const attempt = async (button, skipTest) => {
@@ -83,8 +84,8 @@ async function testedAction(it, btn, { verb, busy, path, body, success, onDone }
     const ok = await run(button, cmd && !skipTest ? "Testing…" : busy, () => api(path, { method: "POST", body: payload }), (err) => {
       if (!cmd) { toast(err.message); return; }
       const skip = el("button", { type: "button", class: "btn small ghost" }, `${verb} without test`);
-      skip.addEventListener("click", () => {
-        if (confirm(`${verb} without testing? Agents will run this command unverified: ${cmd}. Continue?`)) attempt(skip, true);
+      skip.addEventListener("click", async () => {
+        if (await confirmDialog(`Agents will run this command unverified:\n${cmd}`, { title: `${verb} without testing?`, ok: `${verb} anyway`, danger: true })) attempt(skip, true);
       });
       host?.insertAdjacentElement("afterend", el("div", { class: "lib-fail" },
         el("span", { class: "lib-fail-msg" }, err.message), skip));
@@ -458,7 +459,7 @@ export async function libraryItemView(root, id, tab) {
   function offButton(c, scope, what) {
     const off = el("button", { type: "button", class: "btn small ghost danger" }, "Disconnect");
     off.addEventListener("click", async () => {
-      if (!confirm(`Disconnect ${d.name} ${what}? Agents that use this sign-in lose the server's tools until you connect it again.`)) return;
+      if (!(await confirmDialog(`Disconnect ${d.name} ${what}? Agents that use this sign-in lose the server's tools until you connect it again.`, { ok: "Disconnect", danger: true }))) return;
       off.disabled = true;
       try {
         await disconnect(c.projectId, d.id, scope);
@@ -546,7 +547,7 @@ export async function libraryItemView(root, id, tab) {
   const row = (label, ...val) => [el("span", { class: "side-label" }, label), el("div", { class: "side-value" }, val)];
   const unpublish = el("button", { class: "btn ghost danger", type: "button" }, "Unpublish");
   unpublish.addEventListener("click", async () => {
-    if (!confirm(`Unpublish ${d.name}? Projects that installed it keep using their version.`)) return;
+    if (!(await confirmDialog(`Unpublish ${d.name}? Projects that installed it keep using their version.`, { ok: "Unpublish", danger: true }))) return;
     if (await run(unpublish, "Unpublishing…", () => api(`/api/library/${d.id}/unpublish`, { method: "POST" }))) {
       location.hash = `#/library/${cfg.path}`;
     }
@@ -604,9 +605,9 @@ export async function libraryItemView(root, id, tab) {
       drawDefault();
     };
     const on = el("input", { type: "checkbox", checked: !!d.isDefault });
-    on.addEventListener("change", () => {
+    on.addEventListener("change", async () => {
       // removing the flag removes it from all projects, including those that had installed it before it became default
-      if (!on.checked && !confirm(`Turn off ${d.name} in every project? Projects that had it before it became a default lose it too; turn it on again in a project's Settings › Library.`)) {
+      if (!on.checked && !(await confirmDialog(`Turn off ${d.name} in every project? Projects that had it before it became a default lose it too; turn it on again in a project's Settings › Library.`, { ok: "Turn off", danger: true }))) {
         on.checked = true;
         return;
       }
@@ -626,9 +627,9 @@ export async function libraryItemView(root, id, tab) {
       return el("div", { class: "lib-default-key" },
         el("span", { class: "lib-secret-name" }, name),
         input,
-        set.has(name) ? el("a", { href: "#", class: "hint", onclick: (e) => {
+        set.has(name) ? el("a", { href: "#", class: "hint", onclick: async (e) => {
           e.preventDefault();
-          if (confirm(`Remove the global value for ${name}?`)) save({ clear: [name] });
+          if (await confirmDialog(`Remove the global value for ${name}?`, { ok: "Remove", danger: true })) save({ clear: [name] });
         } }, "Clear") : null);
     });
     // replaceChildren (DOM) writes null as the text "null": only real nodes

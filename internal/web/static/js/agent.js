@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { el, field, toast, agentBody, effortSelect, EFFORT_HINT, TOOLS } from "./ui.js";
+import { confirmDialog } from "./dialog.js";
 
 // agentEditor: the agent's form, shown in the right panel of the
 // "Team" page. It does not change the page: after save or delete it calls onSaved/onDeleted.
@@ -128,7 +129,7 @@ export function agentEditor({ projectId, project, info, agent: a, onSaved, onDel
   }
 
   async function remove() {
-    if (!confirm(`Delete agent ${a.name}?`)) return;
+    if (!(await confirmDialog(`Delete agent ${a.name}?`, { ok: "Delete", danger: true }))) return;
     try {
       await api(`/api/agents/${a.id}`, { method: "DELETE" });
       dirty = false;

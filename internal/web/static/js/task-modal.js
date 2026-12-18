@@ -15,6 +15,7 @@ import { taskSummary } from "./task-summary.js";
 import { hasSummary, modifiedFor } from "./task-summary-logic.js";
 import { hooksView } from "./task-hooks.js";
 import { heldNotice } from "./hooks-logic.js";
+import { confirmDialog } from "./dialog.js";
 
 // Labels for task states (the pill in the modal header).
 const STATUS = {
@@ -218,8 +219,8 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
   }
 
   // requestClose: unsent feedback is not lost silently
-  function requestClose() {
-    if ((commentInput.value.trim() || dbox?.dirty()) && !confirm("Discard your unsent text?")) return;
+  async function requestClose() {
+    if ((commentInput.value.trim() || dbox?.dirty()) && !(await confirmDialog("Discard your unsent text?", { ok: "Discard", danger: true }))) return;
     onClose();
   }
 

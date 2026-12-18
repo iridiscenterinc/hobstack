@@ -6,6 +6,7 @@
 import { api } from "./api.js";
 import { el, toast } from "./ui.js";
 import { renderMarkdown } from "./md.js";
+import { confirmDialog } from "./dialog.js";
 
 const STALE_AMBER = 5; // tasks finished since the diagram was drawn: from here the mark is amber
 
@@ -106,7 +107,7 @@ export function mapView(projectId, { onCode }) {
   }
 
   async function remove(d) {
-    if (!confirm(`Delete the diagram "${d.title}"?`)) return;
+    if (!(await confirmDialog(`Delete the diagram "${d.title}"?`, { ok: "Delete", danger: true }))) return;
     try {
       await api(`/api/projects/${projectId}/map/diagrams/${encodeURIComponent(d.key)}`, { method: "DELETE" });
       if (state.key === d.key) state.key = null;

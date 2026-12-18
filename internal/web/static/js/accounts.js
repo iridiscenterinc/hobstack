@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { el, toast } from "./ui.js";
+import { confirmDialog } from "./dialog.js";
 
 // ago: "5 min ago" / "2h ago" / "3d ago", for the last check
 function ago(iso) {
@@ -74,7 +75,7 @@ export function accountsSettings() {
           onclick: () => { replacing = replacing === a.id ? 0 : a.id; draw(); } }, "Replace token"),
         el("button", { type: "button", class: "link-btn danger", disabled: !!busy || a.projects > 0,
           title: a.projects ? "Move its projects to another account first" : null,
-          onclick: () => { if (confirm(`Delete the Claude account ${a.name}?`)) run(a.id, () => api(`/api/accounts/${a.id}`, { method: "DELETE" })); } }, "Delete")),
+          onclick: async () => { if (await confirmDialog(`Delete the Claude account ${a.name}?`, { ok: "Delete", danger: true })) run(a.id, () => api(`/api/accounts/${a.id}`, { method: "DELETE" })); } }, "Delete")),
       replacing === a.id ? replaceForm(a) : null);
   }
 

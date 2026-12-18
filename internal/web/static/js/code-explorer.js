@@ -572,6 +572,7 @@ export function openCodeExplorer({ projectId, project, defaultAgentId, onAsk, on
   // keys handled here are stopped with stopImmediatePropagation
   function onKey(e) {
     if (e.target?.closest?.(".omni, .hs-assistant-panel")) return; // keys from the shared field (Cmd/Ctrl+K) and the assistant panel
+    if (document.querySelector(".hs-dialog-overlay")) return; // a confirmation dialog (dialog.js) holds the keyboard
     const mod = modKey(e);
     if (e.key === "Escape") {
       e.preventDefault();

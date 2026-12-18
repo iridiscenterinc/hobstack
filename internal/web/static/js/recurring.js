@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { el, toast, clock, avatar, kindOf as kindOf_ } from "./ui.js";
+import { confirmDialog } from "./dialog.js";
 
 // Labels for a task's states (for the link to the last created task).
 const STATUS = {
@@ -98,8 +99,8 @@ export function recurringPanel({ projectId, project, assignable, onClose, onChan
             toast("Created T-" + task.number, "ok");
           }) }, "Run now"),
           el("button", { type: "button", class: "btn small", onclick: () => openForm(r) }, "Edit"),
-          el("button", { type: "button", class: "btn small danger", onclick: () => {
-            if (!confirm(`Delete "${r.title}"? Tasks it already created stay.`)) return;
+          el("button", { type: "button", class: "btn small danger", onclick: async () => {
+            if (!(await confirmDialog(`Delete "${r.title}"? Tasks it already created stay.`, { ok: "Delete", danger: true }))) return;
             run(() => api(`/api/recurring/${r.id}`, { method: "DELETE" }));
           } }, "Delete")));
     })));

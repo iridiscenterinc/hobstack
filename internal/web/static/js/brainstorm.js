@@ -11,6 +11,7 @@ import { onPasteFiles, fileThumb, releaseThumb } from "./paste.js";
 import { attachAgentMentions } from "./mentions.js";
 import { openReadAll, syncReadAll, closeReadAll } from "./brainstorm-read.js";
 import { verdictView, failNote } from "./brainstorm-verdict.js";
+import { confirmDialog } from "./dialog.js";
 import {
   selectionSummary, consensusCounts, topicBadge, nestReactions, toneLabel, roundPill, mentionPrefill, segments,
   selectedFragments, verdictGate, moreGate, verdictCard, latestModeration, memoryDraft, taskDraft, cardState, readTotals,
@@ -786,7 +787,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
 
   async function removeFile(f) {
     const t = st.data?.topic;
-    if (!t || !confirm(`Remove ${f.name} from this topic?`)) return;
+    if (!t || !(await confirmDialog(`Remove ${f.name} from this topic?`, { ok: "Remove", danger: true }))) return;
     try {
       await api(`/api/brainstorm/${t.id}/files/${f.id}`, { method: "DELETE" });
       await loadTopic();
@@ -796,7 +797,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
   // ---------- the form: new topic / edit ----------
   // Delete: for good, after a confirmation; the tasks created from an accepted verdict stay on the board
   async function deleteTopic(t) {
-    if (!confirm(`Delete "${t.name}" for good? Its rounds, answers, consensus, verdicts and files are removed. Tasks already created from it stay on the board.`)) return;
+    if (!(await confirmDialog(`Delete "${t.name}" for good? Its rounds, answers, consensus, verdicts and files are removed. Tasks already created from it stay on the board.`, { ok: "Delete", danger: true }))) return;
     try {
       await api(`/api/brainstorm/${t.id}`, { method: "DELETE" });
     } catch (err) { toast(err.message); return; }

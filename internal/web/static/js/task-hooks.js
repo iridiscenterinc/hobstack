@@ -3,6 +3,7 @@
 import { api } from "./api.js";
 import { el, toast } from "./ui.js";
 import { formatDuration, runTitle, runStatusText } from "./hooks-logic.js";
+import { confirmDialog } from "./dialog.js";
 
 // hooksView: show(runs, stages) redraws the list; open output blocks stay open between redraws.
 export function hooksView() {
@@ -10,7 +11,7 @@ export function hooksView() {
   const opened = new Set(); // run ids whose output is expanded
 
   async function stop(run) {
-    if (!confirm(`Stop hook "${run.hookName}"?`)) return;
+    if (!(await confirmDialog(`Stop hook "${run.hookName}"?`, { ok: "Stop hook", danger: true }))) return;
     try { await api(`/api/hook-runs/${run.id}/stop`, { method: "POST" }); } catch (err) { toast(err.message); }
   }
 

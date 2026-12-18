@@ -39,6 +39,7 @@ import { loadAppearance } from "./theme.js";
 import { openStream } from "./sse.js";
 import { modsEvent, projectTabLinks, projectTabView, needsSlot, onPlacesChange } from "./mods.js";
 import { modRoute, splitTaskParam } from "./mods-logic.js";
+import { confirmDialog } from "./dialog.js";
 
 // long chat messages are shown collapsed: the visible lines (user message / agent code block)
 const USER_LINES = 10;
@@ -563,7 +564,7 @@ export async function workspaceView(root, projectId, route) {
     const items = fills.reduce((n, f) => n + f.open, 0);
     const btn = el("button", { class: "btn small", type: "button" }, "Mark all done");
     btn.onclick = async () => {
-      if (!confirm(`Mark all ${items} open item${items === 1 ? "" : "s"} on ${fills.length} tasks as done?`)) return;
+      if (!(await confirmDialog(`Mark all ${items} open item${items === 1 ? "" : "s"} on ${fills.length} tasks as done?`, { ok: "Mark all done" }))) return;
       btn.disabled = true;
       try {
         const r = await api(`/api/projects/${projectId}/fill-ins/done`, { method: "POST" });
@@ -725,19 +726,23 @@ export async function workspaceView(root, projectId, route) {
   }
 
   // leaveEditor: true if we can switch the agent in the form (without unsaved
-  // changes or the user confirmed giving them up)
+  // changes or the user confirmed giving them up). Synchronous true when nothing is unsaved,
+  // otherwise a promise of the user's answer.
   function leaveEditor() {
     if (!editor || !editor.isDirty()) return true;
-    if (!confirm("You have unsaved changes to " + (selectedAgent()?.name || "agent") + ". Discard them?")) return false;
-    editor.destroy();
-    editor = null;
-    return true;
+    return confirmDialog("You have unsaved changes to " + (selectedAgent()?.name || "agent") + ". Discard them?",
+      { title: "Discard your changes?", ok: "Discard", danger: true }).then((yes) => {
+      if (!yes) return false;
+      editor?.destroy();
+      editor = null;
+      return true;
+    });
   }
 
   // createAgent: new agent put on the canvas at pos. link = {parentId, detached}:
   // in an agent's team, linked to the user or unlinked.
   async function createAgent(pos, { parentId, detached }) {
-    if (!leaveEditor()) return;
+    if (!(await leaveEditor())) return;
     const name = randomAgentName(state.project.agents.map((a) => a.name)); // a free funny name
     const body = agentBody({
       name, role: "", model: "sonnet", background: "", instructions: "", doneDef: "",
@@ -762,7 +767,7 @@ export async function workspaceView(root, projectId, route) {
   // deleteAgent: the x button on the node
   async function deleteAgent(id) {
     const a = state.project.agents.find((x) => x.id === id);
-    if (!a || !confirm(`Delete agent ${a.name}? Its finished tasks stay on the board, without an assignee.`)) return;
+    if (!a || !(await confirmDialog(`Delete agent ${a.name}? Its finished tasks stay on the board, without an assignee.`, { ok: "Delete", danger: true }))) return;
     try {
       await api(`/api/agents/${id}`, { method: "DELETE" });
     } catch (err) {
@@ -1491,7 +1496,7 @@ export async function workspaceView(root, projectId, route) {
     let msg = `Delete T-${t.number}` + (n ? ` and its ${n} ${n === 1 ? "subtask" : "subtasks"}` : "") +
       `? You can restore ${n ? "them" : "it"} from Deleted.`;
     if (busy) msg += `\n${busy.name} is working on it; the run will be stopped.`;
-    if (!confirm(msg)) return false;
+    if (!(await confirmDialog(msg, { ok: "Delete", danger: true }))) return false;
     try {
       await api(`/api/tasks/${t.id}`, { method: "DELETE" });
     } catch (err) { toast(err.message); return false; }
@@ -1580,7 +1585,10 @@ export async function workspaceView(root, projectId, route) {
     // close: ask is set by Esc / a click outside, where filled-in work is not dropped without asking
     function close(ask = false) {
       const dirty = title.value.trim() || description.value.trim() || doneWhen.value.trim() || files.length;
-      if (ask && dirty && !confirm("Discard this new task?")) return;
+      if (ask && dirty) { // asked in the dialog; close again without asking on Discard
+        confirmDialog("Discard this new task?", { ok: "Discard", danger: true }).then((yes) => { if (yes) close(); });
+        return;
+      }
       document.removeEventListener("keydown", onKey);
       overlay.remove();
       files.forEach(releaseThumb);
@@ -1739,7 +1747,7 @@ export async function workspaceView(root, projectId, route) {
     const stop = async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (!confirm(`Stop hook "${h.name}"?`)) return;
+      if (!(await confirmDialog(`Stop hook "${h.name}"?`, { ok: "Stop hook", danger: true }))) return;
       try { await api(`/api/hook-runs/${h.runId}/stop`, { method: "POST" }); } catch (err) { toast(err.message); }
     };
     // the card would start a drag from this press: turn it off until the press ends
@@ -1941,7 +1949,8 @@ export async function workspaceView(root, projectId, route) {
   // select: switches the agent in the panel; panel ("details"/"chat") also picks the panel's tab
   async function select(id, panel) {
     if (id !== state.selected) {
-      if (!leaveEditor()) { renderTeam(); return; }
+      const leave = leaveEditor();
+      if (leave !== true && !(await leave)) { renderTeam(); return; }
       clearPending();
     }
     const changed = id !== state.selected;
@@ -1984,7 +1993,7 @@ export async function workspaceView(root, projectId, route) {
 
   // newChat: a new Claude session with the agent; the history stays saved (Earlier messages)
   async function newChat(a) {
-    if (!confirm(`Start a new chat with ${a.name}? ${a.name} starts a fresh session and forgets this conversation. Earlier messages stay saved.`)) return;
+    if (!(await confirmDialog(`Start a new chat with ${a.name}? ${a.name} starts a fresh session and forgets this conversation. Earlier messages stay saved.`, { ok: "New chat" }))) return;
     try {
       await api(`/api/agents/${a.id}/new-chat`, { method: "POST" });
       if (state.selected !== a.id) return;
@@ -2229,7 +2238,7 @@ export async function workspaceView(root, projectId, route) {
   }
 
   async function removeFile(f) {
-    if (!confirm(`Delete file ${f.name}?`)) return;
+    if (!(await confirmDialog(`Delete file ${f.name}?`, { ok: "Delete", danger: true }))) return;
     try {
       await api(`/api/files/${f.id}`, { method: "DELETE" });
     } catch (err) {
