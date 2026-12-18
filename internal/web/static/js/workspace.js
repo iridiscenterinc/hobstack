@@ -141,6 +141,7 @@ export async function workspaceView(root, projectId, route) {
     liveRunId: null,
     liveStream: null,
     pending: [],      // files picked for the next message
+    replyTo: null,    // {id, author, text}: the agent message the next message replies to (Reply on a message)
     doneRunId: null,  // the last finished run: activeRunId may stay stale until reload
     // the right panel (chat / details) is open; on Team with an agent in the address it opens by itself
     drawer: route.tab === "team" && !!route.agentId || savedDrawer(),
@@ -291,6 +292,7 @@ export async function workspaceView(root, projectId, route) {
   const input = el("textarea", { rows: 1, "aria-label": "Message" });
   const note = el("span", { class: "hint" });
   const chips = el("div", { class: "chips" });
+  const replyBar = el("div", { class: "reply-bar", hidden: true }); // "Replying to <agent>" + the excerpt + ×
   const chatPicker = el("input", { type: "file", multiple: true, hidden: true });
   chatPicker.addEventListener("change", () => { addPending(chatPicker.files); chatPicker.value = ""; });
   const clip = el("button", {
@@ -308,6 +310,12 @@ export async function workspaceView(root, projectId, route) {
   };
   input.addEventListener("input", grow);
   input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && state.replyTo) { // Esc drops the reply first (the text stays)
+      e.preventDefault();
+      e.stopPropagation();
+      clearReply();
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       composer.requestSubmit();
@@ -323,7 +331,7 @@ export async function workspaceView(root, projectId, route) {
   // paths in the chat become links (code files: the explorer at the line, the rest Show in Finder); the server's answers are remembered per chat
   const paths = pathLinker(projectId, () => state.selected, (ref) => toggleExplorer(ref));
   const quick = el("div", { class: "quick-actions" }); // Ask for status, Give a task, Open T-<nr>
-  const chatBox = el("div", { class: "chat" }, threadHint, thread, chatShare, el("div", { class: "composer" }, chips, composer, quick, note));
+  const chatBox = el("div", { class: "chat" }, threadHint, thread, chatShare, el("div", { class: "composer" }, replyBar, chips, composer, quick, note));
   // @ in a message: the project's code files (paths relative to the selected agent's folder)
   attachMentions(input, chatBox.querySelector(".composer"), async (q) => {
     const agent = state.selected ? `&agent=${state.selected}` : "";
@@ -1952,6 +1960,7 @@ export async function workspaceView(root, projectId, route) {
       const leave = leaveEditor();
       if (leave !== true && !(await leave)) { renderTeam(); return; }
       clearPending();
+      clearReply();
     }
     const changed = id !== state.selected;
     state.selected = id;
@@ -2064,11 +2073,59 @@ export async function workspaceView(root, projectId, route) {
   function messageNode(m) {
     if (m.kind === "event") return eventNode(m);
     const mine = m.author === "user";
+    // an agent's message has Reply (shown on hover / focus); a reply shows the quoted excerpt above its text
+    const reply = !mine && m.text && el("button", { type: "button", class: "msg-reply", title: "Reply to this message",
+      "aria-label": `Reply to ${m.author}'s message`, onclick: () => startReply(m) }, "\u21A9 Reply");
     return el("div", { class: "msg" + (mine ? " me" : ""), "data-id": m.id },
-      el("span", { class: "msg-meta" }, `${mine ? "You" : m.author} · ${clock(m.createdAt)}`),
+      el("span", { class: "msg-meta" }, `${mine ? "You" : m.author} · ${clock(m.createdAt)}`, reply),
+      m.replyQuote ? quoteNode(m) : null,
       m.text ? messageBody(m.text, mine) : null,
       m.attachments && m.attachments.length > 0 && el("div", { class: "attachments" }, m.attachments.map(attachmentNode)),
       mine && !m.delivered && el("span", { class: "pending" }, "queued"));
+  }
+
+  // quoteNode: the excerpt a reply quotes; a click scrolls to the quoted message when it is loaded in the chat
+  function quoteNode(m) {
+    const go = () => {
+      const target = thread.querySelector(`.msg[data-id="${m.replyToId}"]`);
+      if (!target) { toast("That message is no longer shown in this chat."); return; }
+      target.scrollIntoView({ block: "center", behavior: "smooth" });
+      target.classList.remove("msg-flash");
+      void target.offsetWidth; // restart the highlight animation
+      target.classList.add("msg-flash");
+    };
+    return el("button", { type: "button", class: "msg-quote", title: "Show the message this replies to", onclick: go },
+      el("span", { class: "msg-quote-text" }, plainQuote(m.replyQuote)));
+  }
+
+  // plainQuote: the excerpt without the common markdown marks (headings, bold, code fences, list bullets), on few lines
+  function plainQuote(text) {
+    return String(text || "").replace(/```[\s\S]*?(```|$)/g, " [code] ").replace(/^#{1,6}\s+/gm, "").replace(/[*_`]+/g, "")
+      .replace(/^\s*[-+]\s+/gm, "• ").replace(/\n{2,}/g, "\n").trim();
+  }
+
+  // startReply: the next message replies to m (the bar above the field); the field gets the focus
+  function startReply(m) {
+    state.replyTo = { id: m.id, author: m.author, text: m.text };
+    renderReply();
+    input.focus();
+  }
+
+  function clearReply() {
+    state.replyTo = null;
+    renderReply();
+  }
+
+  function renderReply() {
+    const r = state.replyTo;
+    replyBar.hidden = !r;
+    if (!r) { replyBar.replaceChildren(); return; }
+    replyBar.replaceChildren(
+      el("div", { class: "reply-bar-main" },
+        el("span", { class: "reply-bar-who" }, `Replying to ${r.author}`),
+        el("span", { class: "reply-bar-text" }, plainQuote(r.text).slice(0, 300))),
+      el("button", { type: "button", class: "reply-bar-close", "aria-label": "Cancel the reply", title: "Cancel the reply (Esc)",
+        onclick: () => { clearReply(); input.focus(); } }, "\u00d7"));
   }
 
   // messageBody: agents' messages come in markdown; the user's stay plain text (only ``` becomes code).
@@ -2130,19 +2187,22 @@ export async function workspaceView(root, projectId, route) {
     try {
       let m;
       const path = `/api/agents/${agentId}/messages`;
+      const replyTo = state.replyTo?.id || 0;
       if (state.pending.length) {
         const fd = new FormData();
         fd.append("text", text);
+        if (replyTo) fd.append("replyTo", String(replyTo));
         for (const f of state.pending) fd.append("files", f, f.name);
         m = await upload(path, fd);
       } else {
-        m = await api(path, { method: "POST", body: { text } });
+        m = await api(path, { method: "POST", body: replyTo ? { text, replyTo } : { text } });
       }
       // if the user switched the agent in the meantime, we do not touch the other agent's chat and list
       if (state.selected === agentId) {
         input.value = "";
         grow();
         clearPending();
+        clearReply();
         addMessage(m);
         scrollDown(true);
       }

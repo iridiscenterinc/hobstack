@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"hobstack/internal/prompt"
@@ -212,6 +213,7 @@ func (s *Server) postMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var text string
+	var replyTo int64 // the chat message this one replies to; 0 = not a reply
 	var saved []store.Attachment
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
 		agent, err := s.st.GetAgent(id)
@@ -225,6 +227,12 @@ func (s *Server) postMessage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		text = strings.TrimSpace(r.FormValue("text"))
+		if v := r.FormValue("replyTo"); v != "" {
+			if replyTo, err = strconv.ParseInt(v, 10, 64); err != nil || replyTo < 0 {
+				fail(w, badRequest("replyTo must be a message id"))
+				return
+			}
+		}
 		if text == "" && len(files) == 0 {
 			fail(w, badRequest("the message is empty"))
 			return
@@ -238,13 +246,15 @@ func (s *Server) postMessage(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		var in struct {
-			Text string `json:"text"`
+			Text    string `json:"text"`
+			ReplyTo int64  `json:"replyTo"` // 0 / omitted = not a reply
 		}
 		if err := decode(r, &in); err != nil {
 			fail(w, err)
 			return
 		}
 		text = strings.TrimSpace(in.Text)
+		replyTo = in.ReplyTo
 		if text == "" {
 			fail(w, badRequest("the message is empty"))
 			return
@@ -259,9 +269,12 @@ func (s *Server) postMessage(w http.ResponseWriter, r *http.Request) {
 	for _, a := range saved {
 		ids = append(ids, a.ID)
 	}
-	m, err := s.team.UserMessage(id, text, ids)
+	m, err := s.team.UserReply(id, text, ids, replyTo)
 	if err != nil {
 		s.discardUploads(saved)
+		if errors.Is(err, team.ErrReplyTarget) {
+			err = badRequest(err.Error())
+		}
 		fail(w, err)
 		return
 	}

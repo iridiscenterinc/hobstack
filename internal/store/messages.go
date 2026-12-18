@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"strings"
 	"time"
 )
 
@@ -28,15 +29,36 @@ type Message struct {
 	RequestID   *int64       `json:"requestId"`   // note with a question received from another project (anti-loop); nil = otherwise
 	TaskID      *int64       `json:"taskId"`      // note for the run on this task (answer, approval); nil = chat
 	Attachments []Attachment `json:"attachments"` // always non-nil
+
+	ReplyToID  *int64 `json:"replyToId"`  // the chat message this one replies to; nil = not a reply
+	ReplyQuote string `json:"replyQuote"` // an excerpt of that message (QuoteOf), saved with the reply
 }
 
-const messageCols = `id, project_id, agent_id, kind, author, text, run_id, delivered, reply, created_at, request_id, task_id`
+// MaxReplyQuote: the longest excerpt of a quoted message kept on a reply, in characters.
+const MaxReplyQuote = 600
+
+// QuoteOf: the excerpt of a message kept on a reply to it: trimmed, at most MaxReplyQuote characters
+// (cut at a word when possible, with "…").
+func QuoteOf(text string) string {
+	text = strings.TrimSpace(text)
+	r := []rune(text)
+	if len(r) <= MaxReplyQuote {
+		return text
+	}
+	cut := string(r[:MaxReplyQuote])
+	if i := strings.LastIndexAny(cut, " \n"); i > MaxReplyQuote/2 {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " \n.,;:") + "…"
+}
+
+const messageCols = `id, project_id, agent_id, kind, author, text, run_id, delivered, reply, created_at, request_id, task_id, reply_to, reply_quote`
 
 func scanMessage(sc scanner) (Message, error) {
 	var m Message
 	var run sql.NullString
 	var created string
-	if err := sc.Scan(&m.ID, &m.ProjectID, &m.AgentID, &m.Kind, &m.Author, &m.Text, &run, &m.Delivered, &m.Reply, &created, &m.RequestID, &m.TaskID); err != nil {
+	if err := sc.Scan(&m.ID, &m.ProjectID, &m.AgentID, &m.Kind, &m.Author, &m.Text, &run, &m.Delivered, &m.Reply, &created, &m.RequestID, &m.TaskID, &m.ReplyToID, &m.ReplyQuote); err != nil {
 		return Message{}, err
 	}
 	m.RunID = run.String
@@ -51,8 +73,9 @@ func (s *Store) AddMessage(m *Message) error {
 	if m.RunID != "" {
 		run = m.RunID
 	}
-	res, err := s.db.Exec(`INSERT INTO messages (project_id, agent_id, kind, author, text, run_id, delivered, reply, request_id, task_id, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, m.ProjectID, m.AgentID, m.Kind, m.Author, m.Text, run, m.Delivered, m.Reply, nullPtr(m.RequestID), nullPtr(m.TaskID), ts)
+	res, err := s.db.Exec(`INSERT INTO messages (project_id, agent_id, kind, author, text, run_id, delivered, reply, request_id, task_id, created_at, reply_to, reply_quote)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, m.ProjectID, m.AgentID, m.Kind, m.Author, m.Text, run, m.Delivered, m.Reply, nullPtr(m.RequestID), nullPtr(m.TaskID), ts,
+		nullPtr(m.ReplyToID), m.ReplyQuote)
 	if err != nil {
 		return err
 	}
@@ -62,6 +85,18 @@ func (s *Store) AddMessage(m *Message) error {
 	m.CreatedAt = parseTime(ts)
 	m.Attachments = []Attachment{}
 	return nil
+}
+
+// GetMessage: one message, with its attachments.
+func (s *Store) GetMessage(id int64) (Message, error) {
+	list, err := s.queryMessages(`id = ?`, id)
+	if err != nil {
+		return Message{}, err
+	}
+	if len(list) == 0 {
+		return Message{}, ErrNotFound
+	}
+	return list[0], nil
 }
 
 func (s *Store) queryMessages(where string, args ...any) ([]Message, error) {

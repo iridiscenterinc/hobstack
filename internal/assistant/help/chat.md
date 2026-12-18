@@ -7,6 +7,9 @@ right has **Chat** and **Details**. Pressing Enter on ⌘K with no match sends t
 ## What you can do
 - Write a message; Attach files, paste images or files. **Ask for status** sends a short status question;
   **Give a task** opens the New task form for this agent; **Open T-N** opens its current task.
+- **Reply** (on hover over an agent's message) answers that message: a bar above the field shows what you reply to (×
+  or Esc drops it); your message shows the quote above it (click it to jump to the original) and the agent gets the quote
+  with your text.
 - `@` opens the project's code files: choosing one writes its path, and the agent reads the file.
 - `/` as the first character lists the skills turned on in the project; choosing one makes the agent load it.
 - **New chat** starts a fresh Claude session; earlier messages stay saved and come back with "Earlier messages".

@@ -589,6 +589,9 @@ func (t *Team) texts(projectID int64, msgs []store.Message) []string {
 		text := m.Text
 		if m.Author == store.AuthorUser {
 			text = "User: " + text
+			if m.ReplyQuote != "" {
+				text = "User, replying to this earlier message of the chat:\n" + quoteBlock(m.ReplyQuote) + "\n" + m.Text
+			}
 		}
 		for _, a := range m.Attachments {
 			text += t.attachedLine(dir, a)
@@ -878,13 +881,31 @@ func (t *Team) Recover() error {
 // UserMessage saves a message from the user to an agent. The agent gets it on the
 // next run; for an agent with a boss, the boss gets a copy.
 func (t *Team) UserMessage(agentID int64, text string, attachmentIDs []int64) (store.Message, error) {
+	return t.UserReply(agentID, text, attachmentIDs, 0)
+}
+
+// ErrReplyTarget: the quoted message is not a message of this agent's chat.
+var ErrReplyTarget = errors.New("you can only reply to a message of this chat")
+
+// UserReply is UserMessage replying to an earlier message of the same chat (replyTo; 0 = not a reply):
+// the reply keeps the id and an excerpt of it (store.QuoteOf), and the agent's turn shows the excerpt above the text.
+func (t *Team) UserReply(agentID int64, text string, attachmentIDs []int64, replyTo int64) (store.Message, error) {
 	t.work.Lock()
 	a, err := t.st.GetAgent(agentID)
 	if err != nil {
 		t.work.Unlock()
 		return store.Message{}, err
 	}
-	m, err := t.addUserMessage(a, text, attachmentIDs, false, false)
+	var quoted *store.Message
+	if replyTo != 0 {
+		q, err := t.st.GetMessage(replyTo)
+		if err != nil || q.AgentID != a.ID || q.ProjectID != a.ProjectID || q.Kind != store.KindMsg {
+			t.work.Unlock()
+			return store.Message{}, ErrReplyTarget
+		}
+		quoted = &q
+	}
+	m, err := t.addUserMessageFull(a, text, attachmentIDs, false, false, nil, quoted)
 	t.work.Unlock()
 	if err != nil {
 		return store.Message{}, err
@@ -904,7 +925,16 @@ func (t *Team) addUserMessage(a store.Agent, text string, attachmentIDs []int64,
 // addUserMessageOn is addUserMessage with the note's task (answer to ask_user, approval): with a new session
 // per task, the note goes only into the turn of the run on that task. nil = chat.
 func (t *Team) addUserMessageOn(a store.Agent, text string, attachmentIDs []int64, reply, skipParent bool, taskID *int64) (store.Message, error) {
+	return t.addUserMessageFull(a, text, attachmentIDs, reply, skipParent, taskID, nil)
+}
+
+// addUserMessageFull is addUserMessageOn with the message it replies to (nil = not a reply).
+func (t *Team) addUserMessageFull(a store.Agent, text string, attachmentIDs []int64, reply, skipParent bool, taskID *int64, quoted *store.Message) (store.Message, error) {
 	m := store.Message{ProjectID: a.ProjectID, AgentID: a.ID, Kind: store.KindMsg, Author: store.AuthorUser, Text: text, Reply: reply, TaskID: taskID}
+	if quoted != nil {
+		m.ReplyToID = &quoted.ID
+		m.ReplyQuote = store.QuoteOf(quoted.Text)
+	}
 	if err := t.st.AddMessage(&m); err != nil {
 		return store.Message{}, err
 	}
@@ -1094,4 +1124,13 @@ func (t *Team) recordRequeued(ids []int64) {
 		}
 		t.taskEvent(task, "requeued", actorHobStack, "Stopped; back in the queue")
 	}
+}
+
+// quoteBlock: the quoted excerpt as Markdown quote lines ("> ..."), for the agent's turn.
+func quoteBlock(q string) string {
+	lines := strings.Split(q, "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimRight("> "+l, " ")
+	}
+	return strings.Join(lines, "\n")
 }
