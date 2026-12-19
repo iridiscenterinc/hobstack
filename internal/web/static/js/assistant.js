@@ -5,9 +5,9 @@ import { cachedProjects } from "./project-cache.js";
 import { pageContext, splitRoutes, isRoute } from "./assistant-logic.js";
 import { openFeedback } from "./feedback.js";
 
-// assistant.js: HobStack's own assistant (spec docs/superpowers/specs/2026-12-16-hobstack-assistant-design.md).
+// assistant.js: Kai, HobStack's own assistant (spec docs/superpowers/specs/2026-12-16-hobstack-assistant-design.md).
 // The ✦ button at the bottom right of every page (.hs-assistant-button) opens a floating chat panel
-// (.hs-assistant-panel); ⌘K's "Ask HobStack" row opens it with the question already sent (openAssistant).
+// (.hs-assistant-panel); ⌘K's "Ask Kai" row opens it with the question already sent (openAssistant).
 // The answers come through the app-level stream (/api/events, type "assistant": message / status / navigate /
 // bug_report); app.js routes them to assistantEvent. Both class names are part of the themes' stable contract.
 
@@ -55,7 +55,7 @@ function saveState(patch) {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(next)); } catch { /* not kept */ }
 }
 
-// assistantAvailable: the ⌘K field shows "Ask HobStack" only when the assistant answered
+// assistantAvailable: the ⌘K field shows "Ask Kai" only when the assistant answered
 export function assistantAvailable() { return s.available; }
 
 // currentPage: what the assistant is told about the page (assistant.Page), from the address and the open things on it
@@ -157,8 +157,8 @@ const isOpen = () => !!s.ui && !s.ui.panel.hidden;
 // ---------- the DOM ----------
 
 function build() {
-  const input = el("textarea", { class: "hsa-input", rows: 1, maxlength: 8000, "aria-label": "Message to HobStack",
-    placeholder: "Ask HobStack…" });
+  const input = el("textarea", { class: "hsa-input", rows: 1, maxlength: 8000, "aria-label": "Message to Kai",
+    placeholder: "Ask Kai…" });
   const sendBtn = el("button", { type: "button", class: "btn small primary hsa-send", onclick: () => submit() }, "Send");
   const stopBtn = el("button", { type: "button", class: "btn small hsa-stop", onclick: stop }, "Stop");
   const list = el("div", { class: "hsa-list", role: "log", "aria-live": "polite" });
@@ -176,10 +176,10 @@ function build() {
   const expandBtn = el("button", { type: "button", class: "hsa-icon-btn", onclick: () => setExpanded(!panel.classList.contains("expanded")) });
   const minBtn = el("button", { type: "button", class: "hsa-icon-btn", "aria-label": "Minimize", title: "Minimize",
     onclick: () => setOpen(false) }, "–");
-  const panel = el("section", { class: "hs-assistant-panel", role: "dialog", "aria-label": "HobStack assistant", hidden: true },
+  const panel = el("section", { class: "hs-assistant-panel", role: "dialog", "aria-label": "Kai, the HobStack assistant", hidden: true },
     el("header", { class: "hsa-head" },
       el("span", { class: "hsa-mark", "aria-hidden": "true" }, "✦"),
-      el("h2", { class: "hsa-title" }, "HobStack"),
+      el("h2", { class: "hsa-title" }, "Kai"),
       chip,
       el("span", { class: "grow" }),
       menu, expandBtn, minBtn),
@@ -189,9 +189,9 @@ function build() {
     ctx,
     el("div", { class: "hsa-compose" }, input, sendBtn));
   const dot = el("span", { class: "hsa-unread", hidden: true, "aria-hidden": "true" });
-  const button = el("button", { type: "button", class: "hs-assistant-button", "aria-label": "Ask HobStack", title: "Ask HobStack",
+  const button = el("button", { type: "button", class: "hs-assistant-button", "aria-label": "Ask Kai", title: "Ask Kai, the HobStack assistant",
     onclick: () => setOpen(true) }, el("span", { class: "hsa-star", "aria-hidden": "true" }, "✦"),
-    el("span", { class: "hsa-btn-label", "aria-hidden": "true" }, "Ask HobStack"), dot);
+    el("span", { class: "hsa-btn-label", "aria-hidden": "true" }, "Ask Kai"), dot);
 
   input.addEventListener("input", grow);
   // keys stay in the panel: Enter / Esc must not reach a task modal or the board underneath
@@ -309,7 +309,7 @@ function render() {
 function emptyNode() {
   const ask = (q) => el("button", { type: "button", class: "hsa-suggest", onclick: () => send(q) }, q);
   return el("div", { class: "hsa-empty" },
-    el("p", {}, "I know HobStack: where things are, how they work, and why something is stuck. I can open the right page for you."),
+    el("p", {}, "I'm Kai. I know HobStack: where things are, how they work, and why something is stuck. I can open the right page for you."),
     el("div", { class: "hsa-suggests" },
       ask("How do I add a hook?"),
       ask("Why did my team stop?"),

@@ -1,12 +1,12 @@
-# The assistant
-HobStack's own helper: it answers questions about the app, opens the right page, and explains why something does not work.
+# The assistant (Kai)
+Kai is HobStack's own helper: it answers questions about the app, opens the right page, and explains why something does not work.
 
 ## Opening it
-- The amber "✦ Ask HobStack" button at the bottom right of every page opens a chat panel titled "HobStack" (Expand makes it bigger,
+- The amber "✦ Ask Kai" button at the bottom right of every page opens a chat panel titled "Kai" (Expand makes it bigger,
   Minimize goes back to the button; the conversation stays). The ⋯ menu in its header has New chat and Settings; the chip
   next to the title shows the mode. When an agent's panel is open, the button sits to its left.
 - In the ⌘K / Ctrl+K field on the top bar, a question (ending with "?", or a sentence starting with how, where, why, what...)
-  goes to the assistant with Enter (the first row reads ✦ Ask HobStack: "<your text>"). One or two words still search
+  goes to the assistant with Enter (the first row reads ✦ Ask Kai: "<your text>"). One or two words still search
   projects and tasks.
 - Enter sends a message, Shift+Enter starts a new line; while it answers ("working…") Stop ends the answer, and a message
   sent meanwhile waits its turn. A page it opens for you also shows as "Open it again →" in the panel.

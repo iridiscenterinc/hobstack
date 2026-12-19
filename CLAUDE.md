@@ -669,7 +669,7 @@ buttons at the right edge (Open, Instructions, + Task on a project; Open has "Co
 "Chat with <root>" are gone from the project page. The field: Cmd/Ctrl+K focuses it from anywhere (the bar rises over the modals while
 focused, body.omni-up); empty = recent projects; typing = the current project's tasks (the board's rule: title without diacritics or
 T-N; open first, then Done by most recent; max 6) and the projects (max 5); Enter opens the task's modal / the project (Cmd/Ctrl+Enter
-= new browser tab). With the assistant available, a "✦ Ask HobStack" row comes first when nothing matches or the text looks like a
+= new browser tab). With the assistant available, a "✦ Ask Kai" row comes first when nothing matches or the text looks like a
 sentence (Enter opens the assistant's panel with the question sent), the matches below it, and "Send to <root>" (the text as a chat message
 to the root lead, opening that chat) is the last row; without the assistant, no match = Send to <root> only. The Projects page keeps
 its own table search instead (Cmd/Ctrl+K focuses it). The pure logic is in omnibox-logic.js, tested with
@@ -937,7 +937,7 @@ the Hooks tab of the task modal (task-hooks.js: output, the command, Stop hook; 
 at a time, >= 500 ms apart), the notice "Moving to <column> - waiting for hook <name>"); board-move.js refuses drags of a held task. Verified with claude 2.1.345 (haiku, -p, dontAsk, --setting-sources user): PostToolUse command ran after Write with the env;
 SessionStart and UserPromptSubmit instructions reached the model; PreToolUse exit 2 denied an allowed `echo`; a PreToolUse command that
 printed allow (stripped) left a settings-denied `rm` denied; a Stop instruction made the agent continue once, no loop; an empty matcher is accepted.
-Done (HobStack assistant, phase 1, spec in docs/superpowers/specs/2026-12-16-hobstack-assistant-design.md): one global conversation with
+Done (HobStack assistant, named Kai since 2026-12-19: the ✦ Ask Kai button, the panel titled Kai, "You are Kai" in its system prompt; phase 1, spec in docs/superpowers/specs/2026-12-16-hobstack-assistant-design.md): one global conversation with
 HobStack's own helper (guide + troubleshooter; it changes nothing yet), on every page. Package internal/assistant: assistant.go (Manager),
 prompt.go (system prompt + turn), tools.go, help.go + help/*.md (embedded user guide, one page per area, naming the real labels) and
 help/routes.json (the route map). Migration 062: assistant_messages (role user / assistant / event, text, page JSON, run_id) and
@@ -967,11 +967,11 @@ includeLog, clientId}; navigate and bug_report act only in the tab whose clientI
 message (run.clientID), not a message queued behind it. finish saves the answer, session and spend before it drops the run; cmd/hobstack calls
 Manager.Close before the runner's Shutdown on every exit / restart (no queued message starts a run after it). A deleted account chosen in
 Settings → Assistant gives the row "...was deleted; choose another: #/settings/assistant", and the select shows "(deleted account)". Phase 1 has
-no change tools: the first-use card and Settings → Assistant add "For now I guide you and open pages; making changes for you comes in a later version." UI: assistant.js (the amber "✦ Ask HobStack" pill .hs-assistant-button, round under 760 px with a red dot for an unread answer, and the floating panel
+no change tools: the first-use card and Settings → Assistant add "For now I guide you and open pages; making changes for you comes in a later version." UI: assistant.js (the amber "✦ Ask Kai" pill .hs-assistant-button, round under 760 px with a red dot for an unread answer, and the floating panel
 .hs-assistant-panel, both stable theme hooks in docs/themes.md, Expand / Minimize kept in localStorage "hobstack-assistant", --hsa-right keeps
 them clear of the agent panel; markdown answers with the routes they name as links, "working…" + Stop, New chat, the first-use mode card), Settings
 → Assistant (app-settings.js assistantSettings: mode, model, effort, account, the button switch, spend, New chat). ⌘K: assistant-logic.js
-looksLikeSentence (tested: ends with "?", or 4+ words starting with an English / Romanian ask word) puts "✦ Ask HobStack" first (also when
+looksLikeSentence (tested: ends with "?", or 4+ words starting with an English / Romanian ask word) puts "✦ Ask Kai" first (also when
 nothing matches), the matches below it and "Send to <root>" last; Enter on it opens the panel with the question sent. The guide is checked by
 help_test.go: every route a help page names is in routes.json, and TestRoutesMatchTheRouter matches routes.json against app.js's router,
 workspace.js's tabs, settings.js's sections and projects.js's form tabs. Phase 2 (changes through the assistant: batches, Proposed / Apply / Drop /
