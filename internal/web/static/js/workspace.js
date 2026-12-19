@@ -1754,8 +1754,11 @@ export async function workspaceView(root, projectId, route) {
     if (!h) return null;
     const title = h.kind === "failed" ? "A hook command failed on this task. It clears on the next move."
       : h.kind === "running" ? "A project hook is running on this task" : "A project hook is queued for this task";
-    return el("span", { class: "label-tag hook " + h.kind, title },
-      h.kind === "failed" ? null : el("span", { class: "hook-spin", "aria-hidden": "true" }), h.text,
+    // the text sits in its own span: a bare text node in the flex chip cannot shrink, so a long name is cut with
+    // an ellipsis (CSS .hook-chip-text; not .hook-text, that one styles the command line on the Hooks page)
+    return el("span", { class: "label-tag hook " + h.kind, title: `${h.text}. ${title}` },
+      h.kind === "failed" ? null : el("span", { class: "hook-spin", "aria-hidden": "true" }),
+      el("span", { class: "hook-chip-text" }, h.text),
       h.kind === "running" && h.runId ? hookStopControl(h) : null);
   }
 

@@ -311,13 +311,15 @@ input:disabled, textarea:disabled, select:disabled { opacity: .55; }
 .task:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
 .task.is-blocked { border-color: rgba(240, 122, 110, .35); }
 .task.is-yours { border-color: var(--amber-line); }
-.task-labels { display: flex; flex-wrap: wrap; gap: 6px; }
+.task-labels { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .label-tag { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: #353c48; color: var(--soft); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .label-tag.linked { background: var(--teal-bg); color: var(--teal); }
 .label-tag.recurring { background: rgba(140, 158, 255, .14); color: var(--blue); }
 .label-tag.stuck { background: var(--amber-bg); color: var(--amber); }
 /* project hooks: running / waiting (teal, with a spinner) and failed (red) */
 .label-tag.hook { display: inline-flex; align-items: center; gap: 6px; }
+.label-tag.hook .hook-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.label-tag.hook .hook-stop { flex: none; }
 .label-tag.hook.running, .label-tag.hook.waiting { background: var(--teal-bg); color: var(--teal); }
 .label-tag.hook.failed { background: var(--red-bg); color: var(--red); }
 .hook-spin { width: 9px; height: 9px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: hook-spin .8s linear infinite; display: inline-block; vertical-align: -1px; margin-left: 4px; }
