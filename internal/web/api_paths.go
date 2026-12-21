@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"hobstack/internal/config"
 	"hobstack/internal/store"
@@ -114,6 +115,10 @@ func (s *Server) resolveIn(folders []store.Folder, extra []string, raw string) (
 			return path, d, true
 		}
 	}
+	// the project's files and the files attached to tasks: "handoff.md" (an agent names what it attached by its name)
+	if path, ok := attachedFile(extra, rel); ok {
+		return stat(path)
+	}
 	// "Checkout.tsx" or "pages/Checkout.tsx": a single file in the project's list ends like this
 	want := filepath.ToSlash(rel)
 	match := ""
@@ -135,6 +140,44 @@ func (s *Server) resolveIn(folders []store.Folder, extra []string, raw string) (
 		return "", false, false
 	}
 	return stat(match)
+}
+
+// attachedFile: a relative path in the project's files (extra[0], as written) or, by its name, the newest file attached
+// to a task (extra[1]: <task id>/<16 hex>-<name>). Only regular files; nothing outside those two folders.
+func attachedFile(extra []string, rel string) (string, bool) {
+	if len(extra) > 0 && extra[0] != "" {
+		path := filepath.Join(extra[0], rel)
+		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
+			return path, true
+		}
+	}
+	if len(extra) < 2 || extra[1] == "" || strings.ContainsRune(rel, filepath.Separator) {
+		return "", false
+	}
+	tasks, err := os.ReadDir(extra[1])
+	if err != nil {
+		return "", false
+	}
+	best, bestTime := "", time.Time{}
+	for _, t := range tasks {
+		if !t.IsDir() {
+			continue
+		}
+		files, err := os.ReadDir(filepath.Join(extra[1], t.Name()))
+		if err != nil {
+			continue
+		}
+		for _, f := range files {
+			name := f.Name()
+			if len(name) <= 17 || name[16] != '-' || name[17:] != rel || !f.Type().IsRegular() {
+				continue
+			}
+			if info, err := f.Info(); err == nil && info.ModTime().After(bestTime) {
+				best, bestTime = filepath.Join(extra[1], t.Name(), name), info.ModTime()
+			}
+		}
+	}
+	return best, best != ""
 }
 
 // pathContext: the project and the agent's folder from chat (?agent / "agent" in body)
@@ -190,6 +233,8 @@ func (s *Server) checkPaths(w http.ResponseWriter, r *http.Request) {
 				if pid != p.ID {
 					res["project"] = pid // a file from a linked project: that project's explorer
 				}
+			} else if CanOpen(abs) {
+				res["open"] = true // not in the code viewer (the project's / tasks' files, ignored files): Open with its app
 			}
 		}
 		found[raw] = res
@@ -243,6 +288,7 @@ func (s *Server) revealPath(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Path  string `json:"path"`
 		Agent int64  `json:"agent"`
+		Open  bool   `json:"open"` // open the file with its app (only the safe types, CanOpen) instead of selecting it
 	}
 	if err := decode(r, &in); err != nil {
 		fail(w, err)
@@ -258,9 +304,12 @@ func (s *Server) revealPath(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found in the project folders")
 		return
 	}
-	if dir {
+	switch {
+	case dir:
 		err = s.opener.OpenFolder(abs)
-	} else {
+	case in.Open && CanOpen(abs):
+		err = s.opener.OpenFile(abs)
+	default:
 		err = s.opener.Reveal(abs)
 	}
 	if err != nil {

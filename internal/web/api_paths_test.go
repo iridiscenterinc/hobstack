@@ -3,9 +3,13 @@ package web
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"hobstack/internal/config"
 )
 
 // the paths from chat: which exist in the project (only those become links) and Show in Finder on them
@@ -126,5 +130,57 @@ func TestChatPathsLinkedAndRanges(t *testing.T) {
 	}
 	if _, ok := res.Found["Secret.php"]; ok {
 		t.Errorf("unlinked project file found: %s", raw)
+	}
+}
+
+// a name an agent gives in chat for a file it attached: the project's files, then the newest copy on a task; a click
+// opens such a file with its app ({open: true}), only for the safe types
+func TestChatPathsAttachedFiles(t *testing.T) {
+	e := setup(t)
+	fo := &fakeOpener{}
+	e.srv.SetOpener(fo)
+	p, _, _ := twoFolders(t, e)
+	base := "/api/projects/" + itoa(p.ID)
+	files := config.ProjectFilesDir(e.srv.dirs.Projects, p.ID)
+	tasks := config.ProjectTaskFilesDir(e.srv.dirs.Projects, p.ID)
+	write := func(path string, at time.Time) {
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		os.WriteFile(path, []byte("x"), 0o644)
+		os.Chtimes(path, at, at)
+	}
+	now := time.Now()
+	write(filepath.Join(files, "handoff.md"), now)
+	write(filepath.Join(tasks, "7", "0123456789abcdef-spec.md"), now.Add(-time.Hour))
+	write(filepath.Join(tasks, "9", "fedcba9876543210-spec.md"), now)
+	write(filepath.Join(tasks, "9", "fedcba9876543210-run.sh"), now)
+
+	code, raw := e.do(t, "POST", base+"/paths", map[string]any{"paths": []string{"handoff.md", "spec.md", "run.sh", "9/spec.md"}})
+	if code != http.StatusOK {
+		t.Fatalf("%d %s", code, raw)
+	}
+	var res struct {
+		Found map[string]struct {
+			Open bool  `json:"open"`
+			Fold int64 `json:"folder"`
+		} `json:"found"`
+	}
+	json.Unmarshal(raw, &res)
+	if !res.Found["handoff.md"].Open || !res.Found["spec.md"].Open {
+		t.Fatalf("attached files: %s", raw)
+	}
+	if r, ok := res.Found["run.sh"]; !ok || r.Open {
+		t.Fatalf("a script is found but never opened: %s", raw)
+	}
+	if _, ok := res.Found["9/spec.md"]; ok {
+		t.Fatalf("a task file by a path: %s", raw)
+	}
+
+	e.do(t, "POST", base+"/reveal", map[string]any{"path": "spec.md", "open": true})
+	e.do(t, "POST", base+"/reveal", map[string]any{"path": "run.sh", "open": true})
+	e.do(t, "POST", base+"/reveal", map[string]any{"path": "handoff.md"})
+	want := "file:" + filepath.Join(tasks, "9", "fedcba9876543210-spec.md") + "|reveal:" + filepath.Join(tasks, "9", "fedcba9876543210-run.sh") +
+		"|reveal:" + filepath.Join(files, "handoff.md")
+	if got := strings.Join(fo.calls, "|"); got != want {
+		t.Fatalf("calls:\n%s\nwant\n%s", got, want)
 	}
 }

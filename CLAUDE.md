@@ -418,8 +418,10 @@ Pictures in chat open in a modal (image-viewer.js: the arrows move between the p
 Open / Show in Finder / Download), not in another tab.
 Paths in chat messages (paths.js: in text and `code`, not in ``` blocks) become a link if they exist in the project: POST
 /api/projects/{id}/paths verifies them (absolute only in the project's folders and its files; relative to the agent's folder,
-then to the others; a name / a tail that matches a single file from the list; :line ignored), click = POST /reveal
-(the file selected in Finder / Explorer, a folder opens). A file from the code list (the /paths response has folder + file, web.codeRef)
+then to the others; a relative path in the project's files, or a bare name of a file attached to a task (the newest
+<task>/<16 hex>-<name>, web.attachedFile); a name / a tail that matches a single file from the list; :line ignored), click = POST /reveal
+(the file selected in Finder / Explorer, a folder opens; a file outside the code list of a CanOpen type has "open" in the /paths
+response, and its click sends {open: true}: it opens with its app, Cmd/Ctrl+click still reveals). A file from the code list (the /paths response has folder + file, web.codeRef)
 opens in the code explorer at the line from the path (Checkout.tsx:42 selected and centered; openCodeExplorer start / goTo);
 Cmd/Ctrl+click stays Show in Finder; folders and files outside the list still go to Finder. Ranges (:64-68) are recognized and
 selected. Paths are also searched in the linked projects, after the project's own (resolveIn, linkedFolders); a file from

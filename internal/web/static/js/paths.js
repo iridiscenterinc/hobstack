@@ -86,13 +86,16 @@ export function pathLinker(projectId, agentId, onCode) {
     span.setAttribute("role", "button");
     const code = onCode && info.file ? { project: info.project, folder: info.folder, path: info.file, ...linesOf(span.dataset.path) } : null;
     const finder = info.dir ? "Open this folder" : revealLabel();
-    span.title = code ? `Open in the code viewer (${isMac ? "\u2318-click" : "Ctrl+click"}: ${finder})` : finder;
+    const mod = isMac ? "\u2318-click" : "Ctrl+click";
+    // a file outside the code viewer (the project's or a task's files): a click opens it with its app, the modifier shows it
+    span.title = code ? `Open in the code viewer (${mod}: ${finder})` : info.open ? `Open (${mod}: ${finder})` : finder;
     const go = async (e) => {
       e.preventDefault();
       e.stopPropagation();
       if (code && !modKey(e)) { onCode(code); return; }
+      const open = !code && !!info.open && !modKey(e);
       try {
-        await api(`/api/projects/${projectId}/reveal`, { method: "POST", body: { path: span.dataset.path, agent: agentId() } });
+        await api(`/api/projects/${projectId}/reveal`, { method: "POST", body: { path: span.dataset.path, agent: agentId(), open } });
       } catch (err) { toast(err.message); }
     };
     span.addEventListener("click", go);

@@ -22,7 +22,9 @@ dropdown to switch to another agent. Pressing Enter on ⌘K with no match sends 
 - A chat run is read-only: the agent can look, check and answer, but changes are made on a task. When you ask for a
   change, the agent starts a task (it appears in Queued) and works there.
 - Short event rows (reports, approvals, send-backs) appear in chat; the full text is in the task's Conversation tab.
-- Paths in messages become links when the file exists; code files open in the code explorer.
+- Paths in messages become links when the file exists; code files open in the code explorer. A file an agent attached
+  (the project's files, a task's files: named by its name, e.g. handoff.md) opens with its app (Markdown in your editor);
+  ⌘-click shows it in Finder.
 - Questions an agent asks you are in Needs you, not in the chat.
 
 ## Common problems
