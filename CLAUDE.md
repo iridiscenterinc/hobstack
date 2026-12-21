@@ -958,11 +958,11 @@ meanwhile wait and all go into the next run's turn (also after a failed or stopp
 too long"). --resume of the saved session only while its system_hash matches the current system prompt; the mode goes in the turn ("The user is on:
 <route> (<project> › <section> › T-N…)", "Mode: …"), so changing it keeps the session. The account's env comes from Settings → Assistant; a sign-in
 failure or a missing claude becomes an event row and status.error with the way to fix it, nothing else pauses. The cost goes only into the assistant's
-spend (never a project's Total cost). Context limit: app.json assistant.contextLimit (0 = 50K, appprefs.DefaultAssistantContext; -1 = never;
+spend (never a project's Total cost). Context limit: app.json assistant.contextLimit (0 = 150K, appprefs.DefaultAssistantContext; -1 = never;
 else 10000..1000000), Settings → Assistant "Start a fresh session after"; assistant_state.context_tokens (migration 063) keeps the last
 run's runner ContextTokens; past the limit finish drops the session and adds the event row "Context reached NK tokens; the next message
 starts a fresh session.", and a run that does not resume gets a recap of the last 6 visible messages (400 characters each) before its
-turn (Manager.recap); Status has context / contextLimit, drawn as the CONTEXT chip above the panel's compose row. Routes: GET /api/assistant {status, mode, prefs, spend, messages since chat_from}, POST /api/assistant/messages
+turn (Manager.recap); Status has context / contextLimit, drawn as a quiet ring in the panel's head (assistant.js drawContext: muted, amber from 80%, red at the limit; the numbers in its tooltip). Routes: GET /api/assistant {status, mode, prefs, spend, messages since chat_from}, POST /api/assistant/messages
 {text (max 8000), page} -> {message, status} (the status read after Send: a run that could not start is already working false + error; 503 after
 Manager.Close), POST /stop, POST /new-chat (409 only on assistant.ErrWorking), PUT /api/assistant/settings (publishes "settings" with the prefs + "status",
 so every open tab follows). The app event "assistant" on /api/events: message, status, settings, navigate {route, clientId} and bug_report {title, body,

@@ -225,8 +225,8 @@ export function assistantSettings() {
         ? el("option", { value: String(p.accountId) }, "(deleted account)") : null);
     account.value = String(p.accountId || 0);
 
-    // the context limit: -1 = never, 0 = the default (50K); a value set by hand elsewhere still shows
-    const limits = [[25000, "25K tokens"], [0, "50K tokens (default)"], [100000, "100K tokens"], [200000, "200K tokens"], [-1, "Never"]];
+    // the context limit: -1 = never, 0 = the default (150K); a value set by hand elsewhere still shows
+    const limits = [[50000, "50K tokens"], [100000, "100K tokens"], [0, "150K tokens (default)"], [200000, "200K tokens"], [-1, "Never"]];
     const cur = Number(p.contextLimit) || 0;
     const context = el("select", { class: "select-small", "aria-label": "Start a fresh session after", disabled: busy,
       onchange: (e) => put({ contextLimit: Number(e.target.value) }) },

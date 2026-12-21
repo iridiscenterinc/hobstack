@@ -610,16 +610,16 @@ func TestSettingsChangedPublishes(t *testing.T) {
 func TestContextLimitStartsFreshSession(t *testing.T) {
 	e := newEnv(t)
 	e.m.Send("first question", Page{})
-	e.f.finish(0, runner.Outcome{Status: "done", Result: "first answer", SessionID: "s-1", ContextTokens: 60_000})
+	e.f.finish(0, runner.Outcome{Status: "done", Result: "first answer", SessionID: "s-1", ContextTokens: 160_000})
 	st, _ := e.st.AssistantState()
 	if st.SessionID != "" || st.ContextTokens != 0 {
-		t.Fatalf("over the default 50K the session is dropped: %+v", st)
+		t.Fatalf("over the default 150K the session is dropped: %+v", st)
 	}
 	msgs := e.messages(t)
-	if last := msgs[len(msgs)-1]; last.Role != "event" || !strings.Contains(last.Text, "Context reached 60K tokens") {
+	if last := msgs[len(msgs)-1]; last.Role != "event" || !strings.Contains(last.Text, "Context reached 160K tokens") {
 		t.Fatalf("event row: %+v", last)
 	}
-	if s := e.m.Status(); s.Context != 0 || s.ContextLimit != 50_000 {
+	if s := e.m.Status(); s.Context != 0 || s.ContextLimit != 150_000 {
 		t.Fatalf("status: %+v", s)
 	}
 

@@ -2885,8 +2885,16 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 .hsa-chip:hover { color: var(--text); border-color: var(--muted); }
 .hsa-chip.unset { color: var(--amber); border-color: var(--amber-line); }
 /* the session's context against the fresh-session limit, right above the compose row */
-.hsa-context { display: flex; justify-content: flex-end; padding: 2px 12px 8px; flex: none; }
+/* the context ring in the head (assistant.js drawContext): quiet until it nears the limit */
+.hsa-context { display: grid; place-items: center; width: 30px; height: 30px; flex: none; cursor: default; opacity: .7; }
 .hsa-context:empty { display: none; }
+.hsa-context:hover { opacity: 1; }
+.hsa-ctx-track { fill: none; stroke: var(--line-2); stroke-width: 2; }
+.hsa-ctx-fill { fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
+.hsa-context.warn { opacity: 1; }
+.hsa-context.warn .hsa-ctx-fill { stroke: var(--amber); }
+.hsa-context.bad { opacity: 1; }
+.hsa-context.bad .hsa-ctx-fill { stroke: var(--red); }
 .hsa-icon-btn { width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 600 16px var(--sans);
   cursor: pointer; display: grid; place-items: center; list-style: none; flex: none; }
 .hsa-icon-btn::-webkit-details-marker { display: none; }

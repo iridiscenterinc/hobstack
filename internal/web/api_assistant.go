@@ -191,7 +191,7 @@ func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 		Effort    *string `json:"effort"`
 		AccountID *int64  `json:"accountId"`
 		Hidden    *bool   `json:"hidden"`
-		// -1 = never, 0 = the default (50K), else 10000..1000000 tokens
+		// -1 = never, 0 = the default (150K), else 10000..1000000 tokens
 		ContextLimit *int64 `json:"contextLimit"`
 	}
 	if err := decode(r, &in); err != nil {

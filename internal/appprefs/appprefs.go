@@ -76,7 +76,7 @@ type Assistant struct {
 }
 
 // DefaultAssistantContext: the context limit when Settings → Assistant has none.
-const DefaultAssistantContext = 50_000
+const DefaultAssistantContext = 150_000
 
 // ContextCap: the context limit in effect (0 = never start a fresh session by itself).
 func (a Assistant) ContextCap() int64 {

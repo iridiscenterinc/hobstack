@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { el, toast, contextChip } from "./ui.js";
+import { el, svg, toast } from "./ui.js";
 import { renderMarkdown, userText } from "./md.js";
 import { cachedProjects } from "./project-cache.js";
 import { pageContext, splitRoutes, isRoute, batchStatus, batchActions, clipValue } from "./assistant-logic.js";
@@ -191,11 +191,10 @@ function build() {
       el("h2", { class: "hsa-title" }, "Kai"),
       chip,
       el("span", { class: "grow" }),
-      menu, expandBtn, minBtn),
+      ctx, menu, expandBtn, minBtn),
     list,
     working,
     modeCard,
-    ctx,
     el("div", { class: "hsa-compose" }, input, sendBtn));
   const dot = el("span", { class: "hsa-unread", hidden: true, "aria-hidden": "true" });
   const button = el("button", { type: "button", class: "hs-assistant-button", "aria-label": "Ask Kai", title: "Ask Kai, the HobStack assistant",
@@ -295,8 +294,7 @@ function render() {
   chip.textContent = modeLabel(s.prefs.mode);
   chip.classList.toggle("unset", !s.prefs.mode);
   // the context of the session, against the limit after which a fresh session starts
-  s.ui.ctx.replaceChildren(contextChip(s.status.context, s.status.contextLimit, s.status.contextLimit,
-    "The conversation's context. Past the limit (Settings → Assistant) the next message starts a fresh session.") || "");
+  drawContext(s.ui.ctx, s.status.context, s.status.contextLimit);
 
   const rows = [];
   if (!s.messages.length) rows.push(emptyNode());
@@ -313,6 +311,24 @@ function render() {
   sendBtn.title = s.status.working ? "It answers after the current answer" : "";
   drawModes(modeCard);
   if (stick) scrollDown();
+}
+
+// drawContext: how full the conversation's context is, as a small ring in the panel's head (the numbers in its tooltip).
+// It stays quiet: muted until 80% of the limit, amber from there, red at the limit; nothing before the first answer.
+function drawContext(box, used, limit) {
+  if (!used) { box.replaceChildren(); return; }
+  const k = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : Math.round(n / 1000) + "K");
+  const f = limit > 0 ? Math.min(used / limit, 1) : 0;
+  const R = 6, C = 2 * Math.PI * R;
+  box.className = "hsa-context" + (f >= 1 ? " bad" : f >= 0.8 ? " warn" : "");
+  box.title = limit > 0
+    ? `Context ${k(used)} of ${k(limit)} tokens. Past it, the next message starts a fresh session with a short recap (Settings → Assistant).`
+    : `Context ${k(used)} tokens (no limit set in Settings → Assistant).`;
+  box.setAttribute("aria-label", box.title);
+  box.replaceChildren(svg("svg", { viewBox: "0 0 16 16", width: 16, height: 16, "aria-hidden": "true" },
+    svg("circle", { class: "hsa-ctx-track", cx: 8, cy: 8, r: R }),
+    limit > 0 ? svg("circle", { class: "hsa-ctx-fill", cx: 8, cy: 8, r: R, "stroke-dasharray": `${(f * C).toFixed(2)} ${C.toFixed(2)}`,
+      transform: "rotate(-90 8 8)" }) : null));
 }
 
 function emptyNode() {
