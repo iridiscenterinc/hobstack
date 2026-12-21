@@ -1,8 +1,8 @@
 # Chat with an agent
 Each agent has its own chat thread; you talk to a root lead to give goals and to any agent to ask or steer.
 
-Open it: click an agent on the top bar (the team avatars) or on the Team canvas (`#/p/{project}/team`); the panel on the
-right has **Chat** and **Details**. Pressing Enter on ⌘K with no match sends the text to the root lead.
+Open it: the root lead's chip on the top bar, or **Team ▾** next to it and pick an agent; the panel on the right has
+**Chat** and **Details**, and its head is a dropdown to switch to another agent. Pressing Enter on ⌘K with no match sends the text to the root lead.
 
 ## What you can do
 - Write a message; Attach files, paste images or files. **Ask for status** sends a short status question;
@@ -27,5 +27,5 @@ right has **Chat** and **Details**. Pressing Enter on ⌘K with no match sends t
 
 ## Common problems
 - "The team is paused: agents answer your messages but don't pick up tasks until you start it.": press Start team.
-- "Link the agent to message it": the agent is detached; link it on the canvas.
+- "Link the agent to message it": the agent is detached; link it on the canvas in Settings → Team.
 - The agent does not answer: look for a failed run note ("Cannot start <agent>: ...") and see Troubleshooting.

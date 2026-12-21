@@ -665,7 +665,7 @@ canvas over the page (z 25, under the modals), refitted, Esc exits.
 Done (two-row navigation, spec in docs/superpowers/specs/2026-11-29-hobstack-two-row-nav-design.md): the top bar
 (ui.topbar / ui.projectTopbar, --topbar-h 113px) has two rows on every page. Row 1: logo, project tabs, + (focuses the field), and on a
 project the team (the root lead first as a chip with idle / working / paused, then the avatars) and Start / Stop team; the update badge.
-Row 2 (a grid: left | center | right): the main nav, the breadcrumbs or the project's sections (Tasks, Team, Files, Memory, Map,
+Row 2 (a grid: left | center | right): the main nav, the breadcrumbs or the project's sections (Tasks, Files, Memory, Map,
 Brainstorm, Stats as one group), the shared field (omnibox.js, max 640 px, centered in the window while the sides fit) and the page's
 buttons at the right edge (Open, Instructions, + Task on a project; Open has "Code explorer" first, then, on a project with several folders, "Folder" (this project's folders as
 "<name> — <path with ~>"), then Open in Folder / Browser / Editor). The breadcrumbs, the status chips and
@@ -1000,6 +1000,13 @@ with projectId, no keys) and install_skill (skills/prepare github + skills/insta
 Always Proposed besides the first ones: new Library items, folder add / remove / path change. A task Kai creates has the history
 "Created by you (via Kai)": web.InternalDo marks its requests with a context value (viaKey, web.viaOf; a browser cannot set it),
 UserTaskInput.Via. InternalDo's timeout is 2 min (the MCP probe, the GitHub fetch). Not done: hooks, keys, linked projects, accounts.
+Done (team as dropdowns, the canvas in Settings): the project page has no Team section any more. Its canvas and the agent's
+details form are in Settings → Team (team-settings.js teamSettings, built when the tab first opens, above How the team works /
+Agent sessions and outside the project form; ?tab=team&agent=<id> selects an agent; the old #/p/<id>/team, /team/<agent> and
+/agent/<agent> addresses redirect there in app.js; New agent's breadcrumb / Cancel / save go there, the wizards land on the board).
+The agents are no longer listed side by side: row 1 has the root lead's chip and one "Team ▾" dropdown (.team-more: every agent,
+click = chat, working dot, Manage team…), and the chat panel's head is a dropdown (.agent-pick, .agent-pick-name) instead of the
+row of .strip-agent tabs; workspace.js closeMenus closes both on a press outside.
 Next (separate sub-projects, each with spec + plan):
 2. Library of agents reused between projects
 3. Live approvals (--permission-prompt-tool), global "Live activity" feed

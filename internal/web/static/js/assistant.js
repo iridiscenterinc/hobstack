@@ -69,7 +69,7 @@ function currentPage() {
   const project = pid ? (cachedProjects() || []).find((p) => p.id === pid) || null : null;
   const text = (sel) => document.querySelector(sel)?.textContent?.trim() || "";
   const taskRef = text(".modal-overlay .modal-head-main .task-id");
-  const agentName = text(".console:not([hidden]) .strip-agent.selected");
+  const agentName = text(".console:not([hidden]) .agent-pick-name");
   const itemName = text(".lib-item-title");
   return {
     ...pageContext(hash, {

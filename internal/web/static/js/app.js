@@ -118,7 +118,9 @@ const routes = [
   { pattern: /^#\/mod\/([a-z0-9-]+)\.([^/.]+)(?:\/(.*))?$/, view: (root, m) => modPageView(root, { slug: m[1], id: m[2], rest: m[3] || "" }) },
   { pattern: /^#\/settings(?:\/(\w+))?\/?$/, view: (root, m) => settingsView(root, m[1]) },
   { pattern: /^#\/new$/, view: (root) => newProjectView(root) },
-  { pattern: /^#\/p\/(\d+)\/edit(?:\?tab=(\w+))?$/, view: (root, m) => projectFormView(root, Number(m[1]), m[2]) },
+  // the team canvas moved from the project page to Settings → Team: the old addresses (team, team/<agent>, agent/<agent>) go there
+  { pattern: /^#\/p\/(\d+)\/(?:team|agent|echipa)(?:\/(\d+))?\/?$/, view: (root, m) => { location.replace(`#/p/${m[1]}/edit?tab=team${m[2] ? "&agent=" + m[2] : ""}`); } },
+  { pattern: /^#\/p\/(\d+)\/edit(?:\?tab=(\w+)(?:&agent=(\d+))?)?$/, view: (root, m) => projectFormView(root, Number(m[1]), m[2], m[3] ? Number(m[3]) : null) },
   { pattern: /^#\/p\/(\d+)\/agents\/new(?:\?parent=(\d+))?$/, view: (root, m) => newAgentView(root, Number(m[1]), m[2] ? Number(m[2]) : null) },
   {
     pattern: /^#\/p\/(\d+)(\/.*)?$/,

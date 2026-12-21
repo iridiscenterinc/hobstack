@@ -560,7 +560,7 @@ export async function setupView(root, id, target = null) {
     await api(`/api/projects/${project.id}/agents/setup`, { method: "POST", body: {
       setupId: session?.id, folderId: folder.id, updateContext: fm.updateCtx.checked, proposal,
     } });
-    location.hash = `#/p/${project.id}/team`;
+    location.hash = `#/p/${project.id}`;
   }
 
   if (id) {

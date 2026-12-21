@@ -1,13 +1,16 @@
 # Team and agents
 Each project has a team of Claude agents arranged as a tree: leads split the work, workers do it, reviewers check it.
 
-Open it: `#/p/{project}/team` (the Team section). One agent: `#/p/{project}/team/{agent}`. New agent: `#/p/{project}/agents/new`.
+Open it: the project's **Settings → Team** (`#/p/{project}/edit?tab=team`): the team canvas, and beside it the selected
+agent's details. One agent: `#/p/{project}/team/{agent}` (opens it there). New agent: `#/p/{project}/agents/new`.
+On the project page the team is a dropdown: the root lead's chip on the top bar, then **Team ▾** with every agent (click =
+chat) and **Manage team…**; the chat panel's head has the same dropdown to pick who you talk to.
 
 ## How the team works
 - A **root lead** has no lead above it and talks to you; it breaks your goals into tasks for its team.
 - Every other agent **Reports to** a lead. An agent with its own team is a sub-lead.
 - An agent may be **Reviewed by** another agent: finished work goes to the reviewer first, then to the lead.
-- A **detached** agent (no lead, not linked to You) does not work and gets no messages until you link it on the canvas.
+- A **detached** agent (no lead, not linked to You) does not work and gets no messages until you link it on the canvas (Settings → Team).
 - The canvas panel "How a task travels" shows the path for the selected agent.
 
 ## The canvas
@@ -37,5 +40,5 @@ project has Full autonomy.
 ## Common problems
 - "Delete" refused with task numbers: the agent still has open tasks; finish, reassign or delete them first.
   An agent with only finished tasks is kept as history and disappears from the team.
-- An agent never works: it may be detached ("Detached: not working. Link it on the canvas to You or to a lead.").
+- An agent never works: it may be detached ("Detached: not working. Link it to You or to a lead in Settings → Team.").
 - The name "You" is reserved.

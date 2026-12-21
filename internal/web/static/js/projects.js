@@ -7,6 +7,7 @@ import { libraryInstalls } from "./library-cards.js";
 import { ALL, savedCategory, saveCategory, loadCategories, categoryInput } from "./category.js";
 import { rememberProjects } from "./project-cache.js";
 import { confirmDialog } from "./dialog.js";
+import { teamSettings } from "./team-settings.js";
 
 export async function projectsView(root) {
   const [projects, setups] = await Promise.all([api("/api/projects"), api("/api/setup").catch(() => [])]);
@@ -409,7 +410,7 @@ const FORM_TABS = [["general", "General"], ["team", "Team"], ["links", "Linked p
   ["skills", "Skills", "skill"], ["mcp", "MCP servers", "mcp"], ["tools", "Tools", "tool"]];
 const FORM_PANES = ["general", "team", "links", "commands"];
 
-export async function projectFormView(root, id, startTab) {
+export async function projectFormView(root, id, startTab, startAgent = null) {
   // Hooks moved from these tabs to the project page (next to Memory): old links go there
   if (id && startTab === "hooks") { location.replace(`#/p/${id}/hooks`); return; }
   const p = id
@@ -488,6 +489,21 @@ export async function projectFormView(root, id, startTab) {
         "When an agent's chat session grows past this, it saves its lessons to memory and starts a new session.")));
   const linksPane = id ? el("div", { class: "form-pane" }, linksSection(id, p.links || [], category.input)) : null;
   const commandsPane = id ? el("div", { class: "form-pane" }, projectCommands(id)) : null;
+  // Settings → Team: the team canvas and the agent's form above the team's settings, outside the project form (the
+  // agent's form saves by itself). Built the first time the tab opens.
+  const teamTop = id ? el("div", { class: "team-set-wrap", hidden: true }) : null;
+  let teamView = null;
+  if (id) {
+    const select = tabs.select;
+    tabs.select = (key, push) => {
+      select(key, push);
+      teamTop.hidden = key !== "team";
+      if (key === "team" && !teamView) {
+        teamView = teamSettings(id, startAgent);
+        teamTop.append(teamView.el);
+      }
+    };
+  }
   if (id) {
     tabs.attach("general", generalPane);
     tabs.attach("team", teamPane);
@@ -502,6 +518,7 @@ export async function projectFormView(root, id, startTab) {
       el("button", { type: "submit", form: formId, class: "btn primary" }, id ? "Save" : "Create project")),
     el("div", { class: "page" + (id ? " instr-page" : "") },
       id && tabs.bar,
+      teamTop,
       el("form", { class: "form project-form", id: formId, onsubmit: save },
         generalPane, teamPane, linksPane, commandsPane),
       id && tabs.panels));
@@ -540,6 +557,7 @@ export async function projectFormView(root, id, startTab) {
       toast(err.message);
     }
   }
+  return () => teamView?.destroy();
 }
 
 // notifySwitch: the project's system notifications; saved immediately (like the star), not with the form.

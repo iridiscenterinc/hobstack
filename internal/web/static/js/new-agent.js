@@ -161,9 +161,9 @@ export async function newAgentView(root, projectId, parentHint) {
       note));
 
   root.append(
-    topbar([["Projects", "#/"], [p.name, `#/p/${projectId}`], ["Team", `#/p/${projectId}/team`], ["New agent", null]],
+    topbar([["Projects", "#/"], [p.name, `#/p/${projectId}`], ["Team", `#/p/${projectId}/edit?tab=team`], ["New agent", null]],
       el("span", { class: "grow" }),
-      el("a", { class: "btn ghost", href: `#/p/${projectId}/team` }, "Cancel"),
+      el("a", { class: "btn ghost", href: `#/p/${projectId}/edit?tab=team` }, "Cancel"),
       addBtn),
     el("div", { class: "page" }, form));
 
@@ -208,7 +208,7 @@ export async function newAgentView(root, projectId, parentHint) {
         parentId, reviewerId: reviewer.value ? Number(reviewer.value) : null, detached: parent.value === "none",
         folderId: folder && Number(folder.value) !== folders[0].id ? Number(folder.value) : null,
       }) });
-      location.hash = `#/p/${projectId}/team/${a.id}`;
+      location.hash = `#/p/${projectId}/edit?tab=team&agent=${a.id}`;
     } catch (err) {
       toast(err.message);
       addBtn.disabled = false;
