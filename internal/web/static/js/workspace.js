@@ -155,10 +155,10 @@ export async function workspaceView(root, projectId, route) {
         onclick: () => { openMenu.open = false; toggleExplorer(); } },
         "Code explorer", el("kbd", {}, shortcutLabel)),
       openBar));
-  // a press outside closes the open menus (Open, the team dropdowns)
+  // a press outside closes the open menus (Open, the chat panel's agent dropdown)
   const closeMenus = (e) => {
     if (!openMenu.contains(e.target)) openMenu.open = false;
-    for (const d of document.querySelectorAll("details.team-more[open], details.agent-pick[open]")) if (!d.contains(e.target)) d.open = false;
+    for (const d of document.querySelectorAll("details.agent-pick[open]")) if (!d.contains(e.target)) d.open = false;
   };
   document.addEventListener("pointerdown", closeMenus);
   let disposed = false; // the view was closed: we no longer open streams and no longer draw
@@ -243,7 +243,7 @@ export async function workspaceView(root, projectId, route) {
   taskSearch.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && taskSearch.value) { e.stopPropagation(); taskSearch.value = ""; state.query = ""; renderBoard(); }
   });
-  // the team on the top bar's first row: the root lead's chip, then a "Team" dropdown with every agent (click = chat)
+  // the team on the top bar's first row: the root lead's chip (click = chat)
   const teamBox = el("div", { class: "board-team", role: "group", "aria-label": "Team" });
   const teamActions = el("span", { class: "team-actions" }); // Start / Stop team, next to the team on row 1
   let teamKey = null; // what was drawn last time (the list stays open between refreshes)
@@ -814,8 +814,7 @@ export async function workspaceView(root, projectId, route) {
   }
 
   // renderTeamFaces: the team on the top bar's first row. The root lead comes first, as a chip with the team's state
-  // (idle / working / paused); then one "Team" dropdown with every agent (click = chat; the working ones marked) and
-  // Manage team (Settings → Team). Redrawn only when the team changes.
+  // (idle / working / paused); the other agents are reached from the chat panel's dropdown. Redrawn only when it changes.
   function renderTeamFaces(list) {
     const working = (a) => (a.status || "").toLowerCase() === "working";
     const rootId = firstRootId();
@@ -839,25 +838,8 @@ export async function workspaceView(root, projectId, route) {
               fill: "none", stroke: "currentColor", "stroke-width": "1.4", "stroke-linejoin": "round" })),
           "Chat"));
     }
-    const busy = agents.filter(working).length;
-    const wasOpen = !!teamBox.querySelector(".team-more[open]");
-    const more = el("details", { class: "menu team-more" },
-      el("summary", { class: "team-more-btn", title: "The team", "aria-label": `Team: ${agents.length} agents` },
-        "Team", el("span", { class: "team-more-count" }, String(agents.length)),
-        busy ? el("span", { class: "dot working", title: `${busy} working` }) : null,
-        el("span", { class: "agent-pick-caret", "aria-hidden": "true" }, "▾")),
-      el("div", { class: "menu-panel filter-panel" },
-        el("span", { class: "menu-label" }, "Chat with"),
-        agents.map((a) => el("button", {
-          type: "button", class: "filter-item", title: `Chat with ${a.name}`,
-          onclick: () => { more.open = false; openAgent(a.id, "chat"); },
-        }, avatar(a.name, kindOf(a), 22),
-          el("span", { class: "grow agent-pick-row" }, el("span", {}, a.name), a.role ? el("span", { class: "agent-pick-role" }, a.role) : null),
-          working(a) ? el("span", { class: "dot working", title: "Working" }) : null)),
-        el("a", { class: "filter-item agent-pick-manage", href: `#/p/${projectId}/edit?tab=team` }, "Manage team…")));
-    teamBox.replaceChildren(...(chip ? [chip] : []), more);
-    if (wasOpen) more.open = true; // redrawn while it was open (e.g. an agent started working)
-    teamBox.hidden = !agents.length;
+    teamBox.replaceChildren(...(chip ? [chip] : []));
+    teamBox.hidden = !chip;
   }
 
   // newTaskFromTop: "+ Task" from the top bar (or "+ Add a task" from a column): the New task window,

@@ -1,8 +1,8 @@
 # Chat with an agent
 Each agent has its own chat thread; you talk to a root lead to give goals and to any agent to ask or steer.
 
-Open it: the root lead's chip on the top bar, or **Team ▾** next to it and pick an agent; the panel on the right has
-**Chat** and **Details**, and its head is a dropdown to switch to another agent. Pressing Enter on ⌘K with no match sends the text to the root lead.
+Open it: the root lead's chip on the top bar; the panel on the right has **Chat** and **Details**, and its head is a
+dropdown to switch to another agent. Pressing Enter on ⌘K with no match sends the text to the root lead.
 
 ## What you can do
 - Write a message; Attach files, paste images or files. **Ask for status** sends a short status question;

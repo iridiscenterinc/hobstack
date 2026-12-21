@@ -1006,9 +1006,9 @@ sessions and outside the project form); the ⚙ at a node's bottom right (canvas
 the agent's settings (agent.js agentEditor) in a window (.agent-modal; Esc / outside / x ask before dropping unsaved changes;
 a new agent from the canvas opens it); ?tab=team&agent=<id> opens that agent's window; the old #/p/<id>/team, /team/<agent> and
 /agent/<agent> addresses redirect there in app.js; New agent's breadcrumb / Cancel / save go there, the wizards land on the board).
-The agents are no longer listed side by side: row 1 has the root lead's chip and one "Team ▾" dropdown (.team-more: every agent,
-click = chat, working dot, Manage team…), and the chat panel's head is a dropdown (.agent-pick, .agent-pick-name) instead of the
-row of .strip-agent tabs; workspace.js closeMenus closes both on a press outside.
+The agents are no longer listed side by side: row 1 has only the root lead's chip (no avatars, no team dropdown), and the chat
+panel's head is a dropdown (.agent-pick, .agent-pick-name: every agent, working dot, "?" when it asks, Manage team…) instead of the
+row of .strip-agent tabs; workspace.js closeMenus closes it on a press outside.
 Next (separate sub-projects, each with spec + plan):
 2. Library of agents reused between projects
 3. Live approvals (--permission-prompt-tool), global "Live activity" feed
