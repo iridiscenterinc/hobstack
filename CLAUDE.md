@@ -864,7 +864,10 @@ Done (your turn on the card): a task card that waits on the user has an amber ba
 the title; it replaces the status line) and these cards come first in their column (the rest keep the most-recent order).
 your-turn-logic.js (tested) yourTurn picks the most urgent: an open question on the task ("<agent> asks you"), access requests
 on it ("Approve a request"), the user's decision in Review (userDecides), steps left (fillIns, "N steps left for you"), a Review
-that waits on "you" (stageName); yoursFirst is the stable sort used in renderBoard.
+that waits on "you" (stageName); yoursFirst is the stable sort used in renderBoard. A task whose turn is a question, a decision,
+steps or a review (inNeeds: everything but access) is drawn in the Needs you column instead of its own (workspace.js needsTasks,
+movedToNeeds, counted in the column's total); its ask_user question and its To fill in card are no longer drawn there (they are
+answered / ticked in the task modal); "Mark all done" still counts every fill-in. Chat questions and access requests stay cards.
 Done (task summary, spec in docs/superpowers/specs/2026-12-10-hobstack-task-summary-design.md): every task carries short fields
 for the user (migration 054: tasks.goal, done_when, outcome, verified, not_done, done_met; store/task_summary.go CleanBrief / CleanReport
 with the limits goal 120, outcome 160, lists max 5 x 120). create_task / start_task require goal + done_when (mcp.TaskBrief), report_done

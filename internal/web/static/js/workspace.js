@@ -39,7 +39,7 @@ import { modsEvent, projectTabLinks, projectTabView, needsSlot, onPlacesChange }
 import { modRoute, splitTaskParam } from "./mods-logic.js";
 import { confirmDialog } from "./dialog.js";
 import { waitingLine, waitingTag } from "./waiting-logic.js";
-import { yourTurn, yoursFirst } from "./your-turn-logic.js";
+import { yourTurn, yoursFirst, inNeeds } from "./your-turn-logic.js";
 
 // long chat messages are shown collapsed: the visible lines (user message / agent code block)
 const USER_LINES = 10;
@@ -215,10 +215,13 @@ export async function workspaceView(root, projectId, route) {
   const workReqList = el("div", { class: "needs-work-requests" });
   const libraryList = el("div", { class: "needs-library" });
   const accountList = el("div", { class: "needs-account" });
+  // the task cards that wait on the user (a question on the task, a decision, steps to tick): drawn here instead of in
+  // their own column (renderBoard); a click opens the task, where the answer goes
+  const needsTasks = el("div", { class: "needs-tasks col-cards" });
   // the mods' blocks at the end (mods.js): they show the column even with nothing else, but do not count
   const modNeeds = needsSlot(() => state.project, () => { if (!gone()) renderNeeds(); });
   const needsBox = el("section", { class: "needs-you", "aria-live": "polite", hidden: true },
-    needsTitle, accountList, questionsBox, fillList, stuckList, accessList, agentReqList, mcpReqList, hookReqList, modReqList, workReqList, libraryList, modNeeds.el);
+    needsTitle, accountList, needsTasks, questionsBox, fillList, stuckList, accessList, agentReqList, mcpReqList, hookReqList, modReqList, workReqList, libraryList, modNeeds.el);
   // the ages of the blocked tasks ("N min") update every minute,
   // without redrawing the boxes
   const agesTimer = setInterval(() => refreshStuckAges(needsBox), 60000);
@@ -573,18 +576,33 @@ export async function workspaceView(root, projectId, route) {
   // always; the questions and blocked tasks are each redrawn only when
   // their set changes: frequent reloads (SSE) would erase the answer you are typing.
   let lastNeedsTotal = null; // the Needs you count last drawn (null before the first draw)
+  // turnOf: what a task waits for from the user (your-turn-logic.js), with who a Review waits on
+  function turnOf(t, byId) {
+    const who = byId.get(t.assigneeId);
+    return yourTurn(t, state.project, t.status === "review" ? stageName(t, who, byId) : null);
+  }
+
+  // movedToNeeds: the ids of the open tasks whose card sits in Needs you (inNeeds), whatever the board's filter
+  function movedToNeeds() {
+    const byId = new Map(state.project.agents.map((a) => [a.id, a]));
+    return new Set(state.project.tasks.filter((t) => t.status !== "done" && t.status !== "archived" && inNeeds(turnOf(t, byId))).map((t) => t.id));
+  }
+
   function renderNeeds() {
-    const questions = state.project.questions || [];
+    const moved = movedToNeeds();
+    // a question on a task that moved is answered in the task window; the card shows only the chat questions
+    const questions = (state.project.questions || []).filter((q) => !q.taskId || !moved.has(q.taskId));
     const stuck = state.project.stuck || [];
     const access = state.project.access || [];
     const agentReqs = state.project.agentRequests || [];
     const workReqs = state.project.workRequests || [];
-    const fills = state.project.fillIns || [];
+    const allFills = state.project.fillIns || [];
+    const fills = allFills.filter((f) => !moved.has(f.taskId)); // the moved ones are ticked in the task window
     const proposals = state.project.libraryProposals || [];
     const mcpReqs = state.project.mcpRequests || [];
     const modReqs = state.project.modRequests || [];
     const hookReqs = state.project.hookRequests || [];
-    const total = modReqs.length + hookReqs.length + mcpReqs.length + proposals.length + questions.length + fills.length + stuck.length + access.length + agentReqs.length + workReqs.length + (state.project.accountError ? 1 : 0);
+    const total = moved.size + modReqs.length + hookReqs.length + mcpReqs.length + proposals.length + questions.length + fills.length + stuck.length + access.length + agentReqs.length + workReqs.length + (state.project.accountError ? 1 : 0);
     needsTitle.replaceChildren(el("span", {}, "Needs you"), el("span", { class: "col-count" }, total));
     // the bell on the top bar counts the same lists: re-read it now, not at its next 15 s tick
     if (lastNeedsTotal !== null && total !== lastNeedsTotal) refreshNeedsBell();
@@ -595,10 +613,11 @@ export async function workspaceView(root, projectId, route) {
       questionsKey = qKey;
       questionsBox.replaceChildren(...questions.map(questionNode)); // native replaceChildren does not flatten arrays
     }
-    const fKey = fills.map((f) => f.taskId + ":" + f.open).join(",");
+    // "N tasks to fill in · Mark all done" still counts every task with steps left, moved ones included
+    const fKey = allFills.map((f) => f.taskId + ":" + f.open).join(",") + "|" + fills.map((f) => f.taskId).join(",");
     if (fKey !== fillKey) {
       fillKey = fKey;
-      fillList.replaceChildren(fills.length > 1 ? fillAllBar(fills) : "", ...fills.map(fillNode));
+      fillList.replaceChildren(allFills.length > 1 ? fillAllBar(allFills) : "", ...fills.map(fillNode));
     }
     const sKey = stuck.map((s) => s.taskId).join(",");
     if (sKey !== stuckKey) {
@@ -932,6 +951,10 @@ export async function workspaceView(root, projectId, route) {
       return "c" + COLUMNS.findIndex((c) => c.statuses.includes(t.status));
     };
     for (const g of groups) g.key = colKey(g.root);
+    // a task that waits on the user (a question, a decision, steps) is drawn in Needs you, not in its column
+    const moved = movedToNeeds();
+    for (const g of groups) if (g.root.status !== "done" && moved.has(g.root.id)) g.key = "needs";
+    needsTasks.replaceChildren(...groups.filter((g) => g.key === "needs").map((g) => groupCard(g, byId)));
     const inCol = (key) => groups.filter((g) => g.key === key);
     count.textContent = p.total ? `${p.done} of ${p.total} done` : "No tasks yet";
     // replaceChildren does not ignore false (el() does): we filter ourselves

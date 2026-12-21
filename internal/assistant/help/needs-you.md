@@ -5,18 +5,21 @@ Where: the first column of the board (`#/p/{project}/tasks`), the "N need you" b
 the top bar, which gathers every project (one-click actions or Open).
 
 On the board, a task card that waits on you has an amber band at its top saying what to do ("<agent> asks you",
-"Approve a request", "Your call: accept or send back", "N steps left for you", "Waiting for your review"), and these
-cards come first in their column.
+"Your call: accept or send back", "N steps left for you", "Waiting for your review", "Approve a request"). A task with
+a question, a decision or steps for you moves its card into Needs you (out of In progress or Review): click it and act
+in the task window (the question box, Accept / Send back, the steps). A task with an access request stays in its column,
+first, and the request's card is in Needs you.
 
 ## What can appear
-- **A question** from an agent (ask_user): pick an option or write "Your answer", then Send, or Dismiss. A question
-  on a task is answered in the task window; a question asked in chat becomes a Queued task when you answer it.
+- **A question** from an agent (ask_user) asked in chat: pick an option or write "Your answer", then Send, or Dismiss;
+  answering it makes a Queued task. A question on a task shows as that task's card ("<agent> asks you"); open it and
+  answer in the task window.
 - **A task to decide** (Review): "Your call: accept or send back". Open it and use Accept or Send back.
 - **A blocked task**: open it; Accept or Unblock.
 - **A task nobody moves** (after about 5 minutes): "in progress but nothing is running" or "waiting for <agent> to
   decide", with Nudge again and Open <agent>.
-- **To fill in**: a finished task with steps left for you; tick them. With several, "N tasks to fill in" has
-  Mark all done.
+- **To fill in**: a task with steps left for you shows as its card; tick them in the task window. With several,
+  "N tasks to fill in" has Mark all done.
 - **A command** an agent wanted to run (COMMAND or COMMAND · ASK): Allow "<prefix>" on T-N (or in this chat),
   Allow "<prefix>" in this project, Block, Dismiss. See Command rules.
 - **Package installs**: Allow package installs for <agent>, Open <agent>, Dismiss.

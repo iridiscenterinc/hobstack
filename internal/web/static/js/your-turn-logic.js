@@ -23,6 +23,13 @@ export function yourTurn(t, project, reviewer) {
   return null;
 }
 
+// inNeeds: the task's card moves from its column into Needs you, because the task window has all it takes to act:
+// the question box, Accept / Send back with the decisions, the steps to tick. An access request stays a card in
+// Needs you (its Allow / Block buttons are there) and the task keeps its band in its own column.
+export function inNeeds(turn) {
+  return !!turn && turn.kind !== "access";
+}
+
 // yoursFirst: a stable sort that puts the groups whose card waits on the user first, keeping the order otherwise.
 export function yoursFirst(groups, isYours) {
   return groups.map((g, i) => [g, isYours(g) ? 0 : 1, i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]);

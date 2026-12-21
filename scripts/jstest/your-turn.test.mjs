@@ -1,7 +1,7 @@
 // Tests for the "your turn" band on board cards. Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { yourTurn, yoursFirst } from "../../internal/web/static/js/your-turn-logic.js";
+import { yourTurn, yoursFirst, inNeeds } from "../../internal/web/static/js/your-turn-logic.js";
 
 const t = (o = {}) => ({ id: 7, status: "review", ...o });
 
@@ -42,4 +42,10 @@ test("a done task never asks", () => {
 test("yours first, the rest keep their order", () => {
   const gs = [1, 2, 3, 4, 5].map((n) => ({ n }));
   assert.deepEqual(yoursFirst(gs, (g) => g.n === 2 || g.n === 5).map((g) => g.n), [2, 5, 1, 3, 4]);
+});
+
+test("what moves the card into Needs you", () => {
+  assert.equal(inNeeds(null), false);
+  assert.equal(inNeeds({ kind: "access" }), false);
+  for (const kind of ["question", "decide", "fill", "review"]) assert.equal(inNeeds({ kind }), true, kind);
 });
