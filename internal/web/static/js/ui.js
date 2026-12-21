@@ -166,9 +166,17 @@ const MENU_ICONS = {
   mods: ["M2.5 2.5h4.5v4.5h-4.5z", "M9 2.5h4.5v4.5h-4.5z", "M2.5 9h4.5v4.5h-4.5z", "M11.25 9.2v4.1M9.2 11.25h4.1"],
   feedback: ["M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"],
   bug: ["M5.5 6.5a2.5 2.5 0 0 1 5 0v3.5a2.5 2.5 0 0 1-5 0z", "M6.5 4.3l-1-1.3M9.5 4.3l1-1.3M5.5 8H3M13 8h-2.5M5.5 11l-2 1.5M10.5 11l2 1.5M8 6.5v6"],
-  settings: ["M8 5.6a2.4 2.4 0 1 0 0 4.8a2.4 2.4 0 1 0 0-4.8z",
-    "M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M3.4 12.6l1.3-1.3M11.3 4.7l1.3-1.3"],
+  // a cog: 8 teeth (outer radius 6.4, inner 4.9) around a 2.2 hole
+  settings: ["M12.53 6.12L12.69 6.57L14.28 6.78L14.28 9.22L12.69 9.43L12.53 9.88L12.33 10.3L13.31 11.58L11.58 13.31L10.3 12.33L9.88 12.53L9.43 12.69L9.22 14.28L6.78 14.28L6.57 12.69L6.12 12.53L5.7 12.33L4.42 13.31L2.69 11.58L3.67 10.3L3.47 9.88L3.31 9.43L1.72 9.22L1.72 6.78L3.31 6.57L3.47 6.12L3.67 5.7L2.69 4.42L4.42 2.69L5.7 3.67L6.12 3.47L6.57 3.31L6.78 1.72L9.22 1.72L9.43 3.31L9.88 3.47L10.3 3.67L11.58 2.69L13.31 4.42L12.33 5.7z",
+    "M8 5.8a2.2 2.2 0 1 0 0 4.4a2.2 2.2 0 1 0 0-4.4z"],
 };
+
+// menuIcon: one of the 16 px MENU_ICONS as an svg (decorative: the control around it carries the label)
+export function menuIcon(kind, cls = "btn-icon") {
+  return svg("svg", { class: cls, width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor",
+    "stroke-width": 1.4, "stroke-linejoin": "round", "stroke-linecap": "round", "aria-hidden": "true" },
+    MENU_ICONS[kind].map((d) => svg("path", { d })));
+}
 
 // sideMenu: the main menu as a block of row 1 (nav.side-menu). Hidden by default; layouts.css shows it at the
 // bottom of the sidebar when the theme asks for it (html[data-menu="side"] with nav side / rail), and then row 2's

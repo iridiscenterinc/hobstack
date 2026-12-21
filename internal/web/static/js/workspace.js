@@ -7,7 +7,7 @@ import { pathLinker } from "./paths.js";
 import { mcpRequestBox } from "./mcp-requests.js";
 import { hookRequestBox } from "./hook-requests.js";
 import { modRequestBox } from "./mods-install.js";
-import { el, svg, avatar, toast, clock, kindOf, agentBody, field, projectTopbar, contextChip, effortLabel } from "./ui.js";
+import { el, svg, avatar, toast, clock, kindOf, agentBody, field, projectTopbar, contextChip, effortLabel, menuIcon } from "./ui.js";
 import { teamCanvas } from "./canvas.js";
 import { agentEditor, editableKey } from "./agent.js";
 import { liveRenderer } from "./live.js";
@@ -853,7 +853,8 @@ export async function workspaceView(root, projectId, route) {
         teamActions,
         omni: () => (gone() ? null : omniCtx),
         right: [openMenu,
-          el("a", { class: "btn ghost", href: `#/p/${projectId}/edit`, title: "Goal, shared context, folders, linked projects" }, "Settings"),
+          el("a", { class: "btn ghost btn-with-icon", href: `#/p/${projectId}/edit`, title: "Goal, shared context, folders, linked projects" },
+            menuIcon("settings"), "Settings"),
           el("button", { type: "button", class: "btn primary", onclick: newTaskFromTop }, "+ Task")],
       }));
     }
