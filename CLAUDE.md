@@ -500,7 +500,10 @@ delay on move / resize / zoom). main.openUI decides window or browser; a second 
 the Dock icon comes from Info.plist in HobStack.app, and outside the bundle (local build, tar.gz) from dockicon.png
 (NSApp.applicationIconImage, hsSetDockIcon); the menus HobStack / Edit / View (zoom only: no Reload / Back / Forward, no swipe gestures) / Window, confirm / alert / prompt as sheets, NSOpenPanel for
 input file, other origins and target=_blank in the system browser; when closed it hides (the page stays), leaves the Dock; a click on the Dock
-reopens it; Quit from the Dock / logout = a clean stop (NSTerminateLater). The UI knows about the window through window.hobstackApp: a[download]
+reopens it; Quit from the Dock / logout = a clean stop (NSTerminateLater). Outside the bundle macOS names the app after the
+executable file (Mission Control, Cmd+Tab; setProcessName and an embedded __info_plist do not change it, verified), so
+scripts/build.sh on macOS writes the local build as ./HobStack (removing the old file first: a rename over "hobstack" keeps
+the lowercase name; ./hobstack still runs it, the file system ignores case). The UI knows about the window through window.hobstackApp: a[download]
 goes through POST /api/app/download (the server calls its handler, ~/Downloads, "name (2).ext") + /api/app/reveal.
 Done (own window on Windows, plan in docs/superpowers/plans/2026-11-19-hobstack-app-window-windows.md): a Win32
 window + WebView2 through github.com/wailsapp/go-webview2 (pure Go, the release stays CGO_ENABLED=0; cmd/hobstack/window_windows.go),

@@ -8,6 +8,7 @@
 foreman.exe
 *.exe
 /hobstack
+/HobStack
 /hobstack.prev
 /hobstack-*
 hobstack.exe

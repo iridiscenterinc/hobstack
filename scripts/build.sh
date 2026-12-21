@@ -5,5 +5,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version="$(git describe --tags --always --dirty 2>/dev/null || echo dev)"
 version="${version#v}"
-go build -ldflags "-X hobstack/internal/config.Version=${version}" -o "${1:-hobstack}" ./cmd/hobstack
-echo "built ${1:-hobstack} ${version}"
+out="${1:-hobstack}"
+# On macOS a binary run outside HobStack.app is shown by its file name (Mission Control, Cmd+Tab, the Dock): name it
+# HobStack. The file system ignores case, so ./hobstack keeps working, but writing over an existing "hobstack" would
+# keep the old spelling: the old file is removed first (a running instance keeps its copy).
+if [ -z "${1:-}" ] && [ "$(uname -s)" = "Darwin" ]; then
+  out="HobStack"
+  rm -f "$out"
+fi
+go build -ldflags "-X hobstack/internal/config.Version=${version}" -o "$out" ./cmd/hobstack
+echo "built ${out} ${version}"
