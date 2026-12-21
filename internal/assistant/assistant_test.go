@@ -232,7 +232,7 @@ func TestRunArgs(t *testing.T) {
 			t.Errorf("built-in tool allowed: %s", a)
 		}
 	}
-	if len(set.Permissions.Allow) != 8 {
+	if len(set.Permissions.Allow) != len(toolNames)+len(changeTools) {
 		t.Errorf("allow = %v", set.Permissions.Allow)
 	}
 	for _, d := range []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Skill", "ToolSearch"} {
@@ -287,17 +287,21 @@ func TestRunEnvFromAccount(t *testing.T) {
 
 func TestTurnHasPageAndMode(t *testing.T) {
 	page := Page{Route: "#/p/3/tasks", ProjectName: "SelfAWB", Section: "Tasks", TaskRef: "T-9", ProjectID: 3}
-	got := turn(page, "", []store.AssistantMessage{{Role: "user", Text: "why is it stuck?"}})
+	got := turn(page, "", []string{"#4 Update Shop: the user applied it."}, []store.AssistantMessage{{Role: "user", Text: "why is it stuck?"}})
 	for _, want := range []string{
 		"The user is on: #/p/3/tasks (SelfAWB › Tasks › T-9)",
-		"Mode: not chosen: you may answer and guide; changes are not available yet",
+		"Mode: not chosen (every change waits for the user's Apply)",
+		"Since your last turn:\n- #4 Update Shop: the user applied it.",
 		"why is it stuck?",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
 	}
-	got = turn(Page{Route: "#/library"}, "mixed", []store.AssistantMessage{{Text: "alpha-msg"}, {Text: "beta-msg"}})
+	got = turn(Page{Route: "#/library"}, "mixed", nil, []store.AssistantMessage{{Text: "alpha-msg"}, {Text: "beta-msg"}})
+	if strings.Contains(got, "Since your last turn") {
+		t.Errorf("notes without notes: %s", got)
+	}
 	if !strings.Contains(got, "Mode: mixed") || !strings.Contains(got, "The user is on: #/library") {
 		t.Errorf("turn: %s", got)
 	}

@@ -7,8 +7,9 @@ type AssistantMessage struct {
 	ID        int64     `json:"id"`
 	Role      string    `json:"role"` // "user" | "assistant" | "event"
 	Text      string    `json:"text"`
-	Page      string    `json:"page"`  // JSON of the page the user was on; user rows only
-	RunID     string    `json:"runId"` // the run that wrote it, if any
+	Page      string    `json:"page"`              // JSON of the page the user was on; user rows only
+	RunID     string    `json:"runId"`             // the run that wrote it, if any
+	BatchID   int64     `json:"batchId,omitempty"` // role "batch": the change card it shows
 	CreatedAt time.Time `json:"createdAt"`
 }
 
@@ -26,8 +27,8 @@ type AssistantState struct {
 // AddAssistantMessage saves a message and sets its ID and CreatedAt.
 func (s *Store) AddAssistantMessage(m *AssistantMessage) error {
 	ts := now()
-	res, err := s.db.Exec(`INSERT INTO assistant_messages (role, text, page, run_id, created_at) VALUES (?, ?, ?, ?, ?)`,
-		m.Role, m.Text, m.Page, m.RunID, ts)
+	res, err := s.db.Exec(`INSERT INTO assistant_messages (role, text, page, run_id, batch_id, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		m.Role, m.Text, m.Page, m.RunID, m.BatchID, ts)
 	if err != nil {
 		return err
 	}
@@ -40,7 +41,7 @@ func (s *Store) AddAssistantMessage(m *AssistantMessage) error {
 
 // AssistantMessages returns the newest `limit` messages with id >= fromID, oldest first.
 func (s *Store) AssistantMessages(fromID int64, limit int) ([]AssistantMessage, error) {
-	rows, err := s.db.Query(`SELECT id, role, text, page, run_id, created_at FROM
+	rows, err := s.db.Query(`SELECT id, role, text, page, run_id, batch_id, created_at FROM
 		(SELECT * FROM assistant_messages WHERE id >= ? ORDER BY id DESC LIMIT ?) ORDER BY id`, fromID, limit)
 	if err != nil {
 		return nil, err
@@ -50,7 +51,7 @@ func (s *Store) AssistantMessages(fromID int64, limit int) ([]AssistantMessage, 
 	for rows.Next() {
 		var m AssistantMessage
 		var created string
-		if err := rows.Scan(&m.ID, &m.Role, &m.Text, &m.Page, &m.RunID, &created); err != nil {
+		if err := rows.Scan(&m.ID, &m.Role, &m.Text, &m.Page, &m.RunID, &m.BatchID, &created); err != nil {
 			return nil, err
 		}
 		m.CreatedAt = parseTime(created)

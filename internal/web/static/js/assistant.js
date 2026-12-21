@@ -2,14 +2,15 @@ import { api } from "./api.js";
 import { el, toast, contextChip } from "./ui.js";
 import { renderMarkdown, userText } from "./md.js";
 import { cachedProjects } from "./project-cache.js";
-import { pageContext, splitRoutes, isRoute } from "./assistant-logic.js";
+import { pageContext, splitRoutes, isRoute, batchStatus, batchActions, clipValue } from "./assistant-logic.js";
 import { openFeedback } from "./feedback.js";
 
 // assistant.js: Kai, HobStack's own assistant (spec docs/superpowers/specs/2026-12-16-hobstack-assistant-design.md).
 // The ✦ button at the bottom right of every page (.hs-assistant-button) opens a floating chat panel
 // (.hs-assistant-panel); ⌘K's "Ask Kai" row opens it with the question already sent (openAssistant).
-// The answers come through the app-level stream (/api/events, type "assistant": message / status / navigate /
-// bug_report); app.js routes them to assistantEvent. Both class names are part of the themes' stable contract.
+// The answers come through the app-level stream (/api/events, type "assistant": message / status / batch / navigate /
+// bug_report); app.js routes them to assistantEvent. A change Kai makes is a card in the chat (a "batch" row): Apply /
+// Drop while it waits for the user, Undo once applied (internal/assistant/changes.go). Both class names are part of the themes' stable contract.
 
 const STORE_KEY = "hobstack-assistant"; // {open, expanded}
 const CLIENT_KEY = "hobstack-client-id"; // this tab's id: open_page / draft_bug_report act only in the tab that asked
@@ -17,11 +18,13 @@ const CLIENT_KEY = "hobstack-client-id"; // this tab's id: open_page / draft_bug
 // MODES: the three ways the assistant may act; the texts are the spec's, shared with Settings → Assistant
 export const MODES = [
   ["ask", "Ask me every time", "Every change is proposed first; nothing changes until you Apply."],
-  ["mixed", "Mixed", "Opening pages and reading happen directly; configuration changes are proposed."],
+  ["mixed", "Mixed", "New tasks and Start / Stop team happen directly; configuration changes are proposed."],
   ["direct", "Direct", "What you ask happens directly."],
 ];
-// MODES_NOW: the line under the modes (first-use card, Settings → Assistant): phase 1 has no change tools yet
-export const MODES_NOW = "For now I guide you and open pages; making changes for you comes in a later version.";
+// MODES_NOW: the line under the modes (first-use card, Settings → Assistant): what Kai can change, and what always asks
+export const MODES_NOW = "I can change projects' settings, agents, columns, recurring tasks, folders, Library items (and add new " +
+  "MCP servers and skills), tasks and start / stop teams. Full autonomy, new or turned-on Library items and folders always ask you first; " +
+  "keys and Claude accounts stay with you.";
 export const modeLabel = (m) => MODES.find(([k]) => k === m)?.[1] || "Mode not chosen";
 
 const s = {
@@ -30,6 +33,7 @@ const s = {
   status: { working: false, error: "", mode: "" },
   prefs: {},
   messages: [],      // the visible conversation, oldest first
+  batches: new Map(), // change cards by id (the "batch" rows), as the server last sent them
   ids: new Set(),    // message ids already drawn (the POST answer and the stream both bring a user row)
   local: [],         // rows shown only in this tab (pages opened), never saved
   unread: false,
@@ -97,6 +101,7 @@ async function load() {
   s.spend = d.spend || {};
   s.messages = d.messages || [];
   s.ids = new Set(s.messages.map((m) => m.id));
+  s.batches = new Map((d.batches || []).map((b) => [b.id, b]));
   return true;
 }
 
@@ -130,6 +135,10 @@ export function assistantEvent(ev) {
     if (d.id) s.ids.add(d.id);
     s.messages.push(d);
     if (d.role !== "user" && !isOpen()) s.unread = true;
+    render();
+  } else if (ev.kind === "batch") {
+    // a change card was made or decided (here or in another tab)
+    if (d.id) s.batches.set(d.id, d);
     render();
   } else if (ev.kind === "status") {
     s.status = { ...s.status, ...d };
@@ -309,7 +318,7 @@ function render() {
 function emptyNode() {
   const ask = (q) => el("button", { type: "button", class: "hsa-suggest", onclick: () => send(q) }, q);
   return el("div", { class: "hsa-empty" },
-    el("p", {}, "I'm Kai. I know HobStack: where things are, how they work, and why something is stuck. I can open the right page for you."),
+    el("p", {}, "I'm Kai. I know HobStack: where things are, how they work, and why something is stuck. I can open the right page, or make the change for you."),
     el("div", { class: "hsa-suggests" },
       ask("How do I add a hook?"),
       ask("Why did my team stop?"),
@@ -317,6 +326,7 @@ function emptyNode() {
 }
 
 function messageNode(m) {
+  if (m.role === "batch") return batchNode(s.batches.get(m.batchId), m);
   if (m.role === "user") {
     return el("div", { class: "hsa-msg hsa-user" }, el("div", { class: "hsa-bubble" }, userText(m.text || "")));
   }
@@ -331,6 +341,56 @@ function messageNode(m) {
   const body = renderMarkdown(m.text || "");
   linkRoutes(body);
   return el("div", { class: "hsa-msg hsa-answer" }, body);
+}
+
+// batchNode: a change card. Each line is "<label>: <from> → <to>"; long values are cut with a "more" toggle.
+const ACTION_TEXT = { apply: "Apply", drop: "Drop", undo: "Undo" };
+function batchNode(b, m) {
+  if (!b) return el("div", { class: "hsa-msg hsa-event" }, el("span", {}, m.text || "A change"));
+  const st = batchStatus(b.status);
+  const value = (text, cls) => {
+    const c = clipValue(text);
+    const span = el("span", { class: cls }, c.short);
+    if (!c.cut) return span;
+    const more = el("button", { type: "button", class: "hsa-more", onclick: () => {
+      const open = more.textContent === "more";
+      span.textContent = open ? c.full : c.short;
+      span.classList.toggle("full", open);
+      more.textContent = open ? "less" : "more";
+    } }, "more");
+    return el("span", { class: "hsa-val-wrap" }, span, more);
+  };
+  const lines = (b.changes || []).map((c) => el("li", { class: "hsa-change" },
+    el("span", { class: "hsa-change-label" }, c.label),
+    c.from ? value(c.from, "hsa-from") : null,
+    c.from ? el("span", { class: "hsa-arrow", "aria-hidden": "true" }, "→") : null,
+    value(c.to, "hsa-to")));
+  const buttons = batchActions(b.status).map((a) => el("button", {
+    type: "button", class: "btn small" + (a === "apply" ? " primary" : a === "drop" ? " ghost" : ""),
+    onclick: (e) => decide(b, a, e.currentTarget),
+  }, ACTION_TEXT[a]));
+  return el("div", { class: `hsa-msg hsa-card hsa-card-${st.tone}`, "data-batch": b.id },
+    el("div", { class: "hsa-card-head" },
+      el("span", { class: `hsa-card-status ${st.tone}` }, st.text),
+      el("strong", { class: "hsa-card-title" }, b.title || m.text || "Change"),
+      el("span", { class: "hsa-card-id" }, `#${b.id}`)),
+    lines.length ? el("ul", { class: "hsa-changes" }, lines) : null,
+    b.note ? el("p", { class: "hsa-card-note" }, b.note) : null,
+    b.error ? el("p", { class: "hsa-card-error" }, b.error) : null,
+    buttons.length ? el("div", { class: "hsa-card-actions" }, buttons) : null);
+}
+
+// decide: Apply / Drop / Undo on a card; the answer is the card's new state (the "batch" event brings it to other tabs)
+async function decide(b, action, btn) {
+  const card = btn.closest(".hsa-card");
+  card?.querySelectorAll("button").forEach((x) => { x.disabled = true; });
+  try {
+    const v = await api(`/api/assistant/batches/${b.id}/${action}`, { method: "POST", body: {} });
+    if (v?.id) s.batches.set(v.id, v);
+  } catch (err) {
+    toast(err.message);
+  }
+  render();
 }
 
 function openedNode(o) {

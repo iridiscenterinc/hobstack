@@ -1,6 +1,7 @@
 package assistant
 
-// tools.go: the MCP backend wrapper (the assistant's token -> Caller.AssistantRunID) and its 8 tools. Every text the
+// tools.go: the MCP backend wrapper (the assistant's token -> Caller.AssistantRunID) and its read / navigation tools
+// (the change tools are in changes.go). Every text the
 // model gets from the app's data, its API or its log goes through redactText.
 
 import (
@@ -18,7 +19,7 @@ import (
 	"hobstack/internal/store"
 )
 
-// toolNames: the assistant's tools, as in mcp's assistantTools (the run allows only these).
+// toolNames: the assistant's read and navigation tools; with changeTools, mcp's assistantTools (the run allows only these).
 var toolNames = []string{"get_overview", "get_project", "api_get", "read_help", "search_help", "read_app_log",
 	"open_page", "draft_bug_report"}
 
@@ -79,6 +80,11 @@ func (b *backend) AssistantTool(c mcp.Caller, name string, args map[string]any) 
 		return b.m.openPage(r, argString(args, "route"))
 	case "draft_bug_report":
 		return b.m.bugReport(r, argString(args, "title"), argString(args, "body"), args["include_log"] == true), nil
+	}
+	for _, t := range changeTools {
+		if name == t {
+			return b.m.Change(r.id, name, args)
+		}
 	}
 	return "", fmt.Errorf("unknown tool %q", name)
 }
@@ -165,6 +171,10 @@ func (m *Manager) findProject(arg any) (store.Project, error) {
 	var name string
 	switch v := arg.(type) {
 	case float64:
+		id = int64(v)
+	case int64:
+		id = v
+	case int:
 		id = int64(v)
 	case string:
 		name = strings.TrimSpace(v)

@@ -977,8 +977,29 @@ them clear of the agent panel; markdown answers with the routes they name as lin
 looksLikeSentence (tested: ends with "?", or 4+ words starting with an English / Romanian ask word) puts "✦ Ask Kai" first (also when
 nothing matches), the matches below it and "Send to <root>" last; Enter on it opens the panel with the question sent. The guide is checked by
 help_test.go: every route a help page names is in routes.json, and TestRoutesMatchTheRouter matches routes.json against app.js's router,
-workspace.js's tabs, settings.js's sections and projects.js's form tabs. Phase 2 (changes through the assistant: batches, Proposed / Apply / Drop /
-Undo, the mode gate and the change tools) comes later.
+workspace.js's tabs, settings.js's sections and projects.js's form tabs. Done (assistant phase 2, the first areas): Kai changes things. internal/assistant/changes.go: the change tools update_project
+(name, goal, context, category, max_parallel, full_autonomy), add_agent, update_agent (name, role, model, effort, lead, reviewer
+("-" = none), responsibilities, instructions, background, done_def), remove_agent (detach), set_library_item (on / off), create_task,
+start_team, stop_team (mcp assistantTools, one schema each; its create_task is answered by AssistantTool, never the team's). Each call =
+one batch (migration 066: assistant_batches id / status proposed|applied|dropped|undone|failed / tool / project / title / ops JSON /
+changes JSON / note / error / decided_at; assistant_messages.batch_id, a chat row of role "batch"): the server validates (names ->
+ids, models.Valid / ValidEffort, unique agent name), writes the card's lines from the current state (Change {label, from, to}), and a
+value already set makes no card. The mode decides (mustAsk): not chosen / ask = Proposed; mixed = tasks and start / stop team direct,
+the rest Proposed; direct = direct; Full autonomy on and a Library item on always Proposed (note on the card). Apply / Undo run
+through the app's own routes (Deps.APIDo = web.InternalDo: PUT /api/projects/{id} with the current fields + the changes, PUT
+/api/agents/{id}, POST agents / tasks, PUT .../library/{item}, POST stop / resume; DELETE agent / task for Undo), so every check and
+event of the pages holds; the op keeps before / after; Undo checks every op first (refused when a value changed since, or the task
+left Queued) and then writes. Routes POST /api/assistant/batches/{id}/apply|drop|undo (409 when already decided); GET /api/assistant
+has batches; the app event "batch". The user's Apply / Drop / Undo goes into the next turn ("Since your last turn"). UI: assistant.js
+batchNode (status badge, "label: from → to" with "more", Apply / Drop / Undo), assistant-logic.js batchStatus / batchActions /
+clipValue (tested). Second round (internal/assistant/changes_more.go): set_stages (the whole list by name, ids kept by name;
+Undo puts the old list back), create_recurring / update_recurring / delete_recurring (POST / PUT / DELETE the recurring routes;
+the schedule as {kind, every_hours | at, weekdays}; Undo of a delete re-creates it), add_folder / update_folder / remove_folder (PUT
+/api/projects/{id} with the folder list; Undo of a remove puts its agents back on it), install_mcp (POST /api/library/install-mcp
+with projectId, no keys) and install_skill (skills/prepare github + skills/install; Undo = off in the project, the item stays).
+Always Proposed besides the first ones: new Library items, folder add / remove / path change. A task Kai creates has the history
+"Created by you (via Kai)": web.InternalDo marks its requests with a context value (viaKey, web.viaOf; a browser cannot set it),
+UserTaskInput.Via. InternalDo's timeout is 2 min (the MCP probe, the GitHub fetch). Not done: hooks, keys, linked projects, accounts.
 Next (separate sub-projects, each with spec + plan):
 2. Library of agents reused between projects
 3. Live approvals (--permission-prompt-tool), global "Live activity" feed

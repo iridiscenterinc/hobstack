@@ -92,3 +92,33 @@ export function isRoute(text) {
   const parts = splitRoutes(String(text || "").trim());
   return parts.length === 1 && typeof parts[0] === "object" && !parts[0].label;
 }
+
+// ---- change cards (phase 2) ----
+
+// BATCH_STATUS: a card's status badge and its tone (a CSS class suffix)
+const BATCH_STATUS = {
+  proposed: ["Waiting for you", "wait"],
+  applied: ["Done", "done"],
+  dropped: ["Dropped", "off"],
+  undone: ["Undone", "off"],
+  failed: ["Failed", "bad"],
+};
+export function batchStatus(status) {
+  const [text, tone] = BATCH_STATUS[status] || [status || "", "off"];
+  return { text, tone };
+}
+
+// batchActions: the buttons a card has in its status (Apply / Drop while proposed, Undo once applied)
+export function batchActions(status) {
+  if (status === "proposed") return ["apply", "drop"];
+  if (status === "applied") return ["undo"];
+  return [];
+}
+
+// clipValue: a card value cut at n characters (spaces folded) for the short view; full = the whole text, for "more"
+export function clipValue(text, n = 160) {
+  const full = String(text ?? "");
+  const flat = full.replace(/\s+/g, " ").trim();
+  if (flat.length <= n) return { short: flat, cut: false, full };
+  return { short: flat.slice(0, n).replace(/\s+\S*$/, "") + "…", cut: true, full };
+}

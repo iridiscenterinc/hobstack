@@ -258,7 +258,8 @@ var mapTools = []Tool{
 	},
 }
 
-// the HobStack assistant's tools (Caller.AssistantRunID): read-only, plus opening a page and a bug report draft
+// the HobStack assistant's tools (Caller.AssistantRunID): read, navigation, and the changes (assistant/changes.go:
+// each call is one card in its chat, applied or Proposed by the mode). One schema each, whatever the mode.
 var assistantTools = []Tool{
 	{
 		Name:        "get_overview",
@@ -304,6 +305,210 @@ var assistantTools = []Tool{
 			"include_log": map[string]any{"type": "boolean", "description": "Attach the recent HobStack log"},
 		}),
 	},
+	{
+		Name: "update_project",
+		Description: "Changes a project's settings. Give only the fields to change; the user's mode decides whether it happens now " +
+			"or waits for their Apply (the answer says which).",
+		InputSchema: schema([]string{"project"}, map[string]any{
+			"project":       str("The project's name or numeric id"),
+			"name":          str("New name"),
+			"goal":          str("Goal: what done looks like"),
+			"context":       str("Shared context: what every agent of the project reads (stack, conventions, commands)"),
+			"category":      str("Category (\"\" = none)"),
+			"max_parallel":  map[string]any{"type": "integer", "minimum": 1, "description": "How many agents work at once"},
+			"full_autonomy": map[string]any{"type": "boolean", "description": "Full autonomy: agents do not ask, the root decides; turning it on always waits for Apply"},
+		}),
+	},
+	{
+		Name:        "add_agent",
+		Description: "Adds an agent to a project's team. Without lead it is a root (talks to the user).",
+		InputSchema: schema([]string{"project", "name", "role"}, map[string]any{
+			"project":          str("The project's name or numeric id"),
+			"name":             str("The agent's name, unique in the project"),
+			"role":             str("Role, e.g. Go Backend Developer"),
+			"model":            str("Model id from get_overview / the agent's model list (e.g. sonnet, opus, haiku); default sonnet"),
+			"effort":           str("\"\" (default), low, medium, high, xhigh or max"),
+			"lead":             str("The name of the agent it reports to"),
+			"reviewer":         str("The name of the agent that reviews its work"),
+			"responsibilities": str("What it takes: the area it owns"),
+			"instructions":     str("Extra instructions"),
+			"background":       str("Who the agent is and what it knows"),
+			"done_def":         str("Definition of done"),
+		}),
+	},
+	{
+		Name:        "update_agent",
+		Description: "Changes an agent of a project. Give only the fields to change.",
+		InputSchema: schema([]string{"project", "agent"}, map[string]any{
+			"project":          str("The project's name or numeric id"),
+			"agent":            str("The agent's current name"),
+			"name":             str("New name"),
+			"role":             str("Role"),
+			"model":            str("Model id (e.g. sonnet, opus, haiku)"),
+			"effort":           str("\"\" (default), low, medium, high, xhigh or max"),
+			"lead":             str("The name of the agent it reports to, or \"-\" to make it a root (reports to the user)"),
+			"reviewer":         str("The name of the agent that reviews its work, or \"-\" for no reviewer"),
+			"responsibilities": str("What it takes: the area it owns"),
+			"instructions":     str("Extra instructions"),
+			"background":       str("Who the agent is and what it knows"),
+			"done_def":         str("Definition of done"),
+		}),
+	},
+	{
+		Name:        "remove_agent",
+		Description: "Detaches an agent from the team (like the canvas): it stops getting work, keeps its tasks and history, and can be linked back.",
+		InputSchema: schema([]string{"project", "agent"}, map[string]any{
+			"project": str("The project's name or numeric id"),
+			"agent":   str("The agent's name"),
+		}),
+	},
+	{
+		Name:        "set_library_item",
+		Description: "Turns a Library item (skill, MCP server or tool already in the Library) on or off in a project. Turning on always waits for Apply.",
+		InputSchema: schema([]string{"project", "item", "on"}, map[string]any{
+			"project": str("The project's name or numeric id"),
+			"item":    str("The item's name, as in the Library"),
+			"on":      map[string]any{"type": "boolean", "description": "true = on in the project, false = off"},
+		}),
+	},
+	{
+		Name:        "create_task",
+		Description: "Creates a task on a project's board, as the user's New task (it comes back to the user's Review).",
+		InputSchema: schema([]string{"project", "title"}, map[string]any{
+			"project":     str("The project's name or numeric id"),
+			"title":       str("Short title"),
+			"description": str("What to do, self-contained"),
+			"assignee":    str("The agent's name; empty = the root lead decides"),
+			"done_when":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Up to 5 checks that say it is done"},
+		}),
+	},
+	{
+		Name:        "start_team",
+		Description: "Starts a project's team (agents pick up tasks).",
+		InputSchema: schema([]string{"project"}, map[string]any{"project": str("The project's name or numeric id")}),
+	},
+	{
+		Name:        "stop_team",
+		Description: "Stops a project's team (no new task starts; running work stops).",
+		InputSchema: schema([]string{"project"}, map[string]any{"project": str("The project's name or numeric id")}),
+	}, {
+		Name: "set_stages",
+		Description: "Sets a project's own columns (stages: optional stops between Queued and Review), the WHOLE list in order: " +
+			"a stage left out is removed (refused while it has tasks), [] removes them all. Read the current ones with get_project first.",
+		InputSchema: schema([]string{"project", "stages"}, map[string]any{
+			"project": str("The project's name or numeric id"),
+			"stages": map[string]any{"type": "array", "description": "The stages in order", "items": map[string]any{
+				"type": "object", "required": []string{"name"},
+				"properties": map[string]any{
+					"name":   str("Column name, max 40"),
+					"kind":   map[string]any{"type": "string", "enum": []string{"work", "check"}, "description": "work (default) or check"},
+					"agents": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Agent names, in the order they take tasks"},
+				},
+			}},
+		}),
+	},
+	{
+		Name:        "create_recurring",
+		Description: "Creates a recurring task: it puts a task on the board on a schedule (local time).",
+		InputSchema: schema([]string{"project", "title", "schedule"}, map[string]any{
+			"project":     str("The project's name or numeric id"),
+			"title":       str("Short title"),
+			"description": str("What to do on each run"),
+			"assignee":    str(`The agent's name; "first stage" or empty = the first stage / the root decides`),
+			"schedule":    kaiSchedule,
+			"auto_accept": map[string]any{"type": "boolean", "description": "Accept each run automatically (default false)"},
+		}),
+	},
+	{
+		Name:        "update_recurring",
+		Description: "Changes a recurring task. Give only what changes; enabled false pauses it.",
+		InputSchema: schema([]string{"project", "recurring"}, map[string]any{
+			"project":     str("The project's name or numeric id"),
+			"recurring":   str("R-3 or its title"),
+			"title":       str("New title"),
+			"description": str("New description"),
+			"assignee":    str(`The agent's name, or "first stage"`),
+			"schedule":    kaiSchedule,
+			"auto_accept": map[string]any{"type": "boolean"},
+			"enabled":     map[string]any{"type": "boolean"},
+		}),
+	},
+	{
+		Name:        "delete_recurring",
+		Description: "Deletes a recurring task (the tasks it already made stay).",
+		InputSchema: schema([]string{"project", "recurring"}, map[string]any{
+			"project":   str("The project's name or numeric id"),
+			"recurring": str("R-3 or its title"),
+		}),
+	},
+	{
+		Name:        "add_folder",
+		Description: "Adds a folder to a project (agents work in one folder and read the others). A missing folder is created. Always waits for Apply.",
+		InputSchema: schema([]string{"project", "path"}, map[string]any{
+			"project": str("The project's name or numeric id"),
+			"path":    str("Absolute path"),
+			"name":    str("Short name (default: the folder's name)"),
+			"context": str("What this folder holds, for the agents"),
+		}),
+	},
+	{
+		Name:        "update_folder",
+		Description: "Changes a project folder's name, path (always waits for Apply) or context.",
+		InputSchema: schema([]string{"project", "folder"}, map[string]any{
+			"project": str("The project's name or numeric id"),
+			"folder":  str("The folder's current name or path"),
+			"name":    str("New name"),
+			"path":    str("New absolute path"),
+			"context": str("New context"),
+		}),
+	},
+	{
+		Name:        "remove_folder",
+		Description: "Removes a folder from a project (files stay on disk; its agents move to the first folder). Always waits for Apply.",
+		InputSchema: schema([]string{"project", "folder"}, map[string]any{
+			"project": str("The project's name or numeric id"),
+			"folder":  str("The folder's name or path"),
+		}),
+	},
+	{
+		Name: "install_mcp",
+		Description: "Adds a NEW MCP server to the Library and turns it on in a project (a local one is tested first). Always waits " +
+			"for Apply. Only servers that need no keys: for keys, send the user to Library → MCP → + Add server. An item already in " +
+			"the Library is turned on with set_library_item.",
+		InputSchema: schema([]string{"project", "name", "kind"}, map[string]any{
+			"project":     str("The project's name or numeric id"),
+			"name":        str("Library name, e.g. playwright"),
+			"description": str("What it gives the agents"),
+			"kind":        map[string]any{"type": "string", "enum": []string{"local", "remote"}},
+			"command":     str("local: the command, e.g. npx"),
+			"args":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": `local: the arguments, e.g. ["-y", "@playwright/mcp@latest"]`},
+			"url":         str("remote: the server's URL (servers with a sign-in are connected by the user afterwards)"),
+		}),
+	},
+	{
+		Name: "install_skill",
+		Description: "Adds a skill from a GitHub repository to the Library and turns it on in a project. Always waits for Apply. " +
+			"A skill already in the Library is turned on with set_library_item.",
+		InputSchema: schema([]string{"project", "repo", "skill"}, map[string]any{
+			"project": str("The project's name or numeric id"),
+			"repo":    str("owner/repo, e.g. anthropics/skills"),
+			"skill":   str("The skill's folder in the repo (its id on skills.sh), e.g. frontend-design"),
+			"name":    str("Library name (default: the skill id)"),
+		}),
+	},
+}
+
+// kaiSchedule: the assistant's recurring schedule (its own copy: the agents' scheduleArg may change on its own)
+var kaiSchedule = map[string]any{
+	"type":        "object",
+	"description": "When it runs (local time). every_hours: every N hours; daily: every day at `at`; weekly: on `weekdays` at `at`",
+	"properties": map[string]any{
+		"kind":        map[string]any{"type": "string", "enum": []string{"every_hours", "daily", "weekly"}},
+		"every_hours": map[string]any{"type": "integer", "description": "every_hours: 1-24"},
+		"at":          str("daily / weekly: HH:MM, 24h"),
+		"weekdays":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": `weekly: days, e.g. ["mon", "wed", "fri"]`},
+	},
+	"required": []string{"kind"},
 }
 
 // The debate tools (Brainstorm as a debate): one per card kind, one fixed schema each. The limits in the

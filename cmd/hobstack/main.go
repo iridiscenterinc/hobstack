@@ -388,7 +388,9 @@ func start(args []string) error {
 			}
 			return a.Env(), nil
 		},
-		APIGet:  func(path string) (int, []byte) { return webSrv.InternalGet(path) },
+		APIGet: func(path string) (int, []byte) { return webSrv.InternalGet(path) },
+		// the changes' Apply / Undo: through the same routes (and checks) as the pages
+		APIDo:   func(method, path string, body any) (int, []byte) { return webSrv.InternalDo(method, path, body) },
 		LogTail: func(n int) []string { return webSrv.LogTail(n) },
 		Publish: func(ev assistant.Event) { hub.PublishApp("assistant", ev) },
 	})

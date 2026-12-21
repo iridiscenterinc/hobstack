@@ -1191,12 +1191,17 @@ func TestAssistantToolsOnly(t *testing.T) {
 	for _, tl := range toolsFor(Caller{AssistantRunID: "r"}) {
 		names = append(names, tl.Name)
 	}
-	want := "get_overview,get_project,api_get,read_help,search_help,read_app_log,open_page,draft_bug_report"
+	want := "get_overview,get_project,api_get,read_help,search_help,read_app_log,open_page,draft_bug_report," +
+		"update_project,add_agent,update_agent,remove_agent,set_library_item,create_task,start_team,stop_team," +
+		"set_stages,create_recurring,update_recurring,delete_recurring,add_folder,update_folder,remove_folder,install_mcp,install_skill"
 	if strings.Join(names, ",") != want {
 		t.Fatalf("assistant tools = %v", names)
 	}
-	if allowed(Caller{AssistantRunID: "r"}, "create_task") {
-		t.Fatal("the assistant has no team tools")
+	// its create_task is its own (answered by AssistantTool), and it has none of the agents' team tools
+	for _, team := range []string{"report_done", "ask_user", "start_task", "remember"} {
+		if allowed(Caller{AssistantRunID: "r"}, team) {
+			t.Fatalf("the assistant has the team tool %s", team)
+		}
 	}
 	if allowed(Caller{AgentID: 1, IsLead: true}, "api_get") {
 		t.Fatal("a lead does not have the assistant's tools")

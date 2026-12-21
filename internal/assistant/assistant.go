@@ -69,8 +69,10 @@ type Deps struct {
 	Prefs      func() appprefs.Assistant               // the current prefs (zero value = defaults)
 	AccountEnv func(accountID int64) ([]string, error) // 0 = nil (Default); a deleted account = store.ErrNotFound (or sql.ErrNoRows)
 	APIGet     func(path string) (status int, body []byte)
-	LogTail    func(lines int) []string // the app log's last lines (already redacted by web)
-	Publish    func(ev Event)           // the app-level SSE stream, type "assistant"
+	// APIDo: a request on the app's own routes (the changes' Apply and Undo; web.InternalDo)
+	APIDo   func(method, path string, body any) (status int, out []byte)
+	LogTail func(lines int) []string // the app log's last lines (already redacted by web)
+	Publish func(ev Event)           // the app-level SSE stream, type "assistant"
 }
 
 // Event is published to the open pages: Kind "message" (Data = store.AssistantMessage), "status" (Status),
@@ -116,6 +118,7 @@ type run struct {
 	startedAt time.Time
 	msgs      []store.AssistantMessage // the user messages this run answers, oldest first
 	clientID  string                   // the page that sent the last of msgs: open_page / draft_bug_report act there
+	notes     []string                 // the user's decisions on change cards since the last turn
 	finishing bool                     // finish started (under m.mu): a second finish is ignored
 	timer     *time.Timer              // RunTimeout; stopped when the run finishes
 	timedOut  bool                     // set under m.mu when the timer stopped the run
@@ -130,6 +133,9 @@ type Manager struct {
 	lastErr string
 	tokens  map[string]*run // the MCP token of the current run
 	closed  bool            // Close was called: no new run starts
+	notes   []string        // the user's Apply / Drop / Undo since the last turn (changes.go), for the next turn
+
+	changeMu sync.Mutex // one Apply / Drop / Undo at a time
 }
 
 func New(d Deps) *Manager {
@@ -196,8 +202,9 @@ func (m *Manager) next() {
 		return
 	}
 	r := &run{id: runner.NewID(), token: randomHex(16), startedAt: time.Now().UTC(), msgs: m.pending,
-		clientID: pageOf(m.pending[len(m.pending)-1]).ClientID}
+		clientID: pageOf(m.pending[len(m.pending)-1]).ClientID, notes: m.notes}
 	m.pending = nil
+	m.notes = nil
 	m.cur = r
 	m.tokens[r.token] = r
 	m.lastErr = ""
@@ -209,6 +216,7 @@ func (m *Manager) next() {
 		m.mu.Lock()
 		m.drop(r)
 		m.pending = append(r.msgs, m.pending...) // not lost: they go with the next message
+		m.notes = append(r.notes, m.notes...)
 		m.lastErr = text
 		m.mu.Unlock()
 		ev := store.AssistantMessage{Role: "event", Text: text, RunID: r.id}
@@ -281,7 +289,7 @@ func (m *Manager) start(r *run) error {
 	if err := os.MkdirAll(m.d.Dir, 0o700); err != nil {
 		return err
 	}
-	t := turn(pageOf(r.msgs[len(r.msgs)-1]), p.Mode, r.msgs)
+	t := turn(pageOf(r.msgs[len(r.msgs)-1]), p.Mode, r.notes, r.msgs)
 	if !resumes(state) {
 		// a fresh session (the context limit, a new system prompt): the last messages keep the thread going
 		if recap := m.recap(state.ChatFrom, r.msgs); recap != "" {
@@ -294,9 +302,9 @@ func (m *Manager) start(r *run) error {
 }
 
 func (m *Manager) args(r *run, p appprefs.Assistant, state store.AssistantState) []string {
-	allow := make([]string, len(toolNames))
-	for i, n := range toolNames {
-		allow[i] = "mcp__team__" + n
+	var allow []string
+	for _, n := range append(append([]string{}, toolNames...), changeTools...) {
+		allow = append(allow, "mcp__team__"+n)
 	}
 	settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{
 		"allow": allow,

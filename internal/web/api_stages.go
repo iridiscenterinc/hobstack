@@ -160,10 +160,10 @@ func (s *Server) createUserTask(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		task, err = s.team.UserCreateTaskFull(pid, team.UserTaskInput{Title: title, Description: strings.TrimSpace(in.Description),
-			AgentID: in.AssigneeID, StageID: in.StageID, DoneWhen: doneWhen, Files: staged})
+			AgentID: in.AssigneeID, StageID: in.StageID, DoneWhen: doneWhen, Files: staged, Via: viaOf(r)})
 	} else {
 		task, err = s.team.UserCreateTaskFull(pid, team.UserTaskInput{Title: title, Description: strings.TrimSpace(in.Description),
-			AgentID: in.AssigneeID, StageID: in.StageID, DoneWhen: doneWhen})
+			AgentID: in.AssigneeID, StageID: in.StageID, DoneWhen: doneWhen, Via: viaOf(r)})
 	}
 	var ae team.AssignError
 	if errors.As(err, &ae) {

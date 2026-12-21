@@ -13,6 +13,16 @@ Kai is HobStack's own helper: it answers questions about the app, opens the righ
 
 ## What it does
 - **Guide**: tells you where something is, with the exact labels, and can open the page for you.
+- **Operator**: makes changes when you ask: a project's Name, Goal, Shared context, Category, agents working at once and
+  Full autonomy; adds agents, changes them (name, role, model, effort, Reports to, Reviewed by, Responsibilities, Extra
+  instructions, Background, Definition of done) or detaches them from the team; sets the project's own columns (stages)
+  and their agents; creates, changes and deletes recurring tasks; adds, changes and removes folders; turns a Library item
+  (skill, MCP server, tool) on or off in a project, and adds new ones: an MCP server that needs no keys, or a skill from
+  a GitHub repository; creates tasks (their history says "Created by you (via Kai)"); starts and stops a team. Every
+  change is a card in the chat that shows exactly what changes ("Goal: old → new"): **Apply** / **Drop** while it waits
+  for you, **Undo** once it is done (Undo is refused when the value was changed again since; a new Library item is only
+  turned off in the project, it stays in the Library). Hooks, keys, MCP servers that need keys, linked projects and
+  Claude accounts it does not change: it opens the page and says what to press.
 - **Troubleshooter**: reads the app log, the project's pause reason and the latest failed runs, explains the cause and
   the fix, and can prepare a bug report (Report a bug), which you send yourself.
 - It knows which page you are on, so "this" means the open project, task or agent.
@@ -22,11 +32,11 @@ Kai is HobStack's own helper: it answers questions about the app, opens the righ
 At first use a card above the input asks how it should work (the input works before you choose); change it later in
 Settings → Assistant (`#/settings/assistant`):
 - **Ask me every time**: every change is proposed first; nothing changes until you Apply.
-- **Mixed**: opening pages and reading happen directly; configuration changes are proposed.
+- **Mixed**: new tasks and Start / Stop team happen directly; configuration changes are proposed.
 - **Direct**: what you ask happens directly.
-For now it guides you and opens pages; making changes for you comes in a later version (the mode takes effect then).
-Some things always need your confirmation in every mode: anything with a key or token (you type the value, never the
-assistant), installing an MCP server that runs a command, installing a skill, and turning on Full autonomy.
+Until you choose, every change is proposed. Some things always need your Apply in every mode: turning on Full autonomy,
+turning on a Library item in a project, adding a new MCP server or skill, and adding, removing or moving a folder; keys
+and tokens are never set by the assistant (you type them in Settings).
 
 ## More
 - **New chat** starts a fresh conversation; earlier messages stay saved.

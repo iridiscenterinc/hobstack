@@ -128,6 +128,7 @@ type UserTaskInput struct {
 	AgentID, StageID   int64
 	DoneWhen           []string
 	Files              []StagedFile // the user's files, from staging
+	Via                string       // != "": made for the user by HobStack's assistant (the history says "via Kai")
 }
 
 // UserCreateTaskFull: the user's task from the board, with its optional Done when and files.
@@ -135,7 +136,7 @@ func (t *Team) UserCreateTaskFull(projectID int64, in UserTaskInput) (store.Task
 	t.work.Lock()
 	defer t.work.Unlock()
 	return t.userCreateTask(projectID, in.Title, in.Description, in.AgentID,
-		taskOrigin{stageID: in.StageID, files: in.Files, doneWhen: in.DoneWhen})
+		taskOrigin{stageID: in.StageID, files: in.Files, doneWhen: in.DoneWhen, via: in.Via})
 }
 
 // taskOrigin: where a task created on the user's path comes from.
@@ -148,6 +149,7 @@ type taskOrigin struct {
 	files     []StagedFile // the user's files (from staging), put in place before Kick
 	stageID   int64        // the stage the task enters; 0 = standard path (or first stage with no assignee)
 	doneWhen  []string     // the board form's Done when (the user's own summary items)
+	via       string       // the user asked HobStack's assistant for it ("Created by you (via Kai)")
 }
 
 // userCreateTask is the body of UserCreateTask; it is called with t.work held.
@@ -165,6 +167,9 @@ func (t *Team) userCreateTask(projectID int64, title, description string, agentI
 	}
 	task := store.Task{ProjectID: projectID, Title: title, Description: description, ByUser: true, DoneWhen: origin.doneWhen}
 	created, actor := "Created by you", actorUser
+	if origin.via != "" {
+		created = "Created by you (via " + origin.via + ")"
+	}
 	if origin.recurring != nil {
 		task.RecurringID, task.AutoAccept = &origin.recurring.ID, origin.recurring.AutoAccept
 		created = fmt.Sprintf("Created by recurring task %q", origin.recurring.Title)

@@ -41,3 +41,17 @@ test("splitRoutes and isRoute", async () => {
   assert.equal(isRoute("#/p/3/hooks and more"), false);
   assert.equal(isRoute("[x](#/p/3)"), false);
 });
+test("change cards: status, actions, clipped values", async () => {
+  const { batchStatus, batchActions, clipValue } = await import("../../internal/web/static/js/assistant-logic.js");
+  assert.deepEqual(batchStatus("proposed"), { text: "Waiting for you", tone: "wait" });
+  assert.deepEqual(batchStatus("applied"), { text: "Done", tone: "done" });
+  assert.equal(batchStatus("weird").tone, "off");
+  assert.deepEqual(batchActions("proposed"), ["apply", "drop"]);
+  assert.deepEqual(batchActions("applied"), ["undo"]);
+  assert.deepEqual(batchActions("undone"), []);
+  assert.deepEqual(clipValue("Go"), { short: "Go", cut: false, full: "Go" });
+  const long = "word ".repeat(60);
+  const c = clipValue(long, 20);
+  assert.ok(c.cut && c.short.endsWith("…") && c.short.length <= 21 && c.full === long);
+  assert.equal(clipValue("a\n\nb").short, "a b");
+});
