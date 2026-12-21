@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -123,6 +124,9 @@ func (s *Server) stopSetup(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
+// maxSetupLinks: the most projects the wizard links a new project to.
+const maxSetupLinks = 50
+
 // createProjectFromSetup creates the project and the team from the (edited) proposal
 // of the wizard, in a single transaction.
 func (s *Server) createProjectFromSetup(w http.ResponseWriter, r *http.Request) {
@@ -134,6 +138,8 @@ func (s *Server) createProjectFromSetup(w http.ResponseWriter, r *http.Request) 
 		Proposal  wizard.Proposal `json:"proposal"`
 		// Category: the category chosen at step 3 (not part of the analyst's proposal)
 		Category string `json:"category"`
+		// Links: existing projects to link the new one to (step 3's Linked projects)
+		Links []int64 `json:"links"`
 	}
 	if err := decode(r, &in); err != nil {
 		fail(w, err)
@@ -154,6 +160,26 @@ func (s *Server) createProjectFromSetup(w http.ResponseWriter, r *http.Request) 
 		folders = []wizard.ProposedFolder{{Path: in.Workdir}} // empty = new folder in ~/HobStack
 	} else if len(folders) == 1 && folders[0].Path == "" {
 		folders[0].Path = in.Workdir // the analyst left the path empty: the folder chosen by the user
+	}
+	// the projects to link, checked before anything is created: each one exists, no duplicates
+	var linkTo []store.Project
+	if len(in.Links) > maxSetupLinks {
+		fail(w, badRequest(fmt.Sprintf("at most %d linked projects", maxSetupLinks)))
+		return
+	}
+	for _, id := range in.Links {
+		if slices.ContainsFunc(linkTo, func(o store.Project) bool { return o.ID == id }) {
+			continue
+		}
+		o, err := s.st.GetProject(id)
+		if errors.Is(err, store.ErrNotFound) {
+			fail(w, badRequest(fmt.Sprintf("the project to link (id %d) no longer exists", id)))
+			return
+		} else if err != nil {
+			fail(w, err)
+			return
+		}
+		linkTo = append(linkTo, o)
 	}
 	p := store.Project{Name: in.Proposal.Name, Goal: in.Proposal.Goal, Context: in.Proposal.Context, Category: strings.TrimSpace(in.Category)}
 	if err := maxLen("category", p.Category, 40); err != nil {
@@ -210,6 +236,15 @@ func (s *Server) createProjectFromSetup(w http.ResponseWriter, r *http.Request) 
 	// as in createProject: a folder left over from an old project with the same id
 	if err := os.RemoveAll(filepath.Join(s.dirs.Projects, strconv.FormatInt(p.ID, 10))); err != nil {
 		log.Printf("cleaning up old project folder %d: %v", p.ID, err)
+	}
+	// the links: the project exists now; a link that fails is logged and the project stays (it can be linked later
+	// in Settings > Linked projects)
+	for _, o := range linkTo {
+		if err := s.st.LinkProjects(p.ID, o.ID); err != nil {
+			log.Printf("setup: link project %d to %d: %v", p.ID, o.ID, err)
+			continue
+		}
+		s.hub.Publish(o.ID, "project", map[string]int64{"id": o.ID})
 	}
 	if s.wizard != nil && in.SetupID != "" {
 		s.wizard.Dismiss(in.SetupID) // the session may have expired; it does not matter

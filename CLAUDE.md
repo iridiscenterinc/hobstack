@@ -254,7 +254,10 @@ Done (project categories): projects.category (migration 027, free text, max 40; 
 existing category). On Projects: filters All / <category> / Uncategorized (the choice in localStorage "hobstack-category") and
 grouping the table by categories; the search also searches in the category. The Category field (category.js, categoryInput) has the list of
 existing categories with the number of projects, open on focus, plus "Create "X""; it is in the project form and at step 3
-of the wizard (POST /api/projects/setup takes category). With a category, the "Link a project" list in the project form shows only projects from the
+of the wizard (POST /api/projects/setup takes category). Step 3 of the wizard (new project only) also has "Linked projects" (setup.js linksPicker): the
+chosen category's projects as toggles plus "Link another project…" for the rest (setup-links-logic.js linkChoices, tested; form.links survives
+rebuilds of step 3); POST /api/projects/setup takes links [ids] (max 50, each checked before anything is created, duplicates dropped) and links
+them after the project exists (a failed link is logged). With a category, the "Link a project" list in the project form shows only projects from the
 same category (existing links stay; it is rebuilt when you change the field). The category label on the row (visible when you filter or search; click
 = filter) and in the project header (click = Projects filtered).
 Done (easy decisions, spec in docs/superpowers/specs/2026-10-09-foreman-easy-decisions-design.md): report_done takes

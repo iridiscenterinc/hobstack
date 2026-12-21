@@ -3014,3 +3014,11 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 /* a button with a 16 px icon before its label (the project's Settings on the top bar; ui.js menuIcon) */
 .btn.btn-with-icon { display: inline-flex; align-items: center; gap: 6px; }
 .btn.btn-with-icon .btn-icon { flex: none; opacity: .85; }
+
+/* the wizard's step 3: the existing projects to link, as toggles (setup.js linksPicker) */
+.setup-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.setup-link { display: inline-flex; align-items: center; gap: 6px; font: 600 13px var(--sans); color: var(--soft); background: transparent;
+  border: 1px dashed var(--line-2); border-radius: 999px; padding: 4px 11px; cursor: pointer; transition: background-color .15s, color .15s, border-color .15s; }
+.setup-link:hover { color: var(--text); border-color: var(--muted); }
+.setup-link.on { color: var(--teal); background: var(--teal-bg); border: 1px solid color-mix(in srgb, var(--teal) 45%, transparent); }
+.setup-link-mark { font-weight: 700; width: 10px; text-align: center; }

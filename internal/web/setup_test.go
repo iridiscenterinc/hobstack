@@ -464,3 +464,37 @@ func TestCreateFromSetupWithCategory(t *testing.T) {
 		t.Fatalf("too long: %d", code)
 	}
 }
+
+// The wizard links the new project to the chosen ones; an unknown one refuses everything before anything is created.
+func TestCreateProjectFromSetupLinks(t *testing.T) {
+	e := withSetup(t)
+	proposal := func(name string) map[string]any {
+		return map[string]any{"name": name, "goal": "g", "context": "c",
+			"agents": []map[string]any{{"name": "Ana", "role": "Lead", "model": "sonnet", "reportsTo": ""}}}
+	}
+	create := func(body map[string]any) (int, int64, string) {
+		code, raw := e.do(t, "POST", "/api/projects/setup", body)
+		var p struct{ ID int64 }
+		json.Unmarshal(raw, &p)
+		return code, p.ID, string(raw)
+	}
+	_, a, _ := create(map[string]any{"workdir": t.TempDir(), "proposal": proposal("Api")})
+	_, b, _ := create(map[string]any{"workdir": t.TempDir(), "proposal": proposal("Admin")})
+
+	before := len(e.projects(t))
+	if code, _, raw := create(map[string]any{"workdir": t.TempDir(), "proposal": proposal("Ghost"), "links": []int64{a, 9999}}); code != 400 || !strings.Contains(raw, "no longer exists") {
+		t.Fatalf("unknown link: %d %s", code, raw)
+	}
+	if len(e.projects(t)) != before {
+		t.Fatal("nothing should have been created")
+	}
+
+	code, c, raw := create(map[string]any{"workdir": t.TempDir(), "proposal": proposal("Shop"), "category": "Work", "links": []int64{a, b, a}})
+	if code != 201 {
+		t.Fatalf("%d %s", code, raw)
+	}
+	linked, err := e.st.LinkedProjects(c)
+	if err != nil || len(linked) != 2 {
+		t.Fatalf("links: %+v %v", linked, err)
+	}
+}

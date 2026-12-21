@@ -17,6 +17,8 @@ choose the model and the Claude account, then **Analyze**. An AI analyst reads t
 project, its context and the team. While it works a card shows on Projects (Analyzing… / Ready to review / Failed) with
 Watch, Stop, Review proposal, Retry or Dismiss. On the proposal you can change every agent (Include, Role, Model,
 Effort, Reports to, Reviewed by, Folder, Tools); the HobStack panel on that page changes the proposal on request.
+Under Category, **Linked projects** shows the chosen category's projects as toggles (click to link, ✓ = linked) and
+"Link another project…" for any other; the links are made when you click Create project.
 The old hand-filled form (`#/new`) is no longer linked from Projects, but its address still opens it.
 
 A project just created starts mapping its code into memory by itself (see Memory and code notes).
