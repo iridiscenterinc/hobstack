@@ -71,6 +71,16 @@ test("stuck row nudges, account row comes first", () => {
   assert.deepEqual(paths(rows[1]), ["/api/tasks/8/nudge"]);
 });
 
+test("usage limit row switches to the accounts that work", () => {
+  const usage = { waiting: true, accountName: "Default", switchTo: [{ id: 3, name: "Spare", until: "2999-01-01T00:00:00Z" }, { id: 5, name: "Work" }] };
+  const [r] = needRows(proj(2, "Shop", { usage }));
+  assert.equal(r.key, "u:2");
+  assert.match(r.text, /^Claude usage limit on Default/);
+  assert.deepEqual(r.actions.map((a) => [a.label, a.path, a.body.accountId, !!a.primary]),
+    [["Switch to Work", "/api/projects/2/switch-account", 5, true]]); // Spare is used up too
+  assert.equal(needRows(proj(2, "Shop", { usage: { ...usage, waiting: false } })).length, 0);
+});
+
 const resp = (...projects) => ({ total: 0, projects });
 
 test("first read toasts nothing", () => {

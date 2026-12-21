@@ -394,7 +394,7 @@ func (t *Team) finish(agentID int64, hash string, o runner.Outcome) {
 	}
 	// servers that claude reported as needing a sign-in (Library items of the project only): a card in Needs you
 	t.recordSignIns(ar.projectID, agentID, ar.taskID, t.needsAuthServers(ar.projectID, o.NeedsAuth))
-	t.saveUsage(ar.projectID, o.RateLimit)
+	t.saveUsage(ar.projectID, ar.accountID, o.RateLimit)
 	// questions received in the run and left open get the run's final answer (or are closed)
 	t.settleQuestions(ar, o)
 	t.emit(ar.projectID, "agent", map[string]int64{"id": agentID})
@@ -453,17 +453,10 @@ func (t *Team) shellChanges(agentID int64, o runner.Outcome) []runner.FileChange
 
 // saveUsage remembers the limits of the project's Claude account (Stats shows them); a run that did not
 // report them does not erase what we already know.
-func (t *Team) saveUsage(projectID int64, rl *runner.RateLimit) {
+// account: the run's own (the project may have moved to another account meanwhile).
+func (t *Team) saveUsage(projectID, account int64, rl *runner.RateLimit) {
 	if rl == nil {
 		return
-	}
-	p, err := t.st.GetProject(projectID)
-	if err != nil {
-		return
-	}
-	account := int64(0) // Default
-	if p.AccountID != nil {
-		account = *p.AccountID
 	}
 	u := store.AccountUsage{AccountID: account, Status: rl.Status, FiveHourUsed: rl.FiveHourUsed,
 		FiveHourResets: rl.FiveHourResets, SevenDayUsed: rl.SevenDayUsed, SevenDayResets: rl.SevenDayResets}
@@ -532,6 +525,9 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 	t.recordLibraryUses(ar, a, o)
 	if o.Status == store.RunFailed && runner.IsAuthError(o.Error) {
 		return t.authFailed(ar, a, o.Error)
+	}
+	if o.Status == store.RunFailed && runner.IsLimitError(o.Error) {
+		return t.limitHit(ar, a, o.Error)
 	}
 	if o.Status == store.RunFailed {
 		t.note(ar.projectID, a.ID, "Run failed: "+o.Error, true)

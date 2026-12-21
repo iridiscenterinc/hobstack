@@ -137,6 +137,13 @@ func (s *Store) DeleteAccount(id int64) error {
 	if _, err := tx.Exec(`DELETE FROM mcp_oauth WHERE scope = ? AND scope_id = ?`, ScopeAccount, id); err != nil {
 		return err
 	}
+	// projects waiting to go back to it stay where they are; its usage limit goes too
+	if _, err := tx.Exec(`UPDATE projects SET home_account = NULL WHERE home_account = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM account_usage WHERE account_id = ?`, id); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 

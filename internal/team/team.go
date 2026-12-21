@@ -81,6 +81,9 @@ type Team struct {
 	// starts once the hold ends (Reconcile step 1b); guarded by mu.
 	lateStart map[int64]int64
 	held      int // how many reasons stop new runs (Hold): the update, Claude Code missing
+	// switches: projects moving to another Claude account (account_limit.go): no run starts until the
+	// project's runs end, then the account changes; guarded by mu.
+	switches map[int64]accountSwitch
 	wake      chan struct{}
 }
 
@@ -164,6 +167,7 @@ func New(st *store.Store, runs Starter, hub *events.Hub, baseURL string) *Team {
 		tokens:    map[string]mcp.Caller{},
 		pending:   map[int64]bool{},
 		cardHold:  map[int64]time.Time{},
+		switches:  map[int64]accountSwitch{},
 		lateStart: map[int64]int64{},
 		wake:      make(chan struct{}, 1),
 	}

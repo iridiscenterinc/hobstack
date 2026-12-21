@@ -39,6 +39,7 @@ func (t *Team) Run(ctx context.Context) {
 				log.Printf("recurring: %v", err)
 			}
 			t.expireMemory(t.now())
+			t.CheckLimits(t.now())
 			continue
 		case <-t.wake:
 		}
@@ -86,7 +87,12 @@ func (t *Team) Reconcile(projectID int64) error {
 		t.mu.Unlock()
 		return nil
 	}
+	_, switching := t.switches[projectID]
 	t.mu.Unlock()
+	// the project moves to another Claude account once its runs end: nothing new starts meanwhile
+	if switching {
+		return t.applySwitch(projectID)
+	}
 
 	p, err := t.st.GetProject(projectID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -666,6 +672,18 @@ func (t *Team) Stop(projectID int64) error {
 
 func (t *Team) Resume(projectID int64) error {
 	t.work.Lock()
+	err := t.startTeamLocked(projectID)
+	t.work.Unlock()
+	if err != nil {
+		return err
+	}
+	t.emit(projectID, "project", map[string]int64{"id": projectID})
+	t.Kick(projectID)
+	return nil
+}
+
+// startTeamLocked: Start team, with t.work held (also the automatic start after a usage limit resets).
+func (t *Team) startTeamLocked(projectID int64) error {
 	err := t.st.SetPaused(projectID, false)
 	if err == nil {
 		err = t.wakeForDecisions(projectID)
@@ -674,13 +692,7 @@ func (t *Team) Resume(projectID int64) error {
 	t.mu.Lock()
 	delete(t.cardHold, projectID)
 	t.mu.Unlock()
-	t.work.Unlock()
-	if err != nil {
-		return err
-	}
-	t.emit(projectID, "project", map[string]int64{"id": projectID})
-	t.Kick(projectID)
-	return nil
+	return err
 }
 
 // wakeForDecisions: on Resume and on server start, the notifications delivered to a stopped run were

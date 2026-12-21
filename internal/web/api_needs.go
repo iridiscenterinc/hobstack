@@ -128,6 +128,7 @@ type needsProject struct {
 	Needs        int          `json:"needs"` // the items, plus 1 for a failed Claude account
 	AccountName  string       `json:"accountName"`
 	AccountError string       `json:"accountError"`
+	Usage        *usageView   `json:"usage,omitempty"` // the team waits for a usage limit (counts 1 when Waiting)
 	Agents       []needsAgent `json:"agents"`
 	needsLists
 	latest time.Time
@@ -199,6 +200,12 @@ func (s *Server) needsProjectOf(p store.Project) (needsProject, needsLists, erro
 	}
 	np.Needs = n.count()
 	if np.AccountError != "" {
+		np.Needs++
+	}
+	if p.Paused && p.LimitWait {
+		if np.Usage, err = s.usageFor(p); err != nil {
+			return np, n, err
+		}
 		np.Needs++
 	}
 	for _, a := range agents {

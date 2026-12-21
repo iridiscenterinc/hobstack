@@ -26,17 +26,19 @@ type Project struct {
 	AccountID    *int64    `json:"accountId"`    // the Claude account; nil = Default (the logged-in CLI). Changed only through SetProjectAccount
 	TaskSessions bool      `json:"taskSessions"` // separate Claude session per task
 	ContextLimit int64     `json:"contextLimit"` // above this many tokens, the chat hands over and resets; 0 = off
+	LimitWait    bool      `json:"limitWait"`    // paused because its account hit a usage limit; starts again at the reset (team/account_limit.go)
+	HomeAccount  *int64    `json:"homeAccount"`  // moved off its used-up account: the account to go back to at the reset (0 = Default); nil = not moved
 	CreatedAt    time.Time `json:"createdAt"`
 	Folders      []Folder  `json:"folders"` // at least one; the first is the default
 }
 
-const projectCols = `id, name, goal, context, workdir, paused, max_parallel, budget_usd, autonomy, favorite, created_at, account_id, category, notify, task_sessions, context_limit, avatar, pause_reason`
+const projectCols = `id, name, goal, context, workdir, paused, max_parallel, budget_usd, autonomy, favorite, created_at, account_id, category, notify, task_sessions, context_limit, avatar, pause_reason, limit_wait, home_account`
 
 func scanProject(sc scanner) (Project, error) {
 	var p Project
 	var created string
-	var account sql.NullInt64
-	err := sc.Scan(&p.ID, &p.Name, &p.Goal, &p.Context, &p.Workdir, &p.Paused, &p.MaxParallel, &p.BudgetUSD, &p.Autonomy, &p.Favorite, &created, &account, &p.Category, &p.Notify, &p.TaskSessions, &p.ContextLimit, &p.Avatar, &p.PauseReason)
+	var account, home sql.NullInt64
+	err := sc.Scan(&p.ID, &p.Name, &p.Goal, &p.Context, &p.Workdir, &p.Paused, &p.MaxParallel, &p.BudgetUSD, &p.Autonomy, &p.Favorite, &created, &account, &p.Category, &p.Notify, &p.TaskSessions, &p.ContextLimit, &p.Avatar, &p.PauseReason, &p.LimitWait, &home)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Project{}, ErrNotFound
 	}
@@ -46,6 +48,9 @@ func scanProject(sc scanner) (Project, error) {
 	p.CreatedAt = parseTime(created)
 	if account.Valid {
 		p.AccountID = &account.Int64
+	}
+	if home.Valid {
+		p.HomeAccount = &home.Int64
 	}
 	return p, nil
 }
@@ -229,13 +234,13 @@ func (s *Store) DeleteProject(id int64) error {
 }
 
 func (s *Store) SetPaused(id int64, paused bool) error {
-	return mustAffect(s.db.Exec(`UPDATE projects SET paused = ?, pause_reason = '' WHERE id = ?`, paused, id))
+	return mustAffect(s.db.Exec(`UPDATE projects SET paused = ?, pause_reason = '', limit_wait = 0 WHERE id = ?`, paused, id))
 }
 
 // PauseWithReason pauses the project and records why HobStack did it (shown on the board until the
 // next Start team or Stop team).
 func (s *Store) PauseWithReason(id int64, reason string) error {
-	return mustAffect(s.db.Exec(`UPDATE projects SET paused = 1, pause_reason = ? WHERE id = ?`, reason, id))
+	return mustAffect(s.db.Exec(`UPDATE projects SET paused = 1, pause_reason = ?, limit_wait = 0 WHERE id = ?`, reason, id))
 }
 
 // SetProjectAvatar saves a project's avatar ("" removes it). It does not validate the value: the web handler does.

@@ -48,12 +48,14 @@ var authMarkers = []string{"authentication_error", "failed to authenticate", "in
 
 // accountMarkers: what claude writes when the account cannot run at all (usage limits, billing, no network);
 // taken from real failed runs.
-var accountMarkers = []string{"hit your 5-hour limit", "hit your weekly limit", "can't use your claude subscription",
-	"can't reach the api server"}
+var accountMarkers = []string{"can't use your claude subscription", "can't reach the api server"}
 
 // IsAccountError says whether a run failed because of the account (limits, billing, network or authentication),
 // not because of the work.
 func IsAccountError(msg string) bool {
+	if IsLimitError(msg) { // 5-hour, session and weekly limits
+		return true
+	}
 	m := strings.ToLower(msg)
 	for _, s := range accountMarkers {
 		if strings.Contains(m, s) {

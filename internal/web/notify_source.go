@@ -240,6 +240,13 @@ func (s *Server) notifySnapshot(p store.Project) (notify.Snapshot, error) {
 	if acct != nil && acct.LastError != "" {
 		add(fmt.Sprintf("c:%d", acct.ID), "Claude account "+acct.Name+" failed")
 	}
+	if p.Paused && p.LimitWait {
+		name := store.DefaultAccountName
+		if acct != nil {
+			name = acct.Name
+		}
+		add(fmt.Sprintf("u:%d", p.ID), "Claude usage limit on "+name)
+	}
 	return snap, nil
 }
 

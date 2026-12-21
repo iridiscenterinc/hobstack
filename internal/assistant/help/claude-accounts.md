@@ -19,8 +19,15 @@ stop the team first if it is working. A project with its own Claude account show
 ## Limits
 Stats shows the "Claude usage · <account>" card: the 5-hour and weekly limits, % left and when they reset.
 
+When a project's account hits its 5-hour, session or weekly limit, the team pauses (the task goes back to Queued) and
+the board reads "Paused: Claude usage limit on <account> · resets at 21:50. The team starts again by itself then."
+Needs you has a USAGE LIMIT card (also in the bell) with **Switch to <other account>**: the team goes on at once on that
+account and, when its own account resets, goes back to it by itself; meanwhile the board reads "On <other> while
+<account> is used up · back on <account> by itself at 21:50", with **Switch back now** once it has reset. With no other
+account the card offers **Add a Claude account**, and the team simply starts again at the reset. Each switch starts new
+Claude sessions. Choosing the account by hand in the project's Settings ends the automatic way back.
+
 ## Common problems
-- "Claude account <name> failed" in Needs you (CLAUDE ACCOUNT): the token expired or was revoked, or the account hit a
-  limit. The project is paused. Replace token (or Check), then **Start team** on the project.
+- "Claude account <name> failed" in Needs you (CLAUDE ACCOUNT): the token expired or was revoked. The project is paused. Replace token (or Check), then **Start team** on the project.
 - Default "Not logged in": run `claude auth login` in a terminal (or use the Log in step of the Claude setup page).
-- A run fails with a limit message: wait for the reset shown on Stats, or move the project to another Claude account.
+- "Claude usage limit on <account>" (USAGE LIMIT): see Limits above: wait (it starts by itself) or Switch to another account.

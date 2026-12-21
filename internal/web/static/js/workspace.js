@@ -1,5 +1,6 @@
 import { workRequestBox } from "./project-requests.js";
 import { api, upload } from "./api.js";
+import { resetText, switchChoices, usageLine } from "./usage-logic.js";
 import { openButtons } from "./open-file.js";
 import { openImage, closeImage } from "./image-viewer.js";
 import { pathLinker } from "./paths.js";
@@ -520,6 +521,43 @@ export async function workspaceView(root, projectId, route) {
       el("div", { class: "actions" }, el("a", { class: "btn small primary", href: "#/settings/accounts" }, "Open Settings")));
   }
 
+  // limitNode: the project's Claude account hit its usage limit and the team is paused until it resets. One click
+  // moves the project to another account; it goes back to its own by itself at the reset (team/account_limit.go).
+  function limitNode(p) {
+    const u = p.usage;
+    const when = resetText(u.until);
+    const choices = switchChoices(u);
+    const back = u.home?.name || u.accountName;
+    return el("div", { class: "question access usage-limit" },
+      el("div", { class: "question-head" },
+        el("span", { class: "label" }, "USAGE LIMIT"),
+        el("strong", {}, `Claude usage limit on ${u.accountName}`)),
+      el("p", { class: "question-text" }, when
+        ? `It resets ${when}. The team starts again by itself then.`
+        : "The team starts again by itself when it resets."),
+      choices.length
+        ? el("div", { class: "actions" }, choices.map((c, i) => el("button", {
+          type: "button", class: "btn small" + (i === 0 && !c.used ? " primary" : ""), disabled: c.used,
+          title: c.used ? `${c.name} is used up too; it resets ${resetText(c.until)}` : "",
+          onclick: () => switchAccount(c),
+        }, c.used ? `${c.name} · used up` : `Switch to ${c.name}`)))
+        : el("div", { class: "actions" }, el("a", { class: "btn small", href: "#/settings/accounts" }, "Add a Claude account")),
+      choices.length ? el("p", { class: "question-text hint" },
+        `The team goes on at once on the other account and comes back to ${back} by itself when it resets. Agents start new Claude sessions on each switch.`) : null);
+  }
+
+  // switchAccount: move the project to another Claude account (Needs you, the board's line); the switch waits for
+  // the runs still working on the old account
+  async function switchAccount(c) {
+    try {
+      const r = await api(`/api/projects/${projectId}/switch-account`, { method: "POST", body: { accountId: c.id } });
+      toast(r?.later ? `Switches to ${c.name} once the running agents finish.` : `Switched to ${c.name}.`);
+      await reload();
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
   // accessNode: the box of an access request (a tool denied to an agent)
   function accessNode(r) {
     return accessBox(r, {
@@ -602,7 +640,7 @@ export async function workspaceView(root, projectId, route) {
     const mcpReqs = state.project.mcpRequests || [];
     const modReqs = state.project.modRequests || [];
     const hookReqs = state.project.hookRequests || [];
-    const total = moved.size + modReqs.length + hookReqs.length + mcpReqs.length + proposals.length + questions.length + fills.length + stuck.length + access.length + agentReqs.length + workReqs.length + (state.project.accountError ? 1 : 0);
+    const total = moved.size + modReqs.length + hookReqs.length + mcpReqs.length + proposals.length + questions.length + fills.length + stuck.length + access.length + agentReqs.length + workReqs.length + (state.project.accountError ? 1 : 0) + (state.project.usage?.waiting ? 1 : 0);
     needsTitle.replaceChildren(el("span", {}, "Needs you"), el("span", { class: "col-count" }, total));
     // the bell on the top bar counts the same lists: re-read it now, not at its next 15 s tick
     if (lastNeedsTotal !== null && total !== lastNeedsTotal) refreshNeedsBell();
@@ -659,10 +697,12 @@ export async function workspaceView(root, projectId, route) {
       libraryKey = lKey;
       libraryList.replaceChildren(...proposals.map((p) => libraryProposalBox(p, { onDone: reload })));
     }
-    const acKey = state.project.accountError ? `${state.project.accountName}:${state.project.accountError}` : "";
+    const u = state.project.usage;
+    const acKey = (state.project.accountError ? `${state.project.accountName}:${state.project.accountError}` : "")
+      + (u?.waiting ? `|limit:${JSON.stringify(u)}` : "");
     if (acKey !== accountKey) {
       accountKey = acKey;
-      accountList.replaceChildren(...(acKey ? [accountNode(state.project)] : []));
+      accountList.replaceChildren(...(state.project.accountError ? [accountNode(state.project)] : []), ...(u?.waiting ? [limitNode(state.project)] : []));
     }
   }
 
@@ -917,12 +957,26 @@ export async function workspaceView(root, projectId, route) {
           onclick: () => { state.agentFilter = a ? a.id : null; renderBoard(); },
         }, a ? [avatar(a.name, kindOf(a), 20), a.name] : "Everyone"))));
     folderChips.replaceChildren(filter); // only Filter (the agent): All tasks / Mine / the folders were removed
-    pausedNote.hidden = !p.paused;
+    const usage = usageLine(p.usage);
+    pausedNote.hidden = !p.paused && usage?.kind !== "moved";
     // paused by HobStack (an agent could not start): the reason, so Start team is not a mystery loop
-    pausedNote.classList.toggle("paused-error", !!p.pauseReason);
-    pausedNote.replaceChildren(el("span", { class: "dot" }),
-      p.pauseReason ? `Paused: ${p.pauseReason}. Fix it, then ` : "Paused: agents answer messages but don't pick up tasks. ",
-      el("button", { type: "button", class: "link-btn", onclick: () => projectAction("resume") }, "Start team"));
+    pausedNote.classList.toggle("paused-error", !!p.pauseReason && usage?.kind !== "limit");
+    pausedNote.classList.toggle("usage-note", !!usage);
+    if (usage?.kind === "limit" && p.paused) {
+      // a usage limit: it starts again by itself; the other accounts are one click away
+      const free = switchChoices(p.usage).find((c) => !c.used);
+      pausedNote.replaceChildren(el("span", { class: "dot" }), `Paused: ${usage.text}`,
+        ...(free ? [". ", el("button", { type: "button", class: "link-btn", onclick: () => switchAccount(free) }, `Switch to ${free.name}`)] : ["."]));
+    } else if (p.paused) {
+      pausedNote.replaceChildren(el("span", { class: "dot" }),
+        p.pauseReason ? `Paused: ${p.pauseReason}. Fix it, then ` : "Paused: agents answer messages but don't pick up tasks. ",
+        el("button", { type: "button", class: "link-btn", onclick: () => projectAction("resume") }, "Start team"));
+    } else if (usage?.kind === "moved") {
+      // on another account while its own is used up: it goes back by itself; Switch back once the own one works
+      const home = p.usage.home;
+      pausedNote.replaceChildren(el("span", { class: "dot" }), usage.text,
+        ...(usage.back != null ? [". ", el("button", { type: "button", class: "link-btn", onclick: () => switchAccount(home) }, "Switch back now")] : []));
+    }
     const matches = taskMatcher(state.query);
     const passes = (t) => (!state.agentFilter || t.assigneeId === state.agentFilter) && matches(t);
     // only in Done are tasks grouped (tree or work thread, from the finished tasks); in

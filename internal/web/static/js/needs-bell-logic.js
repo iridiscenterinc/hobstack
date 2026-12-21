@@ -1,6 +1,8 @@
 // needs-bell-logic.js: the pure part of the Needs you bell (needs-bell.js): the rows and their actions from GET /api/needs,
 // and the toast for what is new between two reads. No DOM; tested in scripts/jstest/needs-bell.test.mjs.
-// The row keys are the ones notify_source.go uses (q:, s:, a:, r:, w:, m:, mod:, l:, f:, c:), the texts the same short lines.
+// The row keys are the ones notify_source.go uses (q:, s:, a:, r:, w:, m:, mod:, l:, f:, c:, u:), the texts the same short lines.
+
+import { resetText, switchChoices } from "./usage-logic.js";
 
 // clip: one line, at most n characters, with "…"
 function clip(s, n) {
@@ -55,6 +57,13 @@ export function needRows(p) {
   const rows = [];
   const add = (key, text, actions = [], extra = {}) => rows.push({ key, text, actions, ...extra });
   if (p.accountError) add(`c:${p.id}`, `Claude account ${p.accountName || "Default"} failed`);
+  // a usage limit: the team waits for the reset; one click moves it to an account that works (it comes back by itself)
+  if (p.usage?.waiting) {
+    const when = resetText(p.usage.until);
+    add(`u:${p.id}`, `Claude usage limit on ${p.usage.accountName}${when ? ` · resets ${when}` : ""}`,
+      switchChoices(p.usage).filter((c) => !c.used).map((c, i) =>
+        post(`Switch to ${c.name}`, `/api/projects/${p.id}/switch-account`, i === 0, { accountId: c.id })));
+  }
   const task = (id) => (id ? { href: `#/p/${p.id}/tasks/${id}` } : {});
   for (const q of p.questions || []) {
     if (smallQuestion(q)) add(`q:${q.id}`, `${who(q.agentId)} asks: ${clip(q.text, 140)}`, [], { answer: { id: q.id, options: q.options || [] } });

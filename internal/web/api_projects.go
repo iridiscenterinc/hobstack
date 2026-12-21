@@ -224,6 +224,8 @@ type projectCard struct {
 	// AccountName / AccountError: the project's Claude account (empty = Default) and its last error ("Needs you")
 	AccountName  string         `json:"accountName"`
 	AccountError string         `json:"accountError"`
+	// Usage: a usage limit on the project's account, or the way back to its own account (account_limit.go)
+	Usage *usageView `json:"usage,omitempty"`
 	fills        []store.FillIn // the full list, we read it once (getProject reuses it)
 }
 
@@ -349,6 +351,9 @@ func (s *Server) card(p store.Project) (projectCard, []store.Agent, []store.Task
 		return projectCard{}, nil, nil, nil, err
 	} else if acct != nil {
 		c.AccountName, c.AccountError = acct.Name, acct.LastError
+	}
+	if c.Usage, err = s.usageFor(p); err != nil {
+		return projectCard{}, nil, nil, nil, err
 	}
 	for _, a := range agents {
 		r := store.RolesOf(a, agents)
@@ -646,6 +651,11 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if _, err := s.st.SetProjectAccount(id, account, "Claude account changed to "+name+"; starting a new session."); err != nil {
+			fail(w, err)
+			return
+		}
+		// chosen by hand: no way back to an account that was used up
+		if err := s.team.DropSwitch(id); err != nil {
 			fail(w, err)
 			return
 		}
