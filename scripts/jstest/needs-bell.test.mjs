@@ -49,6 +49,21 @@ test("question row carries options", () => {
   assert.deepEqual(r.actions, []);
 });
 
+test("only small chat questions are answered in the bell; a task's question opens the task", () => {
+  const long = "x".repeat(201);
+  const rows = needRows(proj(2, "Shop", { questions: [
+    { id: 1, agentId: 1, text: "Which DB?", options: ["A"], taskId: 9 },
+    { id: 2, agentId: 1, text: long, options: ["A"] },
+    { id: 3, agentId: 1, text: "Schema:\n```sql\nCREATE TABLE t (id int);\n```", options: [] },
+  ], fillIns: [{ taskId: 4, number: 4, open: 1 }] }));
+  assert.equal(rows[0].answer, undefined);
+  assert.equal(rows[0].href, "#/p/2/tasks/9");
+  assert.equal(rows[1].answer, undefined);
+  assert.equal(rows[1].href, undefined);
+  assert.equal(rows[2].answer, undefined);
+  assert.equal(rows[3].href, "#/p/2/tasks/4");
+});
+
 test("stuck row nudges, account row comes first", () => {
   const rows = needRows(proj(2, "Shop", { stuck: [{ taskId: 8, ref: "T-8" }], accountError: "401", accountName: "Work" }));
   assert.deepEqual(rows.map((r) => r.key), ["c:2", "s:8"]);

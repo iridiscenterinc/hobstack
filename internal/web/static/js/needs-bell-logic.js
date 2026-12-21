@@ -36,22 +36,34 @@ function accessText(r) {
   return `${name} was denied ${r.tool || "a tool"}`;
 }
 
+// smallQuestion: a chat question short enough to answer from the bell (one or two lines, no code); the rest open
+// their page, where the whole question reads well
+const SMALL_QUESTION = 200;
+export function smallQuestion(q) {
+  const t = String(q?.text || "");
+  return !q?.taskId && t.length <= SMALL_QUESTION && !t.includes("```") && t.split("\n").length <= 3;
+}
+
 // needRows: one project's rows, in the board's order: account, questions, fill-ins, stuck, access, agent requests,
-// MCP, hooks, mods, work, Library. Each row: { key, text, actions: [{label, path, primary?, body?}], answer?: {id, options}, code? }
-// (code: the exact command / URL the action allows or runs, shown under the text).
+// MCP, hooks, mods, work, Library. Each row: { key, text, actions: [{label, path, primary?, body?}], answer?: {id, options}, code?,
+// href? } (code: the exact command / URL the action allows or runs, shown under the text; href: where the row opens, the
+// task's window for a row about a task, otherwise the project's board). Only small things are settled in the bell: a question
+// on a task, a long one and a task's steps open the task.
 export function needRows(p) {
   const names = new Map((p.agents || []).map((a) => [a.id, a.name]));
   const who = (id) => names.get(id) || "An agent";
   const rows = [];
   const add = (key, text, actions = [], extra = {}) => rows.push({ key, text, actions, ...extra });
   if (p.accountError) add(`c:${p.id}`, `Claude account ${p.accountName || "Default"} failed`);
+  const task = (id) => (id ? { href: `#/p/${p.id}/tasks/${id}` } : {});
   for (const q of p.questions || []) {
-    add(`q:${q.id}`, `${who(q.agentId)} asks: ${clip(q.text, 140)}`, [], { answer: { id: q.id, options: q.options || [] } });
+    if (smallQuestion(q)) add(`q:${q.id}`, `${who(q.agentId)} asks: ${clip(q.text, 140)}`, [], { answer: { id: q.id, options: q.options || [] } });
+    else add(`q:${q.id}`, `${who(q.agentId)} asks: ${clip(q.text, 140)}`, [], task(q.taskId));
   }
-  for (const f of p.fillIns || []) add(`f:${f.taskId}`, `T-${f.number} has steps for you`);
-  for (const s of p.stuck || []) add(`s:${s.taskId}`, `${s.ref} is stuck`, [post("Nudge", `/api/tasks/${s.taskId}/nudge`, true)]);
+  for (const f of p.fillIns || []) add(`f:${f.taskId}`, `T-${f.number} has steps for you`, [], task(f.taskId));
+  for (const s of p.stuck || []) add(`s:${s.taskId}`, `${s.ref} is stuck`, [post("Nudge", `/api/tasks/${s.taskId}/nudge`, true)], task(s.taskId));
   // a command is shown whole (detail), as on the board's card: the grant is the prefix, the context is the command
-  for (const r of p.access || []) add(`a:${r.id}`, accessText(r), accessActions(r), r.prefix && r.detail ? { code: r.detail } : {});
+  for (const r of p.access || []) add(`a:${r.id}`, accessText(r), accessActions(r), { ...(r.prefix && r.detail ? { code: r.detail } : {}), ...task(r.taskId) });
   for (const r of p.agentRequests || []) {
     add(`r:${r.id}`, `${r.leadName || who(r.leadId)} wants to add ${r.spec?.name || "an agent"}`,
       [post("Approve", `/api/agent-requests/${r.id}/approve`, true), post("Dismiss", `/api/agent-requests/${r.id}/dismiss`)]);

@@ -92,7 +92,7 @@ async function act(row, path, body) {
 }
 
 function rowNode(p, r) {
-  const href = `#/p/${p.id}`;
+  const href = r.href || `#/p/${p.id}`; // a row about a task opens the task's window
   const node = el("div", { class: "nb-row", "data-key": r.key });
   const buttons = r.actions.map((a) => el("button", { type: "button", class: "btn small" + (a.primary ? " primary" : ""),
     onclick: () => act(node, a.path, a.body) }, a.label));
@@ -106,7 +106,8 @@ function rowNode(p, r) {
       el("div", { class: "nb-answer-line" }, input,
         el("button", { type: "button", class: "btn small primary", onclick: () => send(input.value) }, "Send")));
   }
-  const openBtn = r.actions.length || r.answer ? null : el("a", { class: "btn small", href, onclick: close }, "Open");
+  const openBtn = r.actions.length || r.answer ? null
+    : el("a", { class: "btn small" + (r.href ? " primary" : ""), href, onclick: close }, r.href ? "Open task" : "Open");
   // native append writes null as the text "null": only the parts that exist
   node.append(...[
     el("a", { class: "nb-text", href, onclick: close }, r.text),

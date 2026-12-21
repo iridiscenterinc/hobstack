@@ -857,7 +857,9 @@ total of everything waiting in every project, open or not. GET /api/needs (api_n
 item first) with the same lists as the board's Needs you: getProject and the bell share needsOf / needsLists. The panel groups rows by
 project; one-click actions call the existing endpoints (work request Approve / Decline, agent request, command Allow on T-N / in project /
 Block / Dismiss, package installs, MCP Install / Decline without keys, Nudge, question options + an answer field); the rest has Open.
-Refresh every 15 s, on focus / visibility and after each action; a toast ("<Project>: <line>", "N projects need you") for new rows in a
+Only small things are settled in the panel: a question on a task, a long chat question (needs-bell-logic smallQuestion: over 200
+characters, more than 3 lines or a ``` block) and a task's steps have no inline answer but "Open task" (row.href
+#/p/<pid>/tasks/<id>, also on the row's text; stuck and access rows on a task link there too). Refresh every 15 s, on focus / visibility and after each action; a toast ("<Project>: <line>", "N projects need you") for new rows in a
 project other than the one on screen, none on the first read. needs-bell-logic.js (tested) builds rows, keys (as notify_source.go) and
 the toast. Stable theme hooks .needs-bell / .needs-bell-count / .needs-bell-panel (docs/themes.md).
 Done (your turn on the card): a task card that waits on the user has an amber band at its top (.task-you, above the labels and
