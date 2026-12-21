@@ -976,23 +976,27 @@ func (s *Server) modFile(w http.ResponseWriter, r *http.Request) {
 	io.Copy(w, f)
 }
 
-// WatchMods polls the linked mods every second and tells the pages which one changed, so they reload it.
+// WatchMods polls the linked mods every second (until ctx ends) and tells the pages which one changed, so they reload it.
+// It takes the starting point before it returns and polls in its own goroutine: a change made after WatchMods returns is
+// always seen (taking the starting point inside the goroutine could swallow a change made right after the call).
 func (s *Server) WatchMods(ctx context.Context) {
 	if s.mods == nil {
 		return
 	}
 	s.mods.Changed() // the starting point
-	t := time.NewTicker(time.Second)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-			for _, slug := range s.mods.Changed() {
-				log.Printf("mods: %s changed, reloading", slug)
-				s.publishMods(slug)
+	go func() {
+		t := time.NewTicker(time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				for _, slug := range s.mods.Changed() {
+					log.Printf("mods: %s changed, reloading", slug)
+					s.publishMods(slug)
+				}
 			}
 		}
-	}
+	}()
 }

@@ -431,7 +431,7 @@ func start(args []string) error {
 	// mods: folders of trusted JS that add features to the UI (<data>/mods); the linked ones reload live
 	modsDir := filepath.Join(paths.Root, "mods")
 	webSrv.SetMods(mods.New(modsDir, config.Version))
-	go webSrv.WatchMods(ctx)
+	webSrv.WatchMods(ctx) // takes the starting point now, polls in its own goroutine
 	go purgeModStaging(ctx, modsDir)
 	go syncModUpdates(ctx, webSrv)
 	// the "Open" buttons: Finder, editor, browser (the editors are detected now)

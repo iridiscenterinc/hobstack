@@ -353,7 +353,7 @@ func TestLinkedModReloadEvent(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go e.srv.WatchMods(ctx)
+	e.srv.WatchMods(ctx) // the starting point is taken before it returns
 
 	stream, err := http.Get(e.ts.URL + "/api/events")
 	if err != nil {
