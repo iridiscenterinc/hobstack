@@ -468,7 +468,7 @@ export async function setupView(root, id, target = null) {
       const cat = categoryOf().trim();
       const empty = !shown.length && el("span", { class: "hint" },
         cat ? `No other projects in ${cat}.` : "Choose a category to see its projects, or pick one here.");
-      box.replaceChildren(...shown.map(toggle), empty || null, select);
+      box.replaceChildren(...[...shown.map(toggle), empty, select].filter(Boolean)); // native replaceChildren writes null as "null"
     }
     api("/api/projects").then((list) => {
       all = (list || []).map((p) => ({ id: p.id, name: p.name, category: p.category || "" }));
