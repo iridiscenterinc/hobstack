@@ -4,6 +4,10 @@ Everything the agents are waiting on you for: questions, approvals, decisions, b
 Where: the first column of the board (`#/p/{project}/tasks`), the "N need you" badge on projects and tabs, and the bell on
 the top bar, which gathers every project (one-click actions or Open).
 
+On the board, a task card that waits on you has an amber band at its top saying what to do ("<agent> asks you",
+"Approve a request", "Your call: accept or send back", "N steps left for you", "Waiting for your review"), and these
+cards come first in their column.
+
 ## What can appear
 - **A question** from an agent (ask_user): pick an option or write "Your answer", then Send, or Dismiss. A question
   on a task is answered in the task window; a question asked in chat becomes a Queued task when you answer it.

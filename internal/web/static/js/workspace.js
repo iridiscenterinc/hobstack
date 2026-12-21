@@ -39,6 +39,7 @@ import { modsEvent, projectTabLinks, projectTabView, needsSlot, onPlacesChange }
 import { modRoute, splitTaskParam } from "./mods-logic.js";
 import { confirmDialog } from "./dialog.js";
 import { waitingLine, waitingTag } from "./waiting-logic.js";
+import { yourTurn, yoursFirst } from "./your-turn-logic.js";
 
 // long chat messages are shown collapsed: the visible lines (user message / agent code block)
 const USER_LINES = 10;
@@ -918,6 +919,9 @@ export async function workspaceView(root, projectId, route) {
       ...g.subs.map((s) => Date.parse(s.task.updatedAt) || 0));
     for (const g of groups) g.last = lastActivity(g);
     groups.sort((a, b) => b.last - a.last || b.root.number - a.root.number);
+    // the cards that wait on the user go first in their column (your-turn-logic.js), the rest keep that order
+    const ordered = yoursFirst(groups, (g) => !!yourTurn(g.root, p, g.root.status === "review" ? stageName(g.root, byId.get(g.root.assigneeId), byId) : null));
+    groups.splice(0, groups.length, ...ordered);
     // a task's column, as a key: a task that waits / works / is blocked in a stage sits in the stage's
     // column; the rest by status (Review also holds the tasks that went through stages and wait for the decision)
     const colKey = (t) => {
@@ -1713,6 +1717,8 @@ export async function workspaceView(root, projectId, route) {
     const waiting = t.stageId && t.status === "queued"; // in a stage, the first free agent takes it
     const stuck = (state.project.stuck || []).some((s) => s.taskId === t.id);
     const decides = t.status === "review" && (state.project.userDecides || []).includes(t.id);
+    // what the task waits for from the user: a band at the card's top, instead of the status line
+    const yours = yourTurn(t, state.project, stage);
     // workingTaskId = the active run's task; any agent works, not only the assignee
     const worker = (state.project.agents || []).find((a) => a.workingTaskId === t.id);
     const working = !!worker;
@@ -1720,7 +1726,8 @@ export async function workspaceView(root, projectId, route) {
     const kids = t.status === "done" ? [] : state.project.tasks.filter((x) => x.parentTaskId === t.id && x.id !== t.id);
     const kidsDone = kids.filter((x) => x.status === "done").length;
     let line = null;
-    if (blocked) line = el("span", { class: "task-line bad" }, "Blocked");
+    if (yours) line = null;
+    else if (blocked) line = el("span", { class: "task-line bad" }, "Blocked");
     else if (t.status === "queued" && t.stopped) line = el("span", { class: "task-line warn", title: "You stopped it. Resume it from ⋯ or drag it to Queued." }, "Stopped by you");
     else if (working) line = el("span", { class: "task-line working" }, el("span", { class: "dot working" }), `${worker.name} \u00b7 working`);
     else if ((state.project.fillIns || []).some((f) => f.taskId === t.id)) line = el("span", { class: "task-line warn" }, "Waiting on you");
@@ -1741,7 +1748,7 @@ export async function workspaceView(root, projectId, route) {
     ].filter(Boolean);
     const files = t.filesChanged > 0 ? `${t.filesChanged} ${t.filesChanged === 1 ? "file" : "files"}` : null;
     return el("button", {
-      type: "button", class: "task" + (blocked ? " is-blocked" : "") + (decides ? " is-yours" : ""), "data-task-id": t.id,
+      type: "button", class: "task" + (blocked ? " is-blocked" : "") + (yours ? " is-yours" : ""), "data-task-id": t.id,
       onclick: () => { location.hash = `#/p/${projectId}/tasks/${t.id}`; },
       draggable: "true",
       ondragstart: (e) => {
@@ -1757,6 +1764,7 @@ export async function workspaceView(root, projectId, route) {
         if (why) toast(why);
       },
     },
+      yours ? el("span", { class: `task-you you-${yours.kind}` }, el("span", { class: "task-you-dot", "aria-hidden": "true" }), yours.text) : null,
       labels.length ? el("span", { class: "task-labels" }, labels) : null,
       el("span", { class: "task-title" }, agentText(t.title)),
       line,
