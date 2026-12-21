@@ -110,15 +110,28 @@ export function signInButton(label, cls, projectId, itemId, name, { scope, accou
     el("div", { class: "menu-label" }, `Connect ${name} for`),
     choice("account", `All projects on ${account}`, "Projects with a sign-in of their own keep it.", true),
     choice("project", "Only this project", "Other projects are not affected.", false)));
-  // the panel opens toward the side with room: under the button's right edge, or its left edge when there
-  // is no room on the left (a narrow column such as Needs you)
-  menu.addEventListener("toggle", () => {
-    if (!menu.open) return;
+  // the panel is placed against the window (position: fixed), under the button and kept on screen: a narrow
+  // column such as Needs you clips anything that overflows it, so a panel inside it would be cut off
+  const place = () => {
     const panel = menu.querySelector(".signin-panel");
     const r = summary.getBoundingClientRect();
-    const fromLeft = r.right - panel.offsetWidth < 8;
-    panel.style.left = fromLeft ? "0" : "";
-    panel.style.right = fromLeft ? "auto" : "";
+    const w = panel.offsetWidth, h = panel.offsetHeight;
+    const left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+    const below = r.bottom + 6;
+    const top = below + h > window.innerHeight - 8 && r.top - 6 - h > 8 ? r.top - 6 - h : below;
+    Object.assign(panel.style, { position: "fixed", left: `${left}px`, top: `${top}px`, right: "auto" });
+  };
+  // a scroll (the board, the column) would leave a fixed panel behind: it closes
+  const onScroll = (e) => { if (!menu.querySelector(".signin-panel").contains(e.target)) menu.open = false; };
+  menu.addEventListener("toggle", () => {
+    if (menu.open) {
+      place();
+      window.addEventListener("scroll", onScroll, true);
+      window.addEventListener("resize", place);
+    } else {
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", place);
+    }
   });
   // a click outside closes it; the listener goes away with the button
   const outside = (e) => {
