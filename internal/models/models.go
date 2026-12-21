@@ -16,13 +16,14 @@ type Model struct {
 	Group string `json:"group"`
 }
 
-// All is the list shown in the UI, in this order. When a new model appears, you
-// add it here (the exact ID, without a date suffix).
+// All is the list shown in the UI, in this order: in each group the most capable model first, the lightest last
+// (Fable, Opus, Sonnet, Haiku; newer versions first). Every model select (agents, the wizard, the map, the
+// assistant) draws this order. When a new model appears, you add it here (the exact ID, without a date suffix).
 var All = []Model{
+	{ID: "fable", Label: "Fable (latest)", Group: GroupLatest},
 	{ID: "opus", Label: "Opus (latest)", Group: GroupLatest},
 	{ID: "sonnet", Label: "Sonnet (latest)", Group: GroupLatest},
 	{ID: "haiku", Label: "Haiku (latest)", Group: GroupLatest},
-	{ID: "fable", Label: "Fable (latest)", Group: GroupLatest},
 
 	{ID: "claude-fable-5-1", Label: "Fable 5.1", Group: GroupPinned},
 	{ID: "claude-fable-5", Label: "Fable 5", Group: GroupPinned},
