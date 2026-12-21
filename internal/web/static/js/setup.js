@@ -1,4 +1,5 @@
 import { api } from "./api.js";
+import { overlapNote } from "./folder-overlap.js";
 import { el, field, toast, TOOLS, topbar, effortSelect } from "./ui.js";
 import { liveRenderer } from "./live.js";
 import { hobstackChat } from "./hobstack-chat.js";
@@ -75,16 +76,21 @@ export async function setupView(root, id, target = null) {
     const addFolder = (value = "") => {
       const input = el("input", { type: "text", value, placeholder: inputs.length ? "e.g. ~/code/probe-landing" : "e.g. ~/code/shop (optional)" });
       const pick = info.canPickFolder && el("button", { type: "button", class: "btn", onclick: async () => {
-        try { const r = await api("/api/pick-folder", { method: "POST" }); if (r?.path) input.value = r.path; } catch (err) { toast(err.message); }
+        try {
+          const r = await api("/api/pick-folder", { method: "POST" });
+          if (r?.path) { input.value = r.path; input.dispatchEvent(new Event("change")); }
+        } catch (err) { toast(err.message); }
       } }, "Browse...");
       const row = el("div", { class: "input-row" }, input, pick);
       const del = el("button", { type: "button", class: "btn", "aria-label": "Remove folder", onclick: () => {
-        inputs.splice(inputs.indexOf(input), 1); row.remove(); syncDel();
+        inputs.splice(inputs.indexOf(input), 1); row.remove(); input.note?.remove(); syncDel();
       } }, "\u00d7");
       row.append(del);
       input.del = del;
       inputs.push(input);
-      folderBox.append(row);
+      const note = overlapNote(input); // another project already on this folder: a warning, with its link
+      input.note = note;
+      folderBox.append(row, note);
       syncDel();
     };
     const syncDel = () => inputs.forEach((i) => { i.del.hidden = inputs.length === 1; });

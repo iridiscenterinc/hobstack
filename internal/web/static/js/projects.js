@@ -1,4 +1,5 @@
 import { api } from "./api.js";
+import { overlapNote } from "./folder-overlap.js";
 import { el, avatar, field, toast, kindOf, clock, topbar } from "./ui.js";
 import { projectMark } from "./project-mark.js";
 import { avatarField } from "./avatar-field.js";
@@ -689,8 +690,11 @@ function foldersEditor(initial, canPick, agents, projectId) {
     // only for already saved folders: the wizard works on the folder from the database
     const aiBtn = f.id && projectId ? el("a", { class: "btn small", href: `#/setup/folder/${projectId}/${f.id}`,
       title: "An AI reads this folder and proposes agents for it. Save your changes first." }, "Set up agents with AI") : null;
+    // another project already on this folder: a warning under the path, with its link (folder-overlap.js)
+    const pathField = field("Path", el("div", { class: "input-row" }, path, pickBtn));
+    pathField.append(overlapNote(path, projectId || 0));
     r.el = el("div", { class: "folder-row" },
-      el("div", { class: "row" }, field("Name", name), field("Path", el("div", { class: "input-row" }, path, pickBtn))),
+      el("div", { class: "row" }, field("Name", name), pathField),
       ctxField,
       el("div", { class: "actions" }, aiBtn, el("span", { class: "grow" }), r.removeBtn));
     rows.push(r);

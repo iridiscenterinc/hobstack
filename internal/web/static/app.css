@@ -3103,3 +3103,9 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 .hsa-key { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); align-items: center; gap: 8px; }
 .hsa-key-name { font: 12px var(--mono); color: var(--soft); }
 .hsa-key-input { height: 30px; font-size: 13px; padding: 0 8px; }
+/* another project already on this folder (folder-overlap.js): a warning under the path field, with the project's link */
+.folder-overlap { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--amber); }
+.folder-overlap[hidden] { display: none; }
+.folder-overlap a { color: var(--amber); font-weight: 600; text-decoration: underline; }
+.folder-overlap-mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--amber-bg);
+  font-size: 11px; font-weight: 700; }

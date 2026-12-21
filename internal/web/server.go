@@ -264,6 +264,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/clipboard/files", s.clipboardFiles)
 	mux.HandleFunc("POST /api/clipboard/file", s.clipboardFile)
 	mux.HandleFunc("GET /api/folder-context", s.folderContext)
+	mux.HandleFunc("GET /api/folder-overlap", s.folderOverlap)
 
 	mux.HandleFunc("PUT /api/projects/{id}/stages", s.saveStages)
 	mux.HandleFunc("POST /api/projects/{id}/tasks", s.createUserTask)

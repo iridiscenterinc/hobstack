@@ -13,7 +13,9 @@ Linked projects, Commands and the Library tabs save at once.
   like", "Shared context · every agent reads it".
 - **Folders** (+ Add folder): Name, Path (Browse...), "Context for this folder" (Load CLAUDE.md), Remove folder, and
   **Set up agents with AI** (an AI reads that folder and proposes new agents; save your changes first). Each agent
-  works and writes in its own folder and reads the others; the first folder is the default.
+  works and writes in its own folder and reads the others; the first folder is the default. When another project already
+  uses the path (the same folder, or one inside the other), an amber note under it names that project with a link; it
+  is only a warning, nothing is refused.
 
 ## Team
 - **How the team works**: Parallel workers, Budget per run (USD) (both optional; the budget matters only with an API key),
