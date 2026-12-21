@@ -750,9 +750,12 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
     const long = it.text.length > LONG_TEXT;
     const text = el("div", { class: "conv-text" });
     const more = long ? el("button", { type: "button", class: "btn small conv-more" }) : null;
+    // the whole text is always drawn, a long one only hidden past a few lines (CSS): a code block's Copy, or a selection,
+    // then takes all of it, also before Show more
+    text.replaceChildren(renderMarkdown(it.text, stats));
     const paint = () => {
       const open = expanded.has(key);
-      text.replaceChildren(renderMarkdown(long && !open ? it.text.slice(0, LONG_TEXT).trimEnd() + "…" : it.text, stats));
+      text.classList.toggle("collapsed", long && !open);
       if (more) {
         more.textContent = open ? "Show less" : "Show more";
         more.setAttribute("aria-expanded", String(open));
