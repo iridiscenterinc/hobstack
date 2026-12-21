@@ -1000,9 +1000,11 @@ with projectId, no keys) and install_skill (skills/prepare github + skills/insta
 Always Proposed besides the first ones: new Library items, folder add / remove / path change. A task Kai creates has the history
 "Created by you (via Kai)": web.InternalDo marks its requests with a context value (viaKey, web.viaOf; a browser cannot set it),
 UserTaskInput.Via. InternalDo's timeout is 2 min (the MCP probe, the GitHub fetch). Not done: hooks, keys, linked projects, accounts.
-Done (team as dropdowns, the canvas in Settings): the project page has no Team section any more. Its canvas and the agent's
-details form are in Settings → Team (team-settings.js teamSettings, built when the tab first opens, above How the team works /
-Agent sessions and outside the project form; ?tab=team&agent=<id> selects an agent; the old #/p/<id>/team, /team/<agent> and
+Done (team as dropdowns, the canvas in Settings): the project page has no Team section any more. Its canvas is in
+Settings → Team, full width (team-settings.js teamSettings, built when the tab first opens, above How the team works / Agent
+sessions and outside the project form); the ⚙ at a node's bottom right (canvas.js node-cog, = onEdit, also a double click) opens
+the agent's settings (agent.js agentEditor) in a window (.agent-modal; Esc / outside / x ask before dropping unsaved changes;
+a new agent from the canvas opens it); ?tab=team&agent=<id> opens that agent's window; the old #/p/<id>/team, /team/<agent> and
 /agent/<agent> addresses redirect there in app.js; New agent's breadcrumb / Cancel / save go there, the wizards land on the board).
 The agents are no longer listed side by side: row 1 has the root lead's chip and one "Team ▾" dropdown (.team-more: every agent,
 click = chat, working dot, Manage team…), and the chat panel's head is a dropdown (.agent-pick, .agent-pick-name) instead of the

@@ -4,6 +4,8 @@
 import { api } from "./api.js";
 import { el, svg, kindOf, toneOf, agentBody, folderOf, toast } from "./ui.js";
 
+// COG: a 16 x 16 cog outline (the same shape as ui.js's settings icon), drawn on each node
+const COG = "M6.9 1.5h2.2l.35 1.75a5 5 0 0 1 1.25.72l1.7-.57 1.1 1.9-1.35 1.2a5 5 0 0 1 0 1.44l1.35 1.2-1.1 1.9-1.7-.57a5 5 0 0 1-1.25.72L9.1 14.5H6.9l-.35-1.75a5 5 0 0 1-1.25-.72l-1.7.57-1.1-1.9 1.35-1.2a5 5 0 0 1 0-1.44L2.5 6.86l1.1-1.9 1.7.57a5 5 0 0 1 1.25-.72z";
 const NODE_W = 196, NODE_H = 72, YOU_W = 84, YOU_H = 34, TOP = 16, LEVEL = 120;
 const DRAG_PX = 4; // below this threshold it is a click, not a move
 
@@ -263,6 +265,16 @@ export function teamCanvas({ onSelect, onEdit, onChanged, onCreate, onDelete, on
       svg("circle", { r: 9 }), svg("path", { d: "M -3.5 -3.5 L 3.5 3.5 M 3.5 -3.5 L -3.5 3.5" }));
     del.addEventListener("pointerdown", (e) => e.stopPropagation()); // does not start the node's move
     del.addEventListener("click", (e) => { e.stopPropagation(); onDelete(a.id); });
+    // the cog at the bottom right: the agent's settings (onEdit, like a double click)
+    const cog = svg("g", { class: "node-cog", role: "button", tabindex: "0", "aria-label": "Settings of " + a.name,
+      transform: `translate(${NODE_W - 20} ${NODE_H - 20})` },
+      svg("title", {}, "Settings"),
+      svg("circle", { r: 12 }),
+      svg("path", { transform: "translate(-8 -8)", d: COG }),
+      svg("circle", { class: "cog-hole", r: 2.2 }));
+    cog.addEventListener("pointerdown", (e) => e.stopPropagation()); // does not start the node's move
+    cog.addEventListener("click", (e) => { e.stopPropagation(); onEdit(a.id); });
+    cog.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onEdit(a.id); } });
     const tip = [a.createdBy ? "Added by " + (project.agents.find((x) => x.id === a.createdBy)?.name || "a lead") : "",
       a.responsibilities ? "Takes: " + a.responsibilities : ""].filter(Boolean).join("\n");
     const g = svg("g", {
@@ -275,10 +287,10 @@ export function teamCanvas({ onSelect, onEdit, onChanged, onCreate, onDelete, on
         svg("circle", { class: "avatar-c", cx: 32, cy: NODE_H / 2, r: 17, style: `fill:${tone}` }),
         svg("text", { class: "avatar-t", x: 32, y: NODE_H / 2 + 5, "text-anchor": "middle", style: `fill:${ink}` }, (a.name || "?").charAt(0).toUpperCase()),
         svg("text", { class: "name", x: 60, y: 25 }, shorten(a.name || "", 17)),
-        svg("text", { class: "sub", x: 60, y: 43 }, shorten([a.role, modelShort(a.model), folder].filter(Boolean).join(" \u00b7 "), 22)),
+        svg("text", { class: "sub", x: 60, y: 43 }, shorten([a.role, modelShort(a.model), folder].filter(Boolean).join(" \u00b7 "), 19)),
         svg("circle", { class: "status-dot " + state[1], cx: 64, cy: 56, r: 3 }),
         svg("text", { class: "state " + state[1], x: 72, y: 60 }, state[0])),
-      handle(NODE_W / 2, NODE_H, a.id), del);
+      cog, handle(NODE_W / 2, NODE_H, a.id), del);
     g.addEventListener("pointerdown", (e) => startMove(e, a.id, g));
     g.addEventListener("dblclick", () => onEdit(a.id));
     nodeEls.set(a.id, g);

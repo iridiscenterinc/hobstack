@@ -1,8 +1,9 @@
 # Team and agents
 Each project has a team of Claude agents arranged as a tree: leads split the work, workers do it, reviewers check it.
 
-Open it: the project's **Settings → Team** (`#/p/{project}/edit?tab=team`): the team canvas, and beside it the selected
-agent's details. One agent: `#/p/{project}/team/{agent}` (opens it there). New agent: `#/p/{project}/agents/new`.
+Open it: the project's **Settings → Team** (`#/p/{project}/edit?tab=team`): the team canvas, full width. The **⚙** at the
+bottom right of an agent (or a double click on it) opens its settings in a window (Name, Role, Model, Effort, Takes, Reports
+to, Reviewed by, Tools, Background...; Save / Delete). One agent: `#/p/{project}/team/{agent}` (opens its settings there). New agent: `#/p/{project}/agents/new`.
 On the project page the team is a dropdown: the root lead's chip on the top bar, then **Team ▾** with every agent (click =
 chat) and **Manage team…**; the chat panel's head has the same dropdown to pick who you talk to.
 
