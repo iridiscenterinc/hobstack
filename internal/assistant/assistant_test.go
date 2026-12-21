@@ -227,15 +227,19 @@ func TestRunArgs(t *testing.T) {
 		Permissions struct{ Allow, Deny []string } `json:"permissions"`
 	}
 	json.Unmarshal([]byte(s.Args[i+1]), &set)
+	// the only built-in tools: WebFetch, to read the pages the user links to, and ToolSearch, which loads it
 	for _, a := range set.Permissions.Allow {
-		if !strings.HasPrefix(a, "mcp__team__") {
+		if !strings.HasPrefix(a, "mcp__team__") && a != "WebFetch" && a != "ToolSearch" {
 			t.Errorf("built-in tool allowed: %s", a)
 		}
 	}
-	if len(set.Permissions.Allow) != len(toolNames)+len(changeTools) {
+	if len(set.Permissions.Allow) != len(toolNames)+len(changeTools)+2 || !slices.Contains(set.Permissions.Allow, "WebFetch") {
 		t.Errorf("allow = %v", set.Permissions.Allow)
 	}
-	for _, d := range []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Skill", "ToolSearch"} {
+	if slices.Contains(set.Permissions.Deny, "WebFetch") || slices.Contains(set.Permissions.Deny, "ToolSearch") {
+		t.Error("WebFetch or ToolSearch denied")
+	}
+	for _, d := range []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Skill"} {
 		if !slices.Contains(set.Permissions.Deny, d) {
 			t.Errorf("deny lacks %s", d)
 		}

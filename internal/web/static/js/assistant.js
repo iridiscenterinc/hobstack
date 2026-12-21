@@ -34,6 +34,7 @@ const s = {
   prefs: {},
   messages: [],      // the visible conversation, oldest first
   batches: new Map(), // change cards by id (the "batch" rows), as the server last sent them
+  keyDrafts: new Map(), // batch id -> {key name: typed value}, only in this page, for the MCP keys on a card
   ids: new Set(),    // message ids already drawn (the POST answer and the stream both bring a user row)
   local: [],         // rows shown only in this tab (pages opened), never saved
   unread: false,
@@ -381,6 +382,14 @@ function batchNode(b, m) {
     c.from ? value(c.from, "hsa-from") : null,
     c.from ? el("span", { class: "hsa-arrow", "aria-hidden": "true" }, "→") : null,
     value(c.to, "hsa-to")));
+  // the keys an MCP server needs: typed here and sent only with Apply (kept in memory while the panel redraws)
+  const keys = b.status === "proposed" ? b.keys || [] : [];
+  const typed = s.keyDrafts.get(b.id) || {};
+  const keyRows = keys.map((k) => el("label", { class: "hsa-key" },
+    el("span", { class: "hsa-key-name" }, k),
+    el("input", { type: "password", class: "hsa-key-input", autocomplete: "off", spellcheck: "false", value: typed[k] || "",
+      placeholder: "value", "aria-label": `Value of ${k}`,
+      oninput: (e) => { s.keyDrafts.set(b.id, { ...(s.keyDrafts.get(b.id) || {}), [k]: e.target.value }); } })));
   const buttons = batchActions(b.status).map((a) => el("button", {
     type: "button", class: "btn small" + (a === "apply" ? " primary" : a === "drop" ? " ghost" : ""),
     onclick: (e) => decide(b, a, e.currentTarget),
@@ -391,6 +400,8 @@ function batchNode(b, m) {
       el("strong", { class: "hsa-card-title" }, b.title || m.text || "Change"),
       el("span", { class: "hsa-card-id" }, `#${b.id}`)),
     lines.length ? el("ul", { class: "hsa-changes" }, lines) : null,
+    keyRows.length ? el("div", { class: "hsa-keys" },
+      el("p", { class: "hsa-keys-hint" }, "Keys for this server. They go only to HobStack's Library, never to Kai."), keyRows) : null,
     b.note ? el("p", { class: "hsa-card-note" }, b.note) : null,
     b.error ? el("p", { class: "hsa-card-error" }, b.error) : null,
     buttons.length ? el("div", { class: "hsa-card-actions" }, buttons) : null);
@@ -401,8 +412,10 @@ async function decide(b, action, btn) {
   const card = btn.closest(".hsa-card");
   card?.querySelectorAll("button").forEach((x) => { x.disabled = true; });
   try {
-    const v = await api(`/api/assistant/batches/${b.id}/${action}`, { method: "POST", body: {} });
+    const body = action === "apply" && b.keys?.length ? { keys: s.keyDrafts.get(b.id) || {} } : {};
+    const v = await api(`/api/assistant/batches/${b.id}/${action}`, { method: "POST", body });
     if (v?.id) s.batches.set(v.id, v);
+    if (v?.status && v.status !== "proposed") s.keyDrafts.delete(b.id);
   } catch (err) {
     toast(err.message);
   }

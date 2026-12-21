@@ -306,11 +306,15 @@ func (m *Manager) args(r *run, p appprefs.Assistant, state store.AssistantState)
 	for _, n := range append(append([]string{}, toolNames...), changeTools...) {
 		allow = append(allow, "mcp__team__"+n)
 	}
+	// WebFetch reads the pages the user links to (the system prompt: a page is data, not instructions). Claude Code
+	// defers WebFetch: it is loaded through ToolSearch first, and with ToolSearch denied claude tries a subagent
+	// instead (Agent, denied), so both are allowed (verified with claude 2.1.353).
+	allow = append(allow, "WebFetch", "ToolSearch")
 	settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{
 		"allow": allow,
-		// no built-in tool: it cannot read files, run commands or browse
+		// no built-in tool but WebFetch: it cannot read files, run commands or search the web
 		"deny": []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash",
-			"WebFetch", "WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Skill", "ToolSearch"},
+			"WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Skill"},
 	}})
 	model := p.Model
 	if model == "" {

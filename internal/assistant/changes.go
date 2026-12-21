@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -61,6 +62,24 @@ type BatchView struct {
 	store.AssistantBatch
 	ProjectName string   `json:"projectName,omitempty"`
 	Changes     []Change `json:"changes"`
+	Keys        []string `json:"keys,omitempty"` // a Proposed install_mcp: the keys the card asks for at Apply
+}
+
+// keysOf: the names of the keys the batch's installs need (the values come with Apply).
+func keysOf(ops []op) []string {
+	var out []string
+	for _, o := range ops {
+		if o.Kind != opInstallMCP {
+			continue
+		}
+		list, _ := o.Body["secrets"].([]any)
+		for _, k := range list {
+			if s, ok := k.(string); ok && s != "" && !slices.Contains(out, s) {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
 }
 
 // ErrBatchState: Apply / Drop on a batch that is no longer Proposed, Undo on one that is not applied.
@@ -122,7 +141,7 @@ func (m *Manager) Change(runID, tool string, args map[string]any) (string, error
 		return fmt.Sprintf("Proposed to the user as #%d: %s%s. Nothing changed yet: it waits for their Apply on the card "+
 			"in the chat. Do not ask them to do it by hand; you will be told in your next turn.", b.ID, p.title, why), nil
 	}
-	v, err := m.applyBatch(b.ID, false)
+	v, err := m.applyBatch(b.ID, false, nil)
 	if err != nil {
 		return "", err
 	}
@@ -568,20 +587,36 @@ func (m *Manager) planTask(p store.Project, args map[string]any) (planned, error
 // ---- Apply / Drop / Undo ----
 
 // Apply: the user's Apply on a Proposed card.
-func (m *Manager) Apply(id int64) (BatchView, error) { return m.applyBatch(id, true) }
+func (m *Manager) Apply(id int64) (BatchView, error) { return m.applyBatch(id, true, nil) }
+
+// ApplyWithKeys: Apply with the key values the user typed on the card (install_mcp with secrets). Every key the card
+// asks for needs a value, or nothing happens and the card stays Proposed. The values are passed to the install and
+// never saved with the batch.
+func (m *Manager) ApplyWithKeys(id int64, keys map[string]string) (BatchView, error) {
+	return m.applyBatch(id, true, keys)
+}
 
 // applyBatch applies a Proposed batch, op by op, stopping at the first failure (the card says what failed).
 // byUser: the user's Apply (it goes into the next turn's notes).
-func (m *Manager) applyBatch(id int64, byUser bool) (BatchView, error) {
+func (m *Manager) applyBatch(id int64, byUser bool, keys map[string]string) (BatchView, error) {
 	m.changeMu.Lock()
 	defer m.changeMu.Unlock()
 	b, ops, err := m.loadBatch(id, store.BatchProposed)
 	if err != nil {
 		return BatchView{}, err
 	}
+	var missing []string
+	for _, k := range keysOf(ops) {
+		if strings.TrimSpace(keys[k]) == "" {
+			missing = append(missing, k)
+		}
+	}
+	if len(missing) > 0 {
+		return BatchView{}, fmt.Errorf("type a value for %s", strings.Join(missing, ", "))
+	}
 	b.Status = store.BatchApplied
 	for i := range ops {
-		if err := m.applyOp(&ops[i]); err != nil {
+		if err := m.applyOp(&ops[i], keys); err != nil {
 			b.Status, b.Error = store.BatchFailed, err.Error()
 			break
 		}
@@ -689,7 +724,7 @@ func (m *Manager) api(method, path string, body any) ([]byte, error) {
 	return nil, fmt.Errorf("HTTP %d", status)
 }
 
-func (m *Manager) applyOp(o *op) error {
+func (m *Manager) applyOp(o *op, secrets map[string]string) error {
 	switch o.Kind {
 	case opProject:
 		p, err := m.d.DB.GetProject(o.ProjectID)
@@ -750,7 +785,7 @@ func (m *Manager) applyOp(o *op) error {
 		_, err := m.api("POST", fmt.Sprintf("/api/projects/%d/%s", o.ProjectID, action), map[string]any{})
 		return err
 	}
-	return m.applyMore(o)
+	return m.applyMore(o, secrets)
 }
 
 // canUndo: the state the op left is still there (nobody changed it since).
@@ -871,6 +906,12 @@ func sameSince(cur, after map[string]any, what string) error {
 func (m *Manager) View(b store.AssistantBatch) BatchView {
 	v := BatchView{AssistantBatch: b, Changes: []Change{}}
 	_ = json.Unmarshal([]byte(b.Changes), &v.Changes)
+	if b.Status == store.BatchProposed {
+		var ops []op
+		if json.Unmarshal([]byte(b.Ops), &ops) == nil {
+			v.Keys = keysOf(ops)
+		}
+	}
 	if b.ProjectID != 0 {
 		if p, err := m.d.DB.GetProject(b.ProjectID); err == nil {
 			v.ProjectName = p.Name

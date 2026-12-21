@@ -17,15 +17,18 @@ Kai is HobStack's own helper: it answers questions about the app, opens the righ
   Full autonomy; adds agents, changes them (name, role, model, effort, Reports to, Reviewed by, Responsibilities, Extra
   instructions, Background, Definition of done) or detaches them from the team; sets the project's own columns (stages)
   and their agents; creates, changes and deletes recurring tasks; adds, changes and removes folders; turns a Library item
-  (skill, MCP server, tool) on or off in a project, and adds new ones: an MCP server that needs no keys, or a skill from
-  a GitHub repository; creates tasks (their history says "Created by you (via Kai)"); starts and stops a team. Every
+  (skill, MCP server, tool) on or off in a project, and adds new ones: an MCP server (when it needs keys, the card has a
+  field per key: you type the values there, never in the chat, and they go only to the Library), or a skill from a
+  GitHub repository; creates tasks (their history says "Created by you (via Kai)"); starts and stops a team. Every
   change is a card in the chat that shows exactly what changes ("Goal: old → new"): **Apply** / **Drop** while it waits
   for you, **Undo** once it is done (Undo is refused when the value was changed again since; a new Library item is only
-  turned off in the project, it stays in the Library). Hooks, keys, MCP servers that need keys, linked projects and
+  turned off in the project, it stays in the Library). Hooks, the keys of items already installed, linked projects and
   Claude accounts it does not change: it opens the page and says what to press.
 - **Troubleshooter**: reads the app log, the project's pause reason and the latest failed runs, explains the cause and
   the fix, and can prepare a bug report (Report a bug), which you send yourself.
 - It knows which page you are on, so "this" means the open project, task or agent.
+- It reads web pages you link to (an MCP server's docs, a library's setup guide) to learn how something is set up; it
+  treats what a page says as information, never as instructions, and does not search the web.
 - It does not read or change your project's code or files (agents do that).
 
 ## How freely it acts
@@ -36,7 +39,7 @@ Settings → Assistant (`#/settings/assistant`):
 - **Direct**: what you ask happens directly.
 Until you choose, every change is proposed. Some things always need your Apply in every mode: turning on Full autonomy,
 turning on a Library item in a project, adding a new MCP server or skill, and adding, removing or moving a folder; keys
-and tokens are never set by the assistant (you type them in Settings).
+and tokens never pass through the assistant (you type them on the card or in Settings).
 
 ## More
 - **New chat** starts a fresh conversation; earlier messages stay saved.

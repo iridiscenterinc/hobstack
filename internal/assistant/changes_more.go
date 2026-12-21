@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -528,6 +529,9 @@ func (m *Manager) putFolders(pid int64, rows []map[string]any) error {
 
 var repoRe = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 
+// keyNameRe: a key's name for install_mcp (an environment variable's name)
+var keyNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
+
 func (m *Manager) planInstall(pid int64, pname, tool string, args map[string]any) (planned, error) {
 	name := argString(args, "name")
 	if tool == "install_skill" {
@@ -550,6 +554,9 @@ func (m *Manager) planInstall(pid int64, pname, tool string, args map[string]any
 	if name == "" {
 		return planned{}, errors.New("name is required")
 	}
+	if d := argString(args, "description"); d == "" || len([]rune(d)) > 300 {
+		return planned{}, errors.New("description is required: what the server gives the agents, 1-300 characters")
+	}
 	if err := m.freeName("mcp", name); err != nil {
 		return planned{}, err
 	}
@@ -559,8 +566,23 @@ func (m *Manager) planInstall(pid int64, pname, tool string, args map[string]any
 			argv = append(argv, fmt.Sprint(a))
 		}
 	}
+	var keys []string
+	if list, ok := args["secrets"].([]any); ok {
+		for _, k := range list {
+			k := strings.TrimSpace(fmt.Sprint(k))
+			if !keyNameRe.MatchString(k) {
+				return planned{}, fmt.Errorf("the key name %q is not valid: letters, digits and _ (e.g. GITHUB_TOKEN); only names, never values", k)
+			}
+			if !slices.Contains(keys, k) {
+				keys = append(keys, k)
+			}
+		}
+	}
+	if kind == "remote" && (len(keys) > 1 || len(keys) == 1 && keys[0] != "AUTH_TOKEN") {
+		return planned{}, errors.New(`a remote server takes one key, AUTH_TOKEN (sent as Authorization: Bearer): secrets ["AUTH_TOKEN"]`)
+	}
 	body := map[string]any{"name": name, "description": argString(args, "description"), "kind": kind,
-		"command": argString(args, "command"), "args": argv, "url": argString(args, "url"), "projectId": pid}
+		"command": argString(args, "command"), "args": argv, "url": argString(args, "url"), "projectId": pid, "secrets": keys}
 	changes := []Change{{Label: "MCP server", To: name}}
 	switch kind {
 	case "local":
@@ -575,6 +597,9 @@ func (m *Manager) planInstall(pid int64, pname, tool string, args map[string]any
 		changes = append(changes, Change{Label: "URL", To: body["url"].(string)})
 	default:
 		return planned{}, errors.New("kind is local (a command) or remote (a url)")
+	}
+	if len(keys) > 0 {
+		changes = append(changes, Change{Label: "Keys", To: strings.Join(keys, ", ") + " (you type them below)"})
 	}
 	changes = append(changes, Change{Label: "In " + pname, To: "on (tested first)"})
 	return planned{title: "Add the MCP server " + name + " to " + pname, project: pid, always: askInstall,
@@ -597,7 +622,7 @@ func (m *Manager) freeName(kind, name string) error {
 
 // ---- apply / undo of these ops (called from applyOp / canUndo / undoOp) ----
 
-func (m *Manager) applyMore(o *op) error {
+func (m *Manager) applyMore(o *op, secrets map[string]string) error {
 	switch o.Kind {
 	case opStages:
 		cur, err := m.stageRows(o.ProjectID)
@@ -708,7 +733,13 @@ func (m *Manager) applyMore(o *op) error {
 		o.Before = map[string]any{"folder": rows[i], "position": float64(i), "agents": on}
 		return m.putFolders(o.ProjectID, slices.Delete(rows, i, i+1))
 	case opInstallMCP:
-		out, err := m.api("POST", "/api/library/install-mcp", o.Body)
+		// the key values typed on the card go only into this request (the library keeps them as the project's
+		// secrets); the op saved with the batch never holds them
+		body := maps.Clone(o.Body)
+		if len(secrets) > 0 {
+			body["secretValues"] = secrets
+		}
+		out, err := m.api("POST", "/api/library/install-mcp", body)
 		if err != nil {
 			return err
 		}

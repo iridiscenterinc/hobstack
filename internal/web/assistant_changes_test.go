@@ -4,12 +4,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"hobstack/internal/appprefs"
 	"hobstack/internal/assistant"
+	"hobstack/internal/library"
 	"hobstack/internal/store"
 )
 
@@ -327,11 +329,68 @@ func TestAssistantMoreChanges(t *testing.T) {
 
 	// a new Library item always waits; a name already in the Library is refused
 	answer, err = am.Change("r", "install_mcp", map[string]any{"project": p.Name, "name": "playwright", "kind": "local",
-		"command": "npx", "args": []any{"-y", "@playwright/mcp@latest"}})
+		"description": "A browser", "command": "npx", "args": []any{"-y", "@playwright/mcp@latest"}})
 	if err != nil || !strings.Contains(answer, "Proposed") {
 		t.Fatalf("install: %q %v", answer, err)
 	}
 	if _, err := am.Change("r", "install_skill", map[string]any{"project": p.Name, "repo": "not a repo", "skill": "x"}); err == nil {
 		t.Fatal("bad repo accepted")
+	}
+}
+
+// install_mcp with keys: the card lists the key names, Apply without a value is refused (the card stays Proposed),
+// Apply with the value installs (the probe gets it, the project keeps it as a secret) and the batch never stores it.
+func TestAssistantInstallMCPKeys(t *testing.T) {
+	mode := appprefs.AssistantDirect
+	e, am := changesEnv(t, &mode)
+	e.srv.SetLibrary(library.New(t.TempDir(), e.st))
+	p := e.createProject(t, t.TempDir())
+
+	if _, err := am.Change("r", "install_mcp", map[string]any{"project": p.Name, "name": "x", "kind": "remote",
+		"description": "X", "url": "https://example.com/mcp", "secrets": []any{"API_KEY"}}); err == nil || !strings.Contains(err.Error(), "AUTH_TOKEN") {
+		t.Fatalf("a remote server with another key name: %v", err)
+	}
+	if _, err := am.Change("r", "install_mcp", map[string]any{"project": p.Name, "name": "x", "kind": "local",
+		"description": "X", "command": "npx", "secrets": []any{"tok-123 value"}}); err == nil {
+		t.Fatal("a value passed as a key name was accepted")
+	}
+
+	args := []any{}
+	for _, a := range helperArgs() {
+		args = append(args, a)
+	}
+	answer, err := am.Change("r", "install_mcp", map[string]any{"project": p.Name, "name": "vehicles", "kind": "local",
+		"description": "Vehicles", "command": "env", "args": args, "secrets": []any{"VEH_TOKEN"}})
+	if err != nil || !strings.Contains(answer, "Proposed") {
+		t.Fatalf("install: %q %v", answer, err)
+	}
+	id := batchID(t, answer)
+	b, _ := e.st.GetAssistantBatch(id)
+	if v := am.View(b); !slices.Equal(v.Keys, []string{"VEH_TOKEN"}) {
+		t.Fatalf("keys on the card: %+v", v.Keys)
+	}
+
+	if code, _, body := e.batch(t, id, "apply"); code != 400 || !strings.Contains(body, "VEH_TOKEN") {
+		t.Fatalf("apply without the key: %d %s", code, body)
+	}
+	if b, _ := e.st.GetAssistantBatch(id); b.Status != store.BatchProposed {
+		t.Fatalf("after a refused apply: %s", b.Status)
+	}
+
+	code, raw := e.do(t, "POST", "/api/assistant/batches/"+strconv.FormatInt(id, 10)+"/apply",
+		map[string]any{"keys": map[string]string{"VEH_TOKEN": "tok-123"}})
+	if code != 200 || strings.Contains(string(raw), "tok-123") {
+		t.Fatalf("apply with the key: %d %s", code, raw)
+	}
+	it, err := e.st.FindLibraryItem(store.KindMCP, "vehicles")
+	if err != nil || !slices.Contains(it.ToolNames, "token_ok") {
+		t.Fatalf("the probe did not get the key: %+v %v (apply: %s)", it.ToolNames, err, raw)
+	}
+	if sec, _ := e.st.Secrets(p.ID, it.ID); sec["VEH_TOKEN"] != "tok-123" {
+		t.Fatalf("the key was not saved for the project: %v", sec)
+	}
+	b, _ = e.st.GetAssistantBatch(id)
+	if b.Status != store.BatchApplied || strings.Contains(b.Ops, "tok-123") || strings.Contains(b.Changes, "tok-123") {
+		t.Fatalf("the batch: %s %s %s", b.Status, b.Ops, b.Changes)
 	}
 }

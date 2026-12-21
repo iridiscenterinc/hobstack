@@ -473,16 +473,18 @@ var assistantTools = []Tool{
 	{
 		Name: "install_mcp",
 		Description: "Adds a NEW MCP server to the Library and turns it on in a project (a local one is tested first). Always waits " +
-			"for Apply. Only servers that need no keys: for keys, send the user to Library → MCP → + Add server. An item already in " +
-			"the Library is turned on with set_library_item.",
+			"for Apply. Keys: list only their names in secrets; the user types the values on the card at Apply (never ask for them in " +
+			"chat). A remote server takes one key, AUTH_TOKEN, sent as Authorization: Bearer. An item already in the Library is turned " +
+			"on with set_library_item.",
 		InputSchema: schema([]string{"project", "name", "kind"}, map[string]any{
 			"project":     str("The project's name or numeric id"),
 			"name":        str("Library name, e.g. playwright"),
-			"description": str("What it gives the agents"),
+			"description": str("What it gives the agents (required, max 300 characters)"),
 			"kind":        map[string]any{"type": "string", "enum": []string{"local", "remote"}},
 			"command":     str("local: the command, e.g. npx"),
 			"args":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": `local: the arguments, e.g. ["-y", "@playwright/mcp@latest"]`},
 			"url":         str("remote: the server's URL (servers with a sign-in are connected by the user afterwards)"),
+			"secrets":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": `The names of the keys it needs, e.g. ["GITHUB_TOKEN"] (local: environment variables; remote: only ["AUTH_TOKEN"]). No values.`},
 		}),
 	},
 	{

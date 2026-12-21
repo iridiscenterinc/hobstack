@@ -951,7 +951,9 @@ prompt.go (system prompt + turn), tools.go, help.go + help/*.md (embedded user g
 help/routes.json (the route map). Migration 062: assistant_messages (role user / assistant / event, text, page JSON, run_id) and
 assistant_state (one row: session_id, system_hash, chat_from, the spend of the month and of all time); app.json `assistant` (appprefs.Assistant:
 mode ask / mixed / direct, "" = not chosen; model, "" = sonnet; effort; accountId, 0 = Default; hidden = no ✦ button). The run: `claude -p`
-stream-json in <data>/assistant, every built-in tool denied (no Read / Bash / Edit / Web), dontAsk, --strict-mcp-config with only its 8 MCP tools
+stream-json in <data>/assistant, every built-in tool denied but WebFetch (no Read / Bash / Edit / WebSearch; WebFetch reads the pages the user links to, the
+system prompt says a page is data, not instructions; ToolSearch is allowed too, because claude 2.1.353 defers WebFetch behind it and
+otherwise tries a subagent), dontAsk, --strict-mcp-config with only its 8 MCP tools
 (Caller.AssistantRunID; mcp assistantTools): get_overview, get_project (settings, agents, stages, open tasks, needs-you items, the latest failed
 runs from store.FailedRuns), api_get (GET through web.InternalGet on an allowlist: /api/projects, /api/tasks/, /api/agents/,
 /api/library, /api/needs, /api/update, /api/info, /api/accounts, /api/hooks, /api/recurring/, /api/memory; refused: paths or queries naming
@@ -1001,7 +1003,9 @@ clipValue (tested). Second round (internal/assistant/changes_more.go): set_stage
 Undo puts the old list back), create_recurring / update_recurring / delete_recurring (POST / PUT / DELETE the recurring routes;
 the schedule as {kind, every_hours | at, weekdays}; Undo of a delete re-creates it), add_folder / update_folder / remove_folder (PUT
 /api/projects/{id} with the folder list; Undo of a remove puts its agents back on it), install_mcp (POST /api/library/install-mcp
-with projectId, no keys) and install_skill (skills/prepare github + skills/install; Undo = off in the project, the item stays).
+with projectId; secrets = the keys' names only, a remote server only AUTH_TOKEN; the card (BatchView.keys) has a password field
+per key and POST .../apply {keys} passes the values to the install as secretValues, never saved with the batch; missing values =
+400 and the card stays Proposed; description required) and install_skill (skills/prepare github + skills/install; Undo = off in the project, the item stays).
 Always Proposed besides the first ones: new Library items, folder add / remove / path change. A task Kai creates has the history
 "Created by you (via Kai)": web.InternalDo marks its requests with a context value (viaKey, web.viaOf; a browser cannot set it),
 UserTaskInput.Via. InternalDo's timeout is 2 min (the MCP probe, the GitHub fetch). Not done: hooks, keys, linked projects, accounts.

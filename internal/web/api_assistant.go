@@ -34,7 +34,7 @@ func (s *Server) assistantRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/assistant/new-chat", s.assistantNewChat)
 	mux.HandleFunc("PUT /api/assistant/settings", s.putAssistantSettings)
 	// the change cards (phase 2): the user's Apply / Drop on a Proposed one, Undo on an applied one
-	mux.HandleFunc("POST /api/assistant/batches/{id}/apply", s.assistantBatch((*assistant.Manager).Apply))
+	mux.HandleFunc("POST /api/assistant/batches/{id}/apply", s.assistantApply)
 	mux.HandleFunc("POST /api/assistant/batches/{id}/drop", s.assistantBatch((*assistant.Manager).Drop))
 	mux.HandleFunc("POST /api/assistant/batches/{id}/undo", s.assistantBatch((*assistant.Manager).Undo))
 }
@@ -63,6 +63,23 @@ func (s *Server) assistantBatch(action func(*assistant.Manager, int64) (assistan
 			writeJSON(w, http.StatusOK, v)
 		}
 	}
+}
+
+// assistantApply: Apply on a change card; the body may carry {keys: {NAME: value}} for an MCP server that needs keys
+// (typed on the card, passed to the install, never saved with the batch).
+func (s *Server) assistantApply(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Keys map[string]string `json:"keys"`
+	}
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+			fail(w, badRequest("invalid body"))
+			return
+		}
+	}
+	s.assistantBatch(func(m *assistant.Manager, id int64) (assistant.BatchView, error) {
+		return m.ApplyWithKeys(id, in.Keys)
+	})(w, r)
 }
 
 // assistantReady answers 503 and returns false when SetAssistant was not called.
