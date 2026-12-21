@@ -667,7 +667,7 @@ Brainstorm, Stats as one group), the shared field (omnibox.js, max 640 px, cente
 buttons at the right edge (Open, Instructions, + Task on a project; Open has "Code explorer" first, then, on a project with several folders, "Folder" (this project's folders as
 "<name> — <path with ~>"), then Open in Folder / Browser / Editor). The breadcrumbs, the status chips and
 "Chat with <root>" are gone from the project page. The field: Cmd/Ctrl+K focuses it from anywhere (the bar rises over the modals while
-focused, body.omni-up); empty = recent projects; typing = the current project's tasks (the board's rule: title without diacritics or
+focused, body.omni-up); empty = recent projects, then a "+ New project" row (the AI wizard, #/setup; with text it shows after the projects when the text starts a word of "new project" / "create project"... or contains one: omnibox-logic matchesNewProject, tested; Cmd/Ctrl+Enter = a new browser tab); typing = the current project's tasks (the board's rule: title without diacritics or
 T-N; open first, then Done by most recent; max 6) and the projects (max 5); Enter opens the task's modal / the project (Cmd/Ctrl+Enter
 = new browser tab). With the assistant available, a "✦ Ask Kai" row comes first when nothing matches or the text looks like a
 sentence (Enter opens the assistant's panel with the question sent), the matches below it, and "Send to <root>" (the text as a chat message

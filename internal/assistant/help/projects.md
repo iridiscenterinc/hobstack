@@ -25,6 +25,7 @@ A project just created starts mapping its code into memory by itself (see Memory
 - Click a row. Each opened project gets a tab on the top bar (up to 8; Cmd/Ctrl+1..9 switch). Turn tabs off in
   Settings → Interface.
 - ⌘K / Ctrl+K focuses the search field on the top bar: type a project name or a task (title or T-number).
+  Its last row, **+ New project** (also when you type "new" or "new project"), opens the AI wizard like the New project button.
 - The bell on the top bar shows everything waiting for you in all projects (see Needs you).
 
 ## Changing or deleting a project

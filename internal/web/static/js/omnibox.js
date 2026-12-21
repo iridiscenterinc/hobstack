@@ -118,6 +118,11 @@ export function omnibox(getCtx = () => null) {
         el("span", { class: "omni-name" }, r.command.title),
         el("span", { class: "omni-cat" }, commandSource(r.command)));
     }
+    if (r.kind === "new") {
+      return el("li", attrs, el("span", { class: "omni-enter omni-new-mark", "aria-hidden": "true" }, "+"),
+        el("span", { class: "omni-name" }, "New project"),
+        el("span", { class: "omni-cat" }, "Set up with AI"));
+    }
     if (r.kind === "ask") {
       return el("li", attrs, el("span", { class: "omni-enter omni-ask-mark", "aria-hidden": "true" }, "✦"),
         el("span", { class: "omni-name" }, "Ask Kai: ", el("q", {}, r.text)));
@@ -133,7 +138,8 @@ export function omnibox(getCtx = () => null) {
     const nodes = [];
     let group = null;
     rows.forEach((r, i) => {
-      const g = r.kind === "command" ? "Commands" : r.kind === "task" ? "Tasks" : r.kind === "project" ? (input.value.trim() ? "Projects" : "Recent projects") : null;
+      const g = r.kind === "command" ? "Commands" : r.kind === "task" ? "Tasks" : r.kind === "project" ? (input.value.trim() ? "Projects" : "Recent projects")
+        : r.kind === "new" ? "Create" : null;
       if (g && g !== group) { nodes.push(el("li", { class: "omni-group", role: "presentation" }, g)); group = g; }
       nodes.push(rowNode(r, i));
     });
@@ -168,6 +174,11 @@ export function omnibox(getCtx = () => null) {
       // in the app's own window (a single window) "new tab" stays in the same window
       if (action.newTab && !window.hobstackApp) window.open(location.pathname + location.search + href, "_blank");
       else location.hash = href;
+    } else if (action.type === "new") {
+      // the AI wizard, as the Projects page's New project button
+      close(); input.value = ""; input.blur();
+      if (action.newTab && !window.hobstackApp) window.open(location.pathname + location.search + "#/setup", "_blank");
+      else location.hash = "#/setup";
     } else if (action.type === "command") {
       close(); input.value = ""; input.blur();
       runCommand(action.command);

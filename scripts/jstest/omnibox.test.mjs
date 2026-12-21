@@ -1,7 +1,7 @@
 // Tests for the pure logic of the shared search / ask field. Run: node --test scripts/jstest/
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fold, taskMatcher, omniRows, enterAction } from "../../internal/web/static/js/omnibox-logic.js";
+import { fold, taskMatcher, omniRows, enterAction, matchesNewProject } from "../../internal/web/static/js/omnibox-logic.js";
 
 test("fold lowercases and drops diacritics", () => {
   assert.equal(fold("Șterge Ăla"), "sterge ala");
@@ -17,10 +17,11 @@ test("taskMatcher uses the board's rule", () => {
 
 const projects = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, name: `Project ${i + 1}`, category: "" }));
 
-test("an empty field lists the recent projects, at most 8, the current one not first", () => {
+test("an empty field lists the recent projects, at most 8, the current one not first, then New project", () => {
   const rows = omniRows({ q: "", tasks: [], projects, recent: [3, 1], currentId: 1, root: { id: 7, name: "Atlas" } });
-  assert.equal(rows.length, 8);
-  assert.ok(rows.every((r) => r.kind === "project"));
+  assert.equal(rows.length, 9);
+  assert.ok(rows.slice(0, 8).every((r) => r.kind === "project"));
+  assert.deepEqual(rows[8], { kind: "new" });
   assert.equal(rows[0].project.id, 3);
   assert.notEqual(rows[1].project.id, 1);
 });
@@ -38,9 +39,11 @@ test("tasks: open ones first, then done by most recent, max 6, never archived", 
 });
 
 test("projects match by name after the tasks, max 5", () => {
-  const rows = omniRows({ q: "project", tasks: [], projects, recent: [], currentId: null, root: null });
-  assert.equal(rows.length, 5);
+  const rows = omniRows({ q: "project 1", tasks: [], projects, recent: [], currentId: null, root: null });
+  assert.equal(rows.length, 2);
   assert.ok(rows.every((r) => r.kind === "project"));
+  const many = omniRows({ q: "project", tasks: [], projects, recent: [], currentId: null, root: null });
+  assert.deepEqual(many.map((r) => r.kind), ["project", "project", "project", "project", "project", "new"]);
 });
 
 test("no match: a send row with a root, otherwise none", () => {
@@ -73,7 +76,7 @@ test("commands: matched with fold on the title and words, first, max 5; none wit
   assert.ok(rows.some((r) => r.kind === "task"));
   const ship = omniRows({ q: "SHIP", projects: [], commands });
   assert.deepEqual(ship.map((r) => r.command?.id), ["stg"]);
-  assert.equal(omniRows({ q: "", projects: [], commands }).length, 0);
+  assert.deepEqual(omniRows({ q: "", projects: [], commands }), [{ kind: "new" }]);
   assert.deepEqual(enterAction(ship, 0), { type: "command", command: commands[1] });
 });
 
@@ -90,4 +93,14 @@ test("ask row: first on no match or a sentence, send last; unchanged without ask
   assert.deepEqual(omniRows({ q: "refactor auth", projects: [], currentId: 1, root }), [{ kind: "send", text: "refactor auth", root }]);
   assert.deepEqual(enterAction(none, 0), { type: "ask", text: "refactor auth" });
   assert.deepEqual(enterAction(none, 1, { newTab: true }), { type: "send", text: "refactor auth", agentId: 7 });
+});
+
+test("New project: matched words, its row and Enter", () => {
+  for (const q of ["new", "New Proj", "create", "proiect nou", "new project for the shop", "  NEW   project "]) assert.ok(matchesNewProject(q), q);
+  for (const q of ["", "n", "re", "jec", "login", "new login page", "refactor auth"]) assert.ok(!matchesNewProject(q), q);
+  const root = { id: 7, name: "Atlas" };
+  assert.deepEqual(omniRows({ q: "new project", projects: [], currentId: 1, root }), [{ kind: "new" }]);
+  assert.deepEqual(omniRows({ q: "new login page", projects: [], currentId: 1, root }), [{ kind: "send", text: "new login page", root }]);
+  assert.deepEqual(enterAction([{ kind: "new" }], 0), { type: "new", newTab: false });
+  assert.deepEqual(enterAction([{ kind: "new" }], 0, { newTab: true }), { type: "new", newTab: true });
 });
