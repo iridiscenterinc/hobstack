@@ -133,14 +133,19 @@ func (s *Store) MCPOAuthConnected(k MCPOAuthKey) (bool, error) {
 	return ok, err
 }
 
-// ProjectAccountID is the id of the Claude account the project runs on; 0 = Default (account_id NULL).
-func (s *Store) ProjectAccountID(projectID int64) (int64, error) {
+// SignInAccountID is the Claude account whose MCP sign-ins the project uses: the account it runs on (0 = Default,
+// account_id NULL), or, while it is moved off its own used-up account (home_account, team/account_limit.go), its own
+// account: a sign-in to Atlassian has nothing to do with the Claude account, so a temporary move keeps it.
+func (s *Store) SignInAccountID(projectID int64) (int64, error) {
 	var id sql.NullInt64
-	if err := s.db.QueryRow(`SELECT account_id FROM projects WHERE id = ?`, projectID).Scan(&id); err != nil {
+	if err := s.db.QueryRow(`SELECT `+signInAccountSQL+` FROM projects p WHERE p.id = ?`, projectID).Scan(&id); err != nil {
 		return 0, notFound(err)
 	}
 	return id.Int64, nil // NULL reads as 0
 }
+
+// signInAccountSQL: SignInAccountID as an expression on projects p.
+const signInAccountSQL = `COALESCE(p.home_account, p.account_id, 0)`
 
 // EffectiveMCPOAuth decides which connection the project uses for the item: its own row when that one is
 // connected, otherwise the row of the project's Claude account (connected or not). connected says whether
@@ -151,7 +156,7 @@ func (s *Store) EffectiveMCPOAuth(itemID, projectID int64) (k MCPOAuthKey, conne
 	if ok, err := s.MCPOAuthConnected(own); err != nil || ok {
 		return own, ok, err
 	}
-	accountID, err := s.ProjectAccountID(projectID)
+	accountID, err := s.SignInAccountID(projectID)
 	if err != nil {
 		return MCPOAuthKey{}, false, err
 	}
@@ -179,7 +184,7 @@ func (s *Store) MCPOAuthUsers(k MCPOAuthKey) ([]int64, error) {
 	}
 	args := append([]any{k.ScopeID, k.ItemID}, itemOnArgs(k.ItemID)...)
 	rows, err := s.db.Query(`SELECT p.id FROM projects p
-		WHERE COALESCE(p.account_id, 0) = ?
+		WHERE `+signInAccountSQL+` = ?
 		  AND NOT EXISTS (SELECT 1 FROM mcp_oauth o WHERE o.item_id = ? AND o.scope = 'project' AND o.scope_id = p.id AND o.access_token <> '')
 		  AND `+itemOnSQL+` ORDER BY p.id`, args...)
 	if err != nil {
@@ -254,13 +259,13 @@ type projectOAuthRow struct {
 func (s *Store) oauthProjectRows(itemID int64, where string, args ...any) ([]projectOAuthRow, error) {
 	all := append([]any{itemID, itemID}, args...)
 	rows, err := s.db.Query(`
-		SELECT p.id, p.name, COALESCE(p.account_id, 0), COALESCE(a.name, ''),
+		SELECT p.id, p.name, `+signInAccountSQL+`, COALESCE(a.name, ''),
 		       COALESCE(o.access_token <> '', 0), o.connected_at, COALESCE(o.last_error, ''),
 		       COALESCE(ao.access_token <> '', 0), ao.connected_at, COALESCE(ao.last_error, '')
 		FROM projects p
-		LEFT JOIN claude_accounts a ON a.id = p.account_id
+		LEFT JOIN claude_accounts a ON a.id = `+signInAccountSQL+`
 		LEFT JOIN mcp_oauth o ON o.item_id = ? AND o.scope = 'project' AND o.scope_id = p.id
-		LEFT JOIN mcp_oauth ao ON ao.item_id = ? AND ao.scope = 'account' AND ao.scope_id = COALESCE(p.account_id, 0)
+		LEFT JOIN mcp_oauth ao ON ao.item_id = ? AND ao.scope = 'account' AND ao.scope_id = `+signInAccountSQL+`
 		WHERE `+where+` ORDER BY p.id`, all...)
 	if err != nil {
 		return nil, err

@@ -25,7 +25,7 @@ Needs you has a USAGE LIMIT card (also in the bell) with **Switch to <other acco
 account and, when its own account resets, goes back to it by itself; meanwhile the board reads "On <other> while
 <account> is used up · back on <account> by itself at 21:50", with **Switch back now** once it has reset. With no other
 account the card offers **Add a Claude account**, and the team simply starts again at the reset. Each switch starts new
-Claude sessions. Choosing the account by hand in the project's Settings ends the automatic way back.
+Claude sessions. While moved, the project keeps the MCP sign-ins (Atlassian...) of its own account. Choosing the account by hand in the project's Settings ends the automatic way back.
 
 ## Common problems
 - "Claude account <name> failed" in Needs you (CLAUDE ACCOUNT): the token expired or was revoked. The project is paused. Replace token (or Check), then **Start team** on the project.

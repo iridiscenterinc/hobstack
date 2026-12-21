@@ -77,7 +77,7 @@ func (s *Server) accessViews(projectID int64, agents []store.Agent, tasks []stor
 		if r.Kind == store.AccessMCPAuth {
 			v.Server, v.ItemID = s.mcpAuthServer(r.Detail)
 			if account == "" {
-				id, err := s.st.ProjectAccountID(projectID)
+				id, err := s.st.SignInAccountID(projectID)
 				if err != nil {
 					return nil, err
 				}

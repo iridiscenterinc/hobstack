@@ -90,7 +90,7 @@ func (s *Server) oauthConn(scope string, p store.Project, it store.LibraryItem) 
 	case "", store.ScopeProject:
 		return store.ProjectConn(it.ID, p.ID), nil
 	case store.ScopeAccount:
-		accountID, err := s.st.ProjectAccountID(p.ID)
+		accountID, err := s.st.SignInAccountID(p.ID)
 		if err != nil {
 			return store.MCPOAuthKey{}, err
 		}

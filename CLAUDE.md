@@ -498,7 +498,8 @@ from the message, else the last rate_limit_event, else 30 min), puts the task ba
 again once its account resets and moves a project back to its own account (projects.home_account, 0 = Default) once that resets.
 team.SwitchAccount (POST /api/projects/{id}/switch-account {accountId} -> {later}) records the way back and is applied only between runs
 (t.switches: Reconcile starts nothing for the project and applies it once no run is active); store.SetProjectAccount starts new sessions as a
-manual change does; a project paused by the limit starts again on the new account. Choosing the account in Settings drops the way back
+manual change does; a project paused by the limit starts again on the new account. While moved, the project keeps its own account's MCP
+sign-ins (store.SignInAccountID = COALESCE(home_account, account_id): Atlassian's OAuth has nothing to do with the Claude account). Choosing the account in Settings drops the way back
 (DropSwitch); deleting an account clears it as a home. saveUsage now records the run's own account. GET /api/projects/{id} and /api/needs carry
 usage (web/account_limit.go: account, until, waiting, home, switchTo with each one's until); UI: the USAGE LIMIT card in Needs you
 (workspace.js limitNode, Switch to <account>, used-up accounts disabled), the board's line ("Paused: Claude usage limit on X · resets at

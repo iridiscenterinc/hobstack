@@ -215,9 +215,16 @@ func TestEffectiveMCPOAuth(t *testing.T) {
 	if k, ok, _ = s.EffectiveMCPOAuth(it.ID, p.ID); ok || k != AccountConn(it.ID, work.ID) {
 		t.Fatalf("work account: %+v %v", k, ok)
 	}
-	if id, err := s.ProjectAccountID(p.ID); err != nil || id != work.ID {
+	if id, err := s.SignInAccountID(p.ID); err != nil || id != work.ID {
 		t.Fatalf("account id %d %v", id, err)
 	}
+	// moved for a while off its used-up account (home_account = Default): Default's sign-in still serves it
+	zero := int64(0)
+	s.SetHomeAccount(p.ID, &zero)
+	if k, ok, _ = s.EffectiveMCPOAuth(it.ID, p.ID); !ok || k != AccountConn(it.ID, 0) {
+		t.Fatalf("moved off Default: %+v %v", k, ok)
+	}
+	s.SetHomeAccount(p.ID, nil)
 	if _, _, err := s.EffectiveMCPOAuth(it.ID, 9999); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown project: %v", err)
 	}
