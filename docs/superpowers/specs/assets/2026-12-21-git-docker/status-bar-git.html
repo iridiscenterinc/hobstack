@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Git and Docker - status bar</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0b0d}
+a{color:#a0a5b0}a:hover{color:#e7e8ec}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+</style>
+
+</head>
+<body>
+<template id="tpl-GitStatusBar">
+
+
+<div style="display: flex; min-height: 900px; background: #0b0b0d; color: #e7e8ec; font-family: Inter, system-ui, sans-serif; font-size: 14px">
+  
+  <aside style="flex: 0 0 250px; display: flex; flex-direction: column; gap: 4px; padding: 14px 12px; border-right: 1px solid #1f1f24; background: #0d0d10; box-sizing: border-box">
+    <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 4px 14px">
+      <span style="width: 34px; height: 34px; border-radius: 9px; background: #8b5cf6; color: #ffffff; font-weight: 700; display: flex; align-items: center; justify-content: center">H</span>
+      <button type="button" aria-label="New project" style="width: 32px; height: 32px; border-radius: 8px; border: none; background: transparent; color: #a0a5b0; font-size: 20px">+</button>
+    </div>
+    <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: #8b909b; padding: 0 10px 6px">PROJECTS</div>
+    <sc-for list="{{ projects }}" as="p" hint-placeholder-count="8">
+      <a href="#project" style="{{ p.rowStyle }}">
+        <span style="width: 20px; height: 20px; flex: none; border-radius: 5px; background: {{ p.c }}; color: #0b0b0d; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{ p.i }}</span>
+        <span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ p.name }}</span>
+        
+      </a>
+      
+    </sc-for>
+    <div style="margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 16px">
+      
+      <div style="display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid #26262b; font-size: 14px; color: #c9ccd3">
+        <span style="width: 22px; height: 22px; border-radius: 50%; background: #f2b33d; color: #0b0b0d; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center">C</span>idle
+        <button type="button" style="margin-left: auto; min-height: 32px; padding: 0 8px; border: none; background: transparent; color: #c9ccd3; font: 13px Inter, sans-serif">Chat</button>
+      </div>
+      <button type="button" style="min-height: 40px; border-radius: 10px; border: none; background: #16161a; color: #e7e8ec; font: 600 14px Inter, sans-serif">Stop team</button>
+    </div>
+  </aside>
+  <main style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    
+    <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid #1f1f24">
+      <nav aria-label="Sections" style="display: flex; gap: 2px; padding: 3px; border-radius: 10px; border: 1px solid #26262b"><a href="#tab" style="display: flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 500; background: #1f1f25; color: #e7e8ec;">Tasks</a><a href="#tab" style="display: flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 500; color: #b9bcc5;">Files</a><a href="#tab" style="display: flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 500; color: #b9bcc5;">Memory</a><a href="#tab" style="display: flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 500; color: #b9bcc5;">Hooks</a><a href="#tab" style="display: flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 500; color: #b9bcc5;">Map</a><a href="#tab" style="display: flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 500; color: #b9bcc5;">Brainstorm</a><a href="#tab" style="display: flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 500; color: #b9bcc5;">Stats</a></nav>
+      <label style="flex: 1 1 260px; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid #26262b; color: #8b909b">
+        <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Search</span>
+        <input type="text" placeholder="Search, or tell Chief Delegation Officer what the team should do" style="flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: #e7e8ec; font: 14px Inter, sans-serif">
+        <span class="mono" style="font-size: 11px; border: 1px solid #33333a; border-radius: 5px; padding: 1px 5px">⌘K</span>
+      </label>
+      
+      <div style="display: flex; align-items: center; gap: 6px">
+        
+        <button type="button" style="min-height: 38px; padding: 0 10px; border: none; background: transparent; color: #e7e8ec; font: 500 14px Inter, sans-serif">Open</button>
+        <button type="button" style="min-height: 38px; padding: 0 10px; border: none; background: transparent; color: #e7e8ec; font: 500 14px Inter, sans-serif">Settings</button>
+        <button type="button" style="min-height: 38px; padding: 0 14px; border-radius: 8px; border: none; background: #8b5cf6; color: #ffffff; font: 600 14px Inter, sans-serif">+ Task</button>
+      </div>
+    </header>
+    
+      <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; padding: 16px 18px">
+        
+        <section style="flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; border: 1px solid #1f1f24; background: #0f0f12">
+          <div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; color: #a0a5b0; padding: 2px 4px 6px"><span>QUEUED</span><span>0</span></div>
+          <span style="padding: 4px; color: #a0a5b0">+ Add a task</span>
+        </section>
+        
+        <section style="flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; border: 1px solid #1f1f24; background: #0f0f12">
+          <div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; color: #a0a5b0; padding: 2px 4px 6px"><span>IN PROGRESS</span><span>0</span></div>
+          
+        </section>
+        
+        <section style="flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; border: 1px solid #1f1f24; background: #0f0f12">
+          <div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; color: #a0a5b0; padding: 2px 4px 6px"><span>REVIEW</span><span>1</span></div>
+          
+          <sc-for list="{{ review }}" as="k" hint-placeholder-count="2">
+            <article style="display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; background: #16161a; border: 1px solid #23232a">
+              <span style="font-weight: 600; line-height: 1.35; font-size: 14px">{{ k.title }}</span>
+              
+              <span class="mono" style="font-size: 12px; color: #8b909b">{{ k.id }}</span>
+            </article>
+          </sc-for>
+        </section>
+        
+        <section style="flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; border: 1px solid #1f1f24; background: #0f0f12">
+          <div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; color: #a0a5b0; padding: 2px 4px 6px"><span>DONE</span><span>7</span></div>
+          
+          <sc-for list="{{ done }}" as="k" hint-placeholder-count="2">
+            <article style="display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; background: #16161a; border: 1px solid #23232a">
+              <span style="font-weight: 600; line-height: 1.35; font-size: 14px">{{ k.title }}</span>
+              
+              <span class="mono" style="font-size: 12px; color: #8b909b">{{ k.id }}</span>
+            </article>
+          </sc-for>
+        </section>
+      </div>
+    
+    <div style="position: relative; margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 34px; padding: 0 10px; border-top: 1px solid #1f1f24; background: #0d0d10; font-size: 12px; color: #b9bcc5">
+      <button type="button" aria-expanded="{{ gitExpanded }}" style="{{ gitBtnStyle }}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"></circle><circle cx="6" cy="19" r="2.2"></circle><circle cx="18" cy="8" r="2.2"></circle><path d="M6 7.2v9.6M18 10.2c0 4-6 3.5-11 6.8"></path></svg><span class="mono">feat/x-mcp-key</span></button>
+      <span style="display: flex; align-items: center; gap: 4px; padding: 0 8px"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#a7e8c4" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg>3 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#6b707b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg><span style="color: #6b707b">0</span><span style="color: #8b909b">vs main</span></span>
+      <span style="display: flex; align-items: center; gap: 5px; padding: 0 8px; color: #f5c868"><span style="width: 6px; height: 6px; flex: none; border-radius: 50%; background: #f2b33d"></span>2 files changed</span>
+      <span style="display: flex; align-items: center; gap: 5px; padding: 0 8px; color: #8b909b">nothing on remote</span>
+      <span style="width: 1px; height: 16px; background: #26262b; margin: 0 6px"></span>
+      <button type="button" aria-expanded="{{ dockerExpanded }}" style="{{ dockerBtnStyle }}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#b9bcc5" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"></path><path d="M4 7.5l8 4.5 8-4.5M12 12v9"></path></svg>Docker <span style="color: #8b909b">Dev</span> <span style="width: 6px; height: 6px; flex: none; border-radius: 50%; background: #4fcf8a"></span>2 <span style="width: 6px; height: 6px; flex: none; border-radius: 50%; background: #f29482"></span>1</button>
+      <span style="margin-left: auto; display: flex; align-items: center; gap: 6px; color: #8b909b">Go 1.23 · last test: passed 12 min ago</span>
+
+      <sc-if value="{{ showGit }}" hint-placeholder-val="{{ true }}">
+      <div role="dialog" aria-label="Git" style="position: absolute; left: 10px; bottom: 40px; width: 520px; display: flex; flex-direction: column; border-radius: 12px; background: #16161a; border: 1px solid #33333a; box-shadow: 0 18px 40px rgba(0,0,0,0.55); font-size: 13px; color: #e7e8ec">
+        <div style="display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #26262b">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"></circle><circle cx="6" cy="19" r="2.2"></circle><circle cx="18" cy="8" r="2.2"></circle><path d="M6 7.2v9.6M18 10.2c0 4-6 3.5-11 6.8"></path></svg><b class="mono">feat/x-mcp-key</b><span style="color: #8b909b">from main</span>
+          <span style="margin-left: auto; font-size: 12px; color: #8b909b">main worktree</span>
+        </div>
+        <div style="padding: 8px 14px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: #8b909b">LOCAL BRANCHES</div>
+        <sc-for list="{{ branches }}" as="b" hint-placeholder-count="3">
+          <div style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px">
+            <span class="mono" style="flex: 0 0 150px; color: {{ b.nameColor }}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ b.name }}</span>
+            <span style="flex: 0 0 110px; display: flex; align-items: center; gap: 4px"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#a7e8c4" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg>{{ b.ahead }} <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#f6a596" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg>{{ b.behind }} <span style="color: #8b909b">{{ b.base }}</span></span>
+            <span style="flex: 1; min-width: 0; color: #a0a5b0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ b.who }}, {{ b.when }}</span>
+            <sc-if value="{{ b.hasTask }}" hint-placeholder-val="{{ true }}"><a href="#task" class="mono" style="font-size: 12px">{{ b.task }}</a></sc-if>
+          </div>
+        </sc-for>
+        <sc-if value="{{ filesOpen }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; align-items: center; gap: 8px; padding: 10px 14px 4px; border-top: 1px solid #26262b; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: #8b909b">CHANGED FILES<span style="font-weight: 500; letter-spacing: 0; color: #a0a5b0">{{ dirtyCount }}, uncommitted</span></div>
+        <sc-for list="{{ dirty }}" as="f" hint-placeholder-count="2">
+          <button type="button" title="Open file diff" style="display: flex; align-items: center; gap: 10px; min-height: 36px; margin: 0 6px; padding: 0 8px; border-radius: 8px; border: none; background: transparent; color: #e7e8ec; font: 13px Inter, sans-serif; text-align: left; cursor: pointer">
+            <span class="mono" style="flex: none; width: 18px; height: 18px; border-radius: 4px; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; color: {{ f.color }}; background: {{ f.bg }}" aria-label="{{ f.label }}">{{ f.letter }}</span>
+            <span class="mono" style="flex: 1; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap"><span style="color: #8b909b">{{ f.dir }}</span>{{ f.file }}</span>
+            <span style="flex: none; font-size: 12px; color: #8b909b">{{ f.label }}</span>
+            <span class="mono" style="flex: none; font-size: 12px; color: #a7e8c4">+{{ f.add }}</span>
+            <span class="mono" style="flex: none; width: 28px; font-size: 12px; color: #f6a596">-{{ f.del }}</span>
+          </button>
+        </sc-for>
+        </sc-if>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; padding: 10px 14px; border-top: 1px solid #26262b">
+          <div style="display: flex; gap: 4px; padding-right: 6px; margin-right: 2px; border-right: 1px solid #26262b">
+            <button type="button" aria-label="Fetch" title="Fetch" style="width: 34px; height: 34px; border-radius: 8px; border: 1px solid #33333a; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#e7e8ec" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"></path><path d="M20 4v5h-5"></path></svg></button>
+            <button type="button" aria-label="Pull" title="Pull" style="width: 34px; height: 34px; border-radius: 8px; border: 1px solid #33333a; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#e7e8ec" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M6 11l6 6 6-6"></path><path d="M5 20h14"></path></svg></button>
+            <button type="button" aria-label="Push (asks for your approval)" title="Push (asks for your approval)" style="width: 34px; height: 34px; border-radius: 8px; border: 1px solid #4c3f86; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V8M6 13l6-6 6 6"></path><path d="M5 4h14"></path></svg></button>
+          </div>
+          <button type="button" onClick="{{ toggleFiles }}" aria-expanded="{{ filesExpanded }}" style="display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid #33333a; background: transparent; color: #e7e8ec; font: 500 12px Inter, sans-serif; cursor: pointer">Changed files <span style="color: #f5c868">{{ dirtyCount }}</span><span class="mono" style="color: #a7e8c4">+{{ addTotal }}</span><span class="mono" style="color: #f6a596">-{{ delTotal }}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#a0a5b0" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+          <button type="button" style="min-height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid #33333a; background: transparent; color: #e7e8ec; font: 500 12px Inter, sans-serif">Switch branch</button>
+        </div>
+      </div>
+      </sc-if>
+      <sc-if value="{{ showDocker }}" hint-placeholder-val="{{ false }}">
+      <div role="dialog" aria-label="Docker" style="position: absolute; left: 470px; bottom: 40px; width: 560px; display: flex; flex-direction: column; border-radius: 12px; background: #16161a; border: 1px solid #33333a; box-shadow: 0 18px 40px rgba(0,0,0,0.55); font-size: 13px; color: #e7e8ec">
+        <div style="display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #26262b">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#e7e8ec" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"></path><path d="M4 7.5l8 4.5 8-4.5M12 12v9"></path></svg><b>Docker</b>
+          <span style="display: flex; align-items: center; gap: 5px; font-size: 12px; color: #a7e8c4"><span style="width: 6px; height: 6px; flex: none; border-radius: 50%; background: #4fcf8a"></span>daemon running</span>
+          <a href="docker-compose-picker.html" title="Choose what starts" style="margin-left: auto; display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid #4c3f86; color: #c4b5fd; text-decoration: none; font-size: 12px; font-weight: 500">Profile: <b style="color: #e7e8ec">Dev</b><span style="color: #8b909b">2 compose files</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></a>
+        </div>
+        <div style="display: grid; grid-template-columns: minmax(0, 1.4fr) 70px minmax(0, 1fr) 90px 64px; gap: 10px; padding: 8px 14px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: #8b909b"><span>SERVICE</span><span>PORT</span><span>STATUS</span><span>SINCE</span><span></span></div>
+        <sc-for list="{{ services }}" as="s" hint-placeholder-count="3">
+          <div style="display: grid; grid-template-columns: minmax(0, 1.4fr) 70px minmax(0, 1fr) 90px 64px; gap: 10px; align-items: center; min-height: 42px; padding: 0 14px">
+            <span style="display: flex; align-items: center; gap: 8px"><span style="width: 8px; height: 8px; flex: none; border-radius: 50%; background: {{ s.dot }}"></span><span class="mono">{{ s.name }}</span></span>
+            <span class="mono" style="color: #8b909b">{{ s.port }}</span>
+            <span style="color: {{ s.color }}">{{ s.state }}</span>
+            <span style="color: #a0a5b0">{{ s.up }}</span>
+            <button type="button" style="min-height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid #33333a; background: transparent; color: #c9ccd3; font: 500 12px Inter, sans-serif">Logs</button>
+          </div>
+        </sc-for>
+        <div style="margin: 6px 14px 4px; padding: 10px 12px; border-radius: 8px; background: #24181a; border: 1px solid #5a2f35; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; font-weight: 600; color: #f6a596">redis stopped 20 min ago</span>
+          <span class="mono" style="font-size: 12px; color: #c9ccd3">last log line: bind: address already in use (:6379)</span>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; border-top: 1px solid #26262b">
+          <button type="button" style="min-height: 34px; padding: 0 12px; border-radius: 8px; border: none; background: #8b5cf6; color: #ffffff; font: 600 12px Inter, sans-serif">Start redis</button>
+          <button type="button" style="min-height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid #33333a; background: transparent; color: #e7e8ec; font: 500 12px Inter, sans-serif">Restart all</button>
+          <button type="button" style="min-height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid #33333a; background: transparent; color: #e7e8ec; font: 500 12px Inter, sans-serif">Ask Forge to fix it</button>
+          <button type="button" style="margin-left: auto; min-height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid #5a2f35; background: transparent; color: #f6a596; font: 500 12px Inter, sans-serif">Stop all</button>
+        </div>
+      </div>
+      </sc-if>
+    </div>
+  </main>
+</div>
+</template>
+<div id="root"></div>
+<script>
+
+const COMPONENTS = {};
+class DCLogic {
+  constructor(props) { this.props = props || {}; this.state = {}; }
+  setState(p) { Object.assign(this.state, typeof p === 'function' ? p(this.state, this.props) : p); this.__rerender && this.__rerender(); }
+  forceUpdate() { this.__rerender && this.__rerender(); }
+}
+function lookup(expr, scope) {
+  expr = expr.trim();
+  if (expr === 'true') return true;
+  if (expr === 'false') return false;
+  if (expr === 'null') return null;
+  if (/^-?\d+(\.\d+)?$/.test(expr)) return Number(expr);
+  if (/^'.*'$|^".*"$/.test(expr)) return expr.slice(1, -1);
+  let v = scope;
+  for (const k of expr.split('.')) { if (v == null) return undefined; v = v[k]; }
+  return v;
+}
+const WHOLE = /^\s*\{\{([^}]+)\}\}\s*$/;
+function interp(str, scope) { return str.replace(/\{\{([^}]+)\}\}/g, (_, e) => { const v = lookup(e, scope); return v == null ? '' : String(v); }); }
+const camel = (s) => s.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+const EVENTS = { onclick: 'click', onchange: 'change', oninput: 'input', onkeydown: 'keydown', onsubmit: 'submit', onmouseenter: 'mouseenter', onmouseleave: 'mouseleave', onfocus: 'focus', onblur: 'blur' };
+
+function renderNodes(nodes, scope, out) {
+  for (const n of nodes) {
+    if (n.nodeType === 3) { out.push(document.createTextNode(interp(n.nodeValue, scope))); continue; }
+    if (n.nodeType !== 1) continue;
+    const tag = n.tagName.toLowerCase();
+    if (tag === 'sc-for') {
+      const list = lookup(WHOLE.exec(n.getAttribute('list'))[1], scope) || [];
+      const as = n.getAttribute('as') || 'item';
+      list.forEach((item, i) => renderNodes(n.childNodes, { ...scope, [as]: item, $index: i }, out));
+      continue;
+    }
+    if (tag === 'sc-if') {
+      const v = lookup(WHOLE.exec(n.getAttribute('value'))[1], scope);
+      if (v) renderNodes(n.childNodes, scope, out);
+      continue;
+    }
+    if (tag === 'dc-import') {
+      const name = n.getAttribute('name');
+      const props = {};
+      for (const a of n.attributes) {
+        if (a.name === 'name' || a.name.startsWith('hint-')) continue;
+        const m = WHOLE.exec(a.value);
+        props[camel(a.name)] = m ? lookup(m[1], scope) : a.value;
+      }
+      const host = document.createElement('div');
+      mount(name, props, host);
+      out.push(host);
+      continue;
+    }
+    const el = n.namespaceURI === 'http://www.w3.org/2000/svg' ? document.createElementNS(n.namespaceURI, n.tagName) : document.createElement(n.tagName);
+    for (const a of n.attributes) {
+      const name = a.name;
+      if (name.startsWith('hint-')) continue;
+      const m = WHOLE.exec(a.value);
+      if (EVENTS[name]) { const fn = m ? lookup(m[1], scope) : null; if (typeof fn === 'function') el.addEventListener(EVENTS[name], fn); continue; }
+      if (m) {
+        const v = lookup(m[1], scope);
+        if (name === 'checked' || name === 'disabled' || name === 'selected') { el[name] = !!v; if (v) el.setAttribute(name, ''); continue; }
+        if (name === 'value' && el.tagName === 'SELECT') { el.__value = v; continue; }
+        if (v === false || v == null) continue;
+        el.setAttribute(name === 'classname' ? 'class' : name, v === true ? '' : String(v));
+      } else {
+        el.setAttribute(name, interp(a.value, scope));
+      }
+    }
+    const kids = [];
+    renderNodes((n.content || n).childNodes, scope, kids);
+    kids.forEach((k) => el.appendChild(k));
+    if (el.__value !== undefined) el.value = el.__value;
+    out.push(el);
+  }
+}
+function mount(name, props, host) {
+  const def = COMPONENTS[name];
+  const inst = new def.cls(props);
+  inst.props = props;
+  inst.state = inst.state || {};
+  const draw = () => {
+    const vals = inst.renderVals ? inst.renderVals() : {};
+    const out = [];
+    renderNodes(def.tpl.content.childNodes, { ...vals }, out);
+    host.replaceChildren(...out);
+  };
+  inst.__rerender = draw;
+  draw();
+  if (inst.componentDidMount) inst.componentDidMount();
+}
+
+COMPONENTS["GitStatusBar"] = { tpl: document.getElementById("tpl-GitStatusBar"), cls: (function () {
+
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { filesOpen: false }; }
+  renderVals() {
+    const projects = [
+      { name: 'Luxury Motors - Dashboard', i: 'L', c: '#7fd4a0', dock: '#5c606a', dockLabel: 'stopped', git: '', active: false },
+      { name: 'Hobstack Landing', i: 'H', c: '#6fb6f0', dock: '', dockLabel: '', git: '', active: false },
+      { name: 'Luxury Motors Site', i: 'L', c: '#f2a07a', dock: '#5c606a', dockLabel: 'stopped', git: '2', active: false },
+      { name: 'Mobile-API', i: 'M', c: '#8fd3c0', dock: '#4fcf8a', dockLabel: 'running', git: '', active: false },
+      { name: 'HobStack', i: 'H', c: '#b5dc6e', dock: '', dockLabel: '', git: '1', active: false },
+      { name: 'FanCourier MCP', i: 'F', c: '#6fb6f0', dock: '#f2b33d', dockLabel: '2 of 3', git: '3', active: true },
+      { name: 'ApiReports', i: 'A', c: '#a3d36b', dock: '', dockLabel: '', git: '', active: false },
+      { name: 'ApiHandling', i: 'A', c: '#8fd3c0', dock: '#4fcf8a', dockLabel: 'running', git: '', active: false }
+    ].map((p) => ({ ...p, rowStyle: 'display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: 8px; text-decoration: none; font-size: 14px; ' + (p.active ? 'background: #1c1c21; color: #e7e8ec; border: 1px solid #2c2c33;' : 'color: #b9bcc5; border: 1px solid transparent;'), hasDock: !!p.dock, hasGit: !!p.git }));
+    const branches = [
+      { name: 'feat/x-mcp-key', current: true, ahead: 3, behind: 0, base: 'main', last: '31d6dd1 X-MCP-Key to the FAN API', who: 'Forge', when: '12 min ago', task: 'T-20' },
+      { name: 'main', current: false, ahead: 12, behind: 0, base: 'origin/main', last: 'a91c0e4 Merge T-14 HTTP transport', who: 'Chief Delegation Officer', when: 'yesterday', task: '' },
+      { name: 'fix/client-id', current: false, ahead: 1, behind: 4, base: 'main', last: '7be2f10 require clientId on 5 tools', who: 'Forge', when: '2 days ago', task: 'T-17' }
+    ].map((b) => ({ ...b, hasTask: !!b.task, nameColor: b.current ? '#c4b5fd' : '#e7e8ec' }));
+    const services = [
+      { name: 'mcp-server', state: 'running', dot: '#4fcf8a', port: ':8080', up: '2 h', color: '#a7e8c4' },
+      { name: 'fan-sandbox-proxy', state: 'running', dot: '#4fcf8a', port: ':9090', up: '2 h', color: '#a7e8c4' },
+      { name: 'redis', state: 'stopped (exit 1)', dot: '#f29482', port: ':6379', up: '20 min ago', color: '#f6a596' }
+    ];
+    const kinds = { M: ['modified', '#f5c868', '#2a2416'], A: ['new', '#a7e8c4', '#13251f'] };
+    const dirty = [
+      { path: 'internal/fan/client.go', st: 'M', add: 24, del: 9 },
+      { path: 'docs/handoff-api-mcp-keys.md', st: 'A', add: 41, del: 0 }
+    ].map((f) => { const i = f.path.lastIndexOf('/') + 1; const k = kinds[f.st]; return { ...f, dir: f.path.slice(0, i), file: f.path.slice(i), letter: f.st, label: k[0], color: k[1], bg: k[2] }; });
+    const cards = {
+      review: [{ id: 'T-11', title: 'End-to-end check against FAN sandbox from a real MCP client', branch: 'feat/x-mcp-key', ahead: 3, tag: 'follow-up of T-1' }],
+      done: [
+        { id: 'T-20', title: 'The MCP key now passes through two points', branch: 'feat/x-mcp-key', ahead: 3, tag: '' },
+        { id: 'T-14', title: 'T-10 (HTTP) accepted. All 6 tools work over stdio and HTTP', branch: 'main', ahead: 0, tag: '' },
+        { id: 'T-17', title: 'The 5 tools that need a clientId now require one', branch: 'fix/client-id', ahead: 1, tag: '' }
+      ]
+    };
+    const pop = this.props.pop ?? 'git';
+    const btn = (on) => 'display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 8px; border-radius: 6px; font: 500 12px Inter, sans-serif; ' + (on ? 'border: none; background: #1f1b2e; color: #c4b5fd;' : 'border: none; background: transparent; color: #b9bcc5;');
+    return { projects, branches, services, dirty, dirtyCount: dirty.length, addTotal: dirty.reduce((s, f) => s + f.add, 0), delTotal: dirty.reduce((s, f) => s + f.del, 0),
+      filesOpen: this.state.filesOpen, filesExpanded: this.state.filesOpen ? 'true' : 'false', toggleFiles: () => this.setState({ filesOpen: !this.state.filesOpen }), review: cards.review, done: cards.done,
+      showGit: pop === 'git', showDocker: pop === 'docker',
+      gitExpanded: pop === 'git' ? 'true' : 'false', dockerExpanded: pop === 'docker' ? 'true' : 'false',
+      gitBtnStyle: btn(pop === 'git'), dockerBtnStyle: btn(pop === 'docker') };
+  }
+}
+
+return Component;
+})() };
+mount("GitStatusBar", {"pop": "git"}, document.getElementById('root'));
+</script>
+</body>
+</html>
