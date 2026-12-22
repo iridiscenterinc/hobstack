@@ -78,9 +78,13 @@ const fakePS = `{"Name":"shop-api-1","Service":"api","State":"running","Status":
 
 type devSummary struct {
 	Folders []struct {
-		ID     int64 `json:"id"`
-		Name   string
-		Git    *struct{ Repo bool; Branch string; Changed int }
+		ID   int64 `json:"id"`
+		Name string
+		Git  *struct {
+			Repo    bool
+			Branch  string
+			Changed int
+		}
 		Docker *struct {
 			State   string
 			Running int

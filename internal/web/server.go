@@ -272,6 +272,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/projects/{id}/git/{folder}", s.getGitDetail)
 	mux.HandleFunc("GET /api/projects/{id}/docker/{folder}", s.getDockerDetail)
 	mux.HandleFunc("GET /api/projects/{id}/docker/{folder}/logs", s.getDockerLogs)
+	mux.HandleFunc("POST /api/projects/{id}/git/{folder}/{action}", s.gitAction)
+	mux.HandleFunc("POST /api/projects/{id}/docker/{folder}/{action}", s.dockerAction)
+	mux.HandleFunc("PUT /api/projects/{id}/docker/{folder}/active", s.setActiveComposeProfile)
+	mux.HandleFunc("GET /api/projects/{id}/compose-profiles", s.listComposeProfiles)
+	mux.HandleFunc("POST /api/projects/{id}/compose-profiles", s.createComposeProfile)
+	mux.HandleFunc("PUT /api/compose-profiles/{id}", s.updateComposeProfile)
+	mux.HandleFunc("DELETE /api/compose-profiles/{id}", s.deleteComposeProfile)
 
 	mux.HandleFunc("PUT /api/projects/{id}/stages", s.saveStages)
 	mux.HandleFunc("POST /api/projects/{id}/tasks", s.createUserTask)

@@ -329,3 +329,18 @@ func CurrentBranch(dir string) string {
 	}
 	return b
 }
+
+// GitOutput runs a git action and returns its stdout and stderr together (pull / push write their progress to
+// stderr), with the error of a non-zero exit.
+func GitOutput(ctx context.Context, dir string, timeout time.Duration, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.quotepath=off"}, args...)...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "GIT_TERMINAL_PROMPT=0")
+	out, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		return string(out), errors.New("git " + args[0] + " took too long")
+	}
+	return string(out), err
+}
