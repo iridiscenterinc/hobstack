@@ -10,8 +10,10 @@ On "Add MCP server":
 - Search the MCP registry (postgres, github, notion…). The local copy of the registry shows its state with
   **Update now**; the first search without it can take up to a minute.
 - **From your Claude**: servers already in your Claude Code or Claude Desktop config.
-- **Add manually**: Remote (URL) or Local (command) with Command, Arguments (one per field; paste a whole command line
-  to fill them) and the secret names (+ Add secret).
+- **Add manually**: Remote (URL) with its Headers (+ Add header: name and value, e.g. `Authorization` and
+  `Bearer <token>`, or `X-Api-Key`; the value is sent exactly as written and kept as a global key, or left empty to be
+  set per project), or Local (command) with Command, Arguments (one per field; paste a whole command line to fill them)
+  and the secret names (+ Add secret), which the server gets as environment variables.
 Install shows the exact command ("HobStack will run this command to test it:") and the key values for the project.
 **Run test and install** starts the server once to check it answers. If the test fails ("The test failed."), you get
 **Try again** or **Install without test**.

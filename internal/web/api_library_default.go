@@ -39,7 +39,7 @@ func (s *Server) putLibraryDefault(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if err := checkSecretValues(it.Secrets, in.Secrets, in.Clear); err != nil {
+	if err := checkSecretValues(isRemoteMCP(it), it.Secrets, in.Secrets, in.Clear); err != nil {
 		fail(w, err)
 		return
 	}

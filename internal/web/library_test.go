@@ -384,6 +384,20 @@ func TestLibraryCreateByUser(t *testing.T) {
 		t.Fatalf("remote mcp: %d %s", code, raw)
 	}
 
+	// a remote server with its own header: the value becomes a global key and never comes back
+	code, raw = post(map[string]any{"kind": "mcp", "name": "daily-dev", "description": "d", "url": "https://x.example/mcp",
+		"secrets": []string{"Authorization"}, "secretValues": map[string]string{"Authorization": "Bearer s3cr3t"}})
+	if code != 201 || strings.Contains(string(raw), "s3cr3t") {
+		t.Fatalf("remote mcp with a header: %d %s", code, raw)
+	}
+	daily, err := e.st.FindLibraryItem(store.KindMCP, "daily-dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if keys, _ := e.st.DefaultSecrets(daily.ID); keys["Authorization"] != "Bearer s3cr3t" {
+		t.Fatalf("global keys: %v", keys)
+	}
+
 	bad := []map[string]any{
 		{"kind": "skill", "name": "Bad Name", "description": "d", "content": "x"},
 		{"kind": "skill", "name": "ok-name", "description": "", "content": "x"},
@@ -409,7 +423,7 @@ func TestLibraryCreateByUser(t *testing.T) {
 	}
 	// nothing left from the failed requests
 	items, _ := e.st.ListLibraryItems("")
-	if len(items) != 3 {
+	if len(items) != 4 {
 		t.Errorf("leftover items: %d", len(items))
 	}
 }

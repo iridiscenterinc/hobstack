@@ -436,6 +436,8 @@ type libraryCreate struct {
 	Args        []string           `json:"args"`
 	URL         string             `json:"url"`
 	Files       []library.TextFile `json:"files"`
+	// SecretValues: the values given in the form, kept as the item's global keys (never sent back)
+	SecretValues map[string]string `json:"secretValues"`
 }
 
 // maxCreateBody: the maximum JSON body at POST /api/library (a 10 MB skill with escapes).
@@ -488,6 +490,10 @@ func (s *Server) createLibraryItem(w http.ResponseWriter, r *http.Request) {
 		fail(w, badRequest(err.Error()))
 		return
 	}
+	if err := checkSecretValues(v.Kind == store.KindMCP && v.URL != "", v.Secrets, in.SecretValues, nil); err != nil {
+		fail(w, err)
+		return
+	}
 	conflict := func() { writeErr(w, http.StatusConflict, s.lib.NameTakenMsg(v.Kind, v.Name)) }
 	if _, err := s.st.FindLibraryItem(v.Kind, v.Name); err == nil {
 		conflict()
@@ -534,6 +540,17 @@ func (s *Server) createLibraryItem(w http.ResponseWriter, r *http.Request) {
 		_ = s.st.DeleteLibraryItem(it.ID)
 		fail(w, err)
 		return
+	}
+	for name, val := range in.SecretValues {
+		if val == "" {
+			continue
+		}
+		if err := s.st.SetDefaultSecret(it.ID, name, val); err != nil {
+			_ = s.st.DeleteLibraryItem(it.ID)
+			s.lib.DiscardProposal(it.ID)
+			fail(w, err)
+			return
+		}
 	}
 	// the user-made item is not tested: the command is theirs
 	if _, err := s.lib.PublishSkipTest(it.ID, ""); err != nil {
@@ -719,9 +736,13 @@ const maxSecretLen = 8192
 
 // checkSecretValues: every name (from values and from clear) is a declared secret of the item, the values have
 // at most maxSecretLen and no NUL. Shared by PUT /api/projects/{id}/library/{item} and install-mcp.
-func checkSecretValues(declared []string, secrets map[string]string, clear []string) error {
+func checkSecretValues(remote bool, declared []string, secrets map[string]string, clear []string) error {
 	check := func(name string) error {
-		if !library.ValidSecretName(name) || !slices.Contains(declared, name) {
+		valid := library.ValidSecretName(name)
+		if remote {
+			valid = library.ValidHeaderName(name)
+		}
+		if !valid || !slices.Contains(declared, name) {
 			return badRequest("secret " + name + " is not one of this item's secrets")
 		}
 		return nil
@@ -732,6 +753,9 @@ func checkSecretValues(declared []string, secrets map[string]string, clear []str
 		}
 		if len(val) > maxSecretLen || strings.ContainsRune(val, 0) {
 			return badRequest("secret " + name + ": too long or has a NUL character")
+		}
+		if remote && strings.ContainsAny(strings.TrimSpace(val), "\r\n") {
+			return badRequest("header " + name + ": the value must be on one line")
 		}
 	}
 	for _, name := range clear {
@@ -791,7 +815,7 @@ func (s *Server) putProjectLibrary(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if err := checkSecretValues(it.Secrets, in.Secrets, in.Clear); err != nil {
+	if err := checkSecretValues(isRemoteMCP(it), it.Secrets, in.Secrets, in.Clear); err != nil {
 		fail(w, err)
 		return
 	}

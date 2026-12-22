@@ -347,8 +347,8 @@ func TestAssistantInstallMCPKeys(t *testing.T) {
 	p := e.createProject(t, t.TempDir())
 
 	if _, err := am.Change("r", "install_mcp", map[string]any{"project": p.Name, "name": "x", "kind": "remote",
-		"description": "X", "url": "https://example.com/mcp", "secrets": []any{"API_KEY"}}); err == nil || !strings.Contains(err.Error(), "AUTH_TOKEN") {
-		t.Fatalf("a remote server with another key name: %v", err)
+		"description": "X", "url": "https://example.com/mcp", "secrets": []any{"Authorization: Bearer x"}}); err == nil || !strings.Contains(err.Error(), "header name") {
+		t.Fatalf("a remote server with a value in the header name: %v", err)
 	}
 	if _, err := am.Change("r", "install_mcp", map[string]any{"project": p.Name, "name": "x", "kind": "local",
 		"description": "X", "command": "npx", "secrets": []any{"tok-123 value"}}); err == nil {

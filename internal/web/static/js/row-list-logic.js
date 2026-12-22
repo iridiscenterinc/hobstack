@@ -22,6 +22,27 @@ export function splitArgs(text) {
   return out;
 }
 
+// parseHeader reads one HTTP header: "Name: value", also as pasted from a curl command (-H "Name: value") or JSON
+// ("Name": "value",). Without a ":" the whole text is the name.
+export function parseHeader(text) {
+  let s = String(text || "").trim().replace(/^(-H|--header)[\s=]+/, "").replace(/[\s,\\]+$/, "");
+  const json = s.match(/^"([^"]+)"\s*:\s*"(.*)"$/);
+  if (json) return { name: json[1].trim(), value: json[2].trim() };
+  const q = s.match(/^(["'])(.*)\1$/);
+  if (q) s = q[2];
+  const i = s.indexOf(":");
+  return i < 0 ? { name: s.trim(), value: "" } : { name: s.slice(0, i).trim(), value: s.slice(i + 1).trim() };
+}
+
+// headerOf joins what the two fields of a header row hold. A name typed as "Authorization: Bearer" keeps only the name,
+// and what follows the ":" goes in front of the value; a scheme alone ("Bearer") is not a value.
+export function headerOf(nameText, valueText) {
+  const { name, value } = parseHeader(nameText);
+  const v = String(valueText || "").trim();
+  if (!v) return { name, value: /^(bearer|basic|token)$/i.test(value) ? "" : value };
+  return { name, value: value && !v.toLowerCase().startsWith(value.toLowerCase() + " ") ? value + " " + v : v };
+}
+
 // splitNames splits a pasted list of secret names: commas, spaces or newlines; "NAME=value" keeps only NAME
 // (never the value: a secret's value is set per project, not here).
 export function splitNames(text) {

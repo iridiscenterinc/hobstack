@@ -131,8 +131,8 @@ export function libraryInstalls(projectId, kind, onRows) {
     const it = r.item;
     const o = r.oauth;
     if (!r.installed || !o) return null;
-    // a server that never asked for a sign-in and has a key instead (AUTH_TOKEN): nothing to show
-    if (!o.needed && !o.connected && (it.secrets || []).includes("AUTH_TOKEN")) return null;
+    // a server that never asked for a sign-in and has its own headers instead: nothing to show
+    if (!o.needed && !o.connected && (it.secrets || []).length) return null;
     const account = o.accountName || "this Claude account";
     const since = o.connectedAt ? ` \u00b7 since ${ago(o.connectedAt)}` : "";
     const title = o.connectedAt ? new Date(o.connectedAt).toLocaleString("en-GB") : "";

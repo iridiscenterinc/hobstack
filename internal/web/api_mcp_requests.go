@@ -90,7 +90,7 @@ func (s *Server) installMCPRequest(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
-		if err := checkSecretValues(it.Secrets, in.SecretValues, nil); err != nil {
+		if err := checkSecretValues(isRemoteMCP(it), it.Secrets, in.SecretValues, nil); err != nil {
 			fail(w, err)
 			return
 		}

@@ -275,6 +275,7 @@ your Claude, Install with a name, the exact command confirmed, the key values fo
 probe) and Install without test; POST /api/library/install-mcp creates the published item and installs it in the project
 atomically.
 The Add manually form (library.js newForm) takes the arguments and the secret names one per field (row-list.js rowList: remove, "+ Add", Enter adds a row); a pasted command line fills the rows (row-list-logic.js splitArgs, quotes and backslashes kept, tested), a pasted "NAME=value" keeps NAME, and a whole command pasted into Command splits into command + arguments.
+A remote server's secrets are HTTP headers (library.ValidHeaderName, any case; the ones the client sets are refused), sent with the value exactly as written (mcpServer); AUTH_TOKEN stays the shortcut for "Authorization: Bearer <value>". The form has Headers rows with name + value (row-list.js headerList, headerOf / parseHeader tested: a pasted "Name: value" or curl -H fills both); POST /api/library takes secretValues, saved as global keys. Own headers win over OAuth (no probe, no sign-in).
 Done (rename to HobStack): the Go module, cmd/hobstack, the binary, the texts and the prompts (HOBSTACK_MCP_REGISTRY_URL,
 X-HobStack). On first start config.MoveLegacyData moves ~/.foreman to ~/.hobstack (foreman.db -> hobstack.db, with -wal/-shm)
 and leaves a symlink on the old path; store.RewriteDataRoot replaces the path in the agents' instructions, briefs, recurring

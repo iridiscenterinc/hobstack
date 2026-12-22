@@ -751,9 +751,9 @@ func (l *Lib) Build(projectID int64) (Build, error) {
 				out.TurnLines = append(out.TurnLines, fmt.Sprintf("Library server %s is off: missing secret %s. Ask the user to add it in the project's Library settings.", it.Name, miss))
 				continue
 			}
-			// An OAuth server goes through the local proxy (which adds the token), unless the user set an
-			// explicit AUTH_TOKEN, which wins. No network here: only a database read.
-			if it.Auth == store.AuthOAuth && it.Transport == "remote" && secrets["AUTH_TOKEN"] == "" {
+			// An OAuth server goes through the local proxy (which adds the token), unless it has
+			// its own headers (AUTH_TOKEN included), which win. No network here: only a database read.
+			if it.Auth == store.AuthOAuth && it.Transport == "remote" && len(it.Secrets) == 0 && secrets[AuthTokenSecret] == "" {
 				// the project's own sign-in, or else its Claude account's (the proxy resolves it the same way)
 				_, connected, err := l.St.EffectiveMCPOAuth(it.ID, projectID)
 				if err != nil {
@@ -1033,8 +1033,17 @@ func shQuote(s string) string {
 func mcpServer(it store.LibraryItem, verDir string, secrets map[string]string) map[string]any {
 	if it.Transport == "remote" {
 		srv := map[string]any{"type": "http", "url": it.URL}
-		if tok := secrets["AUTH_TOKEN"]; tok != "" {
-			srv["headers"] = map[string]string{"Authorization": "Bearer " + tok}
+		headers := map[string]string{}
+		for _, name := range it.Secrets {
+			if v := strings.TrimSpace(secrets[name]); v != "" && name != AuthTokenSecret {
+				headers[name] = v // as written: HobStack adds no "Bearer"
+			}
+		}
+		if tok := strings.TrimSpace(secrets[AuthTokenSecret]); tok != "" {
+			headers["Authorization"] = "Bearer " + tok
+		}
+		if len(headers) > 0 {
+			srv["headers"] = headers
 		}
 		return srv
 	}

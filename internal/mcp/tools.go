@@ -474,7 +474,7 @@ var assistantTools = []Tool{
 		Name: "install_mcp",
 		Description: "Adds a NEW MCP server to the Library and turns it on in a project (a local one is tested first). Always waits " +
 			"for Apply. Keys: list only their names in secrets; the user types the values on the card at Apply (never ask for them in " +
-			"chat). A remote server takes one key, AUTH_TOKEN, sent as Authorization: Bearer. An item already in the Library is turned " +
+			"chat). A remote server's keys are HTTP headers, sent as the user types them (AUTH_TOKEN = Authorization: Bearer <value>). An item already in the Library is turned " +
 			"on with set_library_item.",
 		InputSchema: schema([]string{"project", "name", "kind"}, map[string]any{
 			"project":     str("The project's name or numeric id"),
@@ -484,7 +484,7 @@ var assistantTools = []Tool{
 			"command":     str("local: the command, e.g. npx"),
 			"args":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": `local: the arguments, e.g. ["-y", "@playwright/mcp@latest"]`},
 			"url":         str("remote: the server's URL (servers with a sign-in are connected by the user afterwards)"),
-			"secrets":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": `The names of the keys it needs, e.g. ["GITHUB_TOKEN"] (local: environment variables; remote: only ["AUTH_TOKEN"]). No values.`},
+			"secrets":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": `The names of the keys it needs, e.g. ["GITHUB_TOKEN"] (local: environment variables; remote: header names, e.g. ["X-Api-Key"], or ["AUTH_TOKEN"] for Authorization: Bearer). No values.`},
 		}),
 	},
 	{
@@ -712,7 +712,7 @@ var installMCPTool = Tool{
 		"command":     str("Local server: the program to start, e.g. npx (leave empty for a remote server)"),
 		"args":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Local server: its arguments, e.g. [\"-y\", \"@playwright/mcp@latest\"]"},
 		"url":         str("Remote server: its http(s) address (leave empty for a local server)"),
-		"secrets":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Names of the keys it needs, e.g. [\"GITHUB_TOKEN\"]; the user fills in the values (a remote server can only have AUTH_TOKEN)"},
+		"secrets":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Names of the keys it needs, e.g. [\"GITHUB_TOKEN\"]; the user fills in the values (for a remote server: the HTTP header names, e.g. X-Api-Key, or AUTH_TOKEN for Authorization: Bearer)"},
 		"reason":      str("Why you need it, for the user (max 300 characters)"),
 	}),
 }
@@ -945,7 +945,7 @@ var proposeLibraryTool = Tool{
 		"args":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "mcp (local): its arguments; ${DIR} is the server's folder"},
 		"url":         str("mcp (remote): the server URL"),
 		"needs":       map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"network", "write", "browser", "shell"}}},
-		"secrets":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Names of secrets each project provides, e.g. META_TOKEN (not PATH, HOME, LD_*, DYLD_* and similar). A remote mcp can only have AUTH_TOKEN (sent as a Bearer token). A tool with secrets cannot use run as its entry."},
+		"secrets":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Names of secrets each project provides, e.g. META_TOKEN (not PATH, HOME, LD_*, DYLD_* and similar). For a remote mcp they are HTTP header names, e.g. X-Api-Key, or AUTH_TOKEN (sent as Authorization: Bearer). A tool with secrets cannot use run as its entry."},
 	}),
 }
 

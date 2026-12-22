@@ -1,4 +1,5 @@
 import { el } from "./ui.js";
+import { headerOf, parseHeader } from "./row-list-logic.js";
 
 // rowList: an editable list with one input per row (the MCP server's arguments, the secrets' names), instead of a
 // textarea with one value per line. Each row has a remove button; "+ Add …" and Enter add a row after the current one.
@@ -74,5 +75,51 @@ export function rowList(opts) {
       renumber();
     },
     focus: () => inputs()[0].focus(),
+  };
+}
+
+// headerList: the HTTP headers of a remote MCP server, a name and an optional (hidden) value per row. A pasted
+// "Name: value" fills both fields, several lines fill several rows. headers() returns [{ name, value }].
+export function headerList() {
+  const rows = el("div", { class: "row-list-rows" });
+  const add = el("button", { type: "button", class: "link-btn row-list-add" }, "+ Add header");
+
+  function makeRow() {
+    const attrs = { autocomplete: "off", spellcheck: "false", class: "mono" };
+    const name = el("input", { ...attrs, type: "text", placeholder: "Authorization", "aria-label": "Header name" });
+    const value = el("input", { ...attrs, type: "password", autocomplete: "new-password", placeholder: "Bearer your-token", "aria-label": "Header value" });
+    const remove = el("button", { type: "button", class: "row-list-remove", title: "Remove", "aria-label": "Remove" }, "×");
+    const row = el("div", { class: "row-list-row header-row" }, name, value, remove);
+    row.fields = { name, value };
+    remove.addEventListener("click", () => {
+      const next = row.nextElementSibling || row.previousElementSibling;
+      row.remove();
+      if (!rows.children.length) rows.append(makeRow());
+      (next || rows.firstElementChild).fields.name.focus();
+    });
+    name.addEventListener("paste", (e) => {
+      const lines = (e.clipboardData ? e.clipboardData.getData("text") : "").split(/\r?\n/).filter((l) => l.includes(":"));
+      if (!lines.length || name.value.trim()) return;
+      e.preventDefault();
+      let at = row;
+      lines.forEach((line, i) => {
+        if (i) { const r = makeRow(); at.after(r); at = r; }
+        const h = parseHeader(line);
+        at.fields.name.value = h.name;
+        at.fields.value.value = h.value;
+      });
+      at.fields.value.focus();
+    });
+    return row;
+  }
+  add.addEventListener("click", () => {
+    let last = rows.lastElementChild;
+    if (last.fields.name.value) { last = makeRow(); rows.append(last); }
+    last.fields.name.focus();
+  });
+  rows.append(makeRow());
+  return {
+    node: el("div", { class: "row-list", role: "group", "aria-label": "Headers" }, rows, add),
+    headers: () => [...rows.children].map((r) => headerOf(r.fields.name.value, r.fields.value.value)).filter((h) => h.name || h.value),
   };
 }

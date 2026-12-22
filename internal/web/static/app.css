@@ -1392,6 +1392,7 @@ button.lib-title { background: none; border: 0; padding: 0; font-family: inherit
 .row-list-row { display: flex; gap: 6px; align-items: center; }
 .row-list-row input { flex: 1; min-width: 0; }
 .row-list-row input.mono { font-family: var(--mono); font-size: 13px; }
+.header-row input:nth-of-type(1) { flex: 0 1 40%; }
 .row-list-remove { flex: none; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 8px; background: none;
   color: var(--muted); font-size: 17px; line-height: 1; cursor: pointer; }
 .row-list-remove:hover { color: var(--red); border-color: currentColor; }

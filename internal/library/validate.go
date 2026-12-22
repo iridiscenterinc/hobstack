@@ -15,6 +15,7 @@ import (
 
 var (
 	secretNameRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
+	headerNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 	needsAllowed = []string{"network", "write", "browser", "shell"}
 )
 
@@ -24,6 +25,41 @@ var reservedEnv = []string{"PATH", "HOME", "SHELL", "LD_PRELOAD", "LD_LIBRARY_PA
 // ValidSecretName: a secret's name looks like META_TOKEN (becomes an environment variable), without reserved names.
 func ValidSecretName(s string) bool {
 	return secretNameRe.MatchString(s) && !slices.Contains(reservedEnv, s) && !strings.HasPrefix(s, "DYLD_")
+}
+
+// AuthTokenSecret is the shortcut secret of a remote MCP server: its value goes out as "Authorization: Bearer <value>".
+// Every other secret of a remote server is the header with that name, with the value exactly as the user wrote it.
+const AuthTokenSecret = "AUTH_TOKEN"
+
+// reservedHeaders: set by the HTTP / MCP client itself; a static value would break the connection.
+var reservedHeaders = []string{"host", "content-length", "content-type", "accept", "connection", "transfer-encoding",
+	"upgrade", "te", "trailer", "mcp-session-id", "mcp-protocol-version"}
+
+// ValidHeaderName: the name of an HTTP header a remote MCP server may ask for (any case), without the reserved ones.
+func ValidHeaderName(s string) bool {
+	return headerNameRe.MatchString(s) && !slices.Contains(reservedHeaders, strings.ToLower(s))
+}
+
+// checkHeaders checks a remote server's secrets: header names, each one once (HTTP header names ignore case).
+func checkHeaders(names []string) error {
+	seen := map[string]bool{}
+	for _, n := range names {
+		if !headerNameRe.MatchString(n) {
+			return fmt.Errorf("secrets: %q is not a header name; write only the name, e.g. Authorization or X-Api-Key (the value is set separately)", n)
+		}
+		if !ValidHeaderName(n) {
+			return fmt.Errorf("secrets: the header %q is set by the connection itself; it cannot be changed", n)
+		}
+		key := strings.ToLower(n)
+		if n == AuthTokenSecret {
+			key = "authorization"
+		}
+		if seen[key] {
+			return fmt.Errorf("secrets: the header %q is there twice (%s is sent as Authorization)", n, AuthTokenSecret)
+		}
+		seen[key] = true
+	}
+	return nil
 }
 
 // ValidateInput checks everything that needs no disk, for the agents' proposals and for the user-made items.
@@ -52,7 +88,16 @@ func ValidateInput(in mcp.LibraryInput, byUser bool) (mcp.LibraryInput, error) {
 			return in, fmt.Errorf("needs: %q is not one of %s", n, strings.Join(needsAllowed, ", "))
 		}
 	}
+	remote := in.Kind == store.KindMCP && in.URL != ""
+	if remote {
+		if err := checkHeaders(in.Secrets); err != nil {
+			return in, err
+		}
+	}
 	for _, s := range in.Secrets {
+		if remote {
+			break // headers, checked above; the rest are environment variables
+		}
 		if !secretNameRe.MatchString(s) {
 			return in, fmt.Errorf("secrets: %q must look like META_TOKEN (capital letters, digits, underscores)", s)
 		}
@@ -60,7 +105,6 @@ func ValidateInput(in mcp.LibraryInput, byUser bool) (mcp.LibraryInput, error) {
 			return in, fmt.Errorf("secrets: %q is reserved (it changes how processes start); pick another name", s)
 		}
 	}
-	remote := in.Kind == store.KindMCP && in.URL != ""
 	switch in.Kind {
 	case store.KindSkill:
 		if !slices.Contains(in.Files, "SKILL.md") {
@@ -82,10 +126,6 @@ func ValidateInput(in mcp.LibraryInput, byUser bool) (mcp.LibraryInput, error) {
 			}
 			if in.Command != "" {
 				return in, errors.New("an mcp is either remote (url) or local (command), not both")
-			}
-			// the remote server receives only AUTH_TOKEN, as Authorization: Bearer
-			if len(in.Secrets) > 1 || (len(in.Secrets) == 1 && in.Secrets[0] != "AUTH_TOKEN") {
-				return in, errors.New(`secrets: a remote mcp can only have AUTH_TOKEN (sent as "Authorization: Bearer"), or none`)
 			}
 		} else if in.Command == "" {
 			return in, errors.New("an mcp needs command (local) or url (remote)")

@@ -2,7 +2,7 @@ import { api } from "./api.js";
 import { el, avatar, field, toast, topbar } from "./ui.js";
 import { shortRef, sourceNode, updateDialog } from "./skill-source.js";
 import { signInButton, disconnect } from "./mcp-signin.js";
-import { rowList } from "./row-list.js";
+import { headerList, rowList } from "./row-list.js";
 import { splitArgs, splitNames } from "./row-list-logic.js";
 import { confirmDialog } from "./dialog.js";
 
@@ -514,8 +514,8 @@ export async function libraryItemView(root, id, tab) {
   }
   function drawSignin() {
     const o = d.oauth;
-    // a remote server that did not ask for a sign-in and has a key (AUTH_TOKEN): nothing to show
-    if (!o || (!o.needed && (d.secrets || []).includes("AUTH_TOKEN"))) { signinBox.replaceChildren(); return; }
+    // a remote server that did not ask for a sign-in and has its own headers: nothing to show
+    if (!o || (!o.needed && (d.secrets || []).length)) { signinBox.replaceChildren(); return; }
     const conns = o.connections || [];
     const accounts = conns.filter((c) => c.scope === "account");
     const projects = conns.filter((c) => c.scope === "project");
@@ -701,6 +701,7 @@ export function newForm(kind, onCreated) {
     el("label", { class: "lib-check" }, el("input", { type: "checkbox", value: k }), label)));
   // one row per secret name and per argument (a pasted list / command line fills several rows)
   const secrets = rowList({ placeholder: "GITEA_ACCESS_TOKEN", addLabel: "+ Add secret", label: "Secret", split: splitNames, mono: true });
+  const headers = headerList(); // a remote server's keys: header name + value
   const mode = el("select", {}, el("option", { value: "remote" }, "Remote (URL)"), el("option", { value: "local" }, "Local (command)"));
   const url = el("input", { type: "text", placeholder: "https://example.com/mcp", autocomplete: "off" });
   const command = el("input", { type: "text", placeholder: "npx", autocomplete: "off" });
@@ -713,9 +714,12 @@ export function newForm(kind, onCreated) {
     command.value = parts[0];
     args.setValues(parts.slice(1));
   });
-  const remoteBox = el("div", { class: "field-stack" }, field("URL", url));
+  const remoteBox = el("div", { class: "field-stack" }, field("URL", url),
+    groupField("Headers", headers.node, "Only if the server asks for a key. Sent exactly as written (add \"Bearer \" yourself if the server wants it). The value is kept on this machine as a global key; leave it empty to set it per project."));
   const localBox = el("div", { class: "field-stack", hidden: true }, field("Command", command, "The program to start. Paste a whole command line here to fill the arguments too."), groupField("Arguments", args.node, "One per field. Paste a whole command line to fill them all."));
   mode.addEventListener("change", () => { remoteBox.hidden = mode.value !== "remote"; localBox.hidden = mode.value !== "local"; });
+  const secretsBox = kind === "skill" ? null : groupField("Secrets", secrets.node, "Names only; the values are set per project (or as global keys)." + (kind === "mcp" ? " The server gets each one as an environment variable." : ""));
+  if (kind === "mcp") localBox.append(secretsBox);
 
   const create = el("button", { class: "btn primary", type: "button" }, "Create and publish");
   const close = () => overlay.remove();
@@ -729,7 +733,12 @@ export function newForm(kind, onCreated) {
     }
     if (kind !== "skill") body.secrets = secrets.values();
     if (kind === "mcp") {
-      if (mode.value === "remote") body.url = url.value.trim();
+      if (mode.value === "remote") {
+        const list = headers.headers();
+        body.url = url.value.trim();
+        body.secrets = list.map((h) => h.name);
+        body.secretValues = Object.fromEntries(list.filter((h) => h.value).map((h) => [h.name, h.value]));
+      }
       else { body.command = command.value.trim(); body.args = args.values(); }
     }
     if (await run(create, "Creating…", () => api("/api/library", { method: "POST", body }))) {
@@ -749,7 +758,7 @@ export function newForm(kind, onCreated) {
         kind === "tool" ? field("Entry file", entry, "The file agents run.") : null,
         kind === "tool" ? el("div", { class: "field" }, el("span", { class: "label" }, "Needs"), needs) : null,
         kind !== "mcp" ? field(kind === "skill" ? "SKILL.md" : "Code", content) : null,
-        kind !== "skill" ? groupField("Secrets", secrets.node, "Names only; the values are set per project (or as global keys). " + (kind === "mcp" ? "A remote server can only have AUTH_TOKEN (sent as a Bearer token). A local one gets each secret as an environment variable." : "")) : null),
+        kind === "tool" ? secretsBox : null),
       el("div", { class: "lib-form-foot" },
         el("button", { class: "btn ghost", type: "button", onclick: close }, "Cancel"), el("span", { class: "grow" }), create)));
   overlay.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });

@@ -529,8 +529,9 @@ func (m *Manager) putFolders(pid int64, rows []map[string]any) error {
 
 var repoRe = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 
-// keyNameRe: a key's name for install_mcp (an environment variable's name)
+// keyNameRe / headerNameRe: a key's name for install_mcp (an environment variable, or a remote server's header)
 var keyNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
+var headerNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
 func (m *Manager) planInstall(pid int64, pname, tool string, args map[string]any) (planned, error) {
 	name := argString(args, "name")
@@ -570,16 +571,16 @@ func (m *Manager) planInstall(pid int64, pname, tool string, args map[string]any
 	if list, ok := args["secrets"].([]any); ok {
 		for _, k := range list {
 			k := strings.TrimSpace(fmt.Sprint(k))
-			if !keyNameRe.MatchString(k) {
+			if kind == "remote" && !headerNameRe.MatchString(k) {
+				return planned{}, fmt.Errorf("the header name %q is not valid: only its name (e.g. Authorization, X-Api-Key), never the value", k)
+			}
+			if kind != "remote" && !keyNameRe.MatchString(k) {
 				return planned{}, fmt.Errorf("the key name %q is not valid: letters, digits and _ (e.g. GITHUB_TOKEN); only names, never values", k)
 			}
 			if !slices.Contains(keys, k) {
 				keys = append(keys, k)
 			}
 		}
-	}
-	if kind == "remote" && (len(keys) > 1 || len(keys) == 1 && keys[0] != "AUTH_TOKEN") {
-		return planned{}, errors.New(`a remote server takes one key, AUTH_TOKEN (sent as Authorization: Bearer): secrets ["AUTH_TOKEN"]`)
 	}
 	body := map[string]any{"name": name, "description": argString(args, "description"), "kind": kind,
 		"command": argString(args, "command"), "args": argv, "url": argString(args, "url"), "projectId": pid, "secrets": keys}

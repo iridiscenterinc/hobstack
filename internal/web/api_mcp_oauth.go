@@ -5,7 +5,6 @@ import (
 	"html/template"
 	"log"
 	"net/http"
-	"slices"
 	"time"
 
 	"hobstack/internal/mcpauth"
@@ -110,11 +109,11 @@ func (s *Server) accountName(id int64) string {
 	return "an account"
 }
 
-// markOAuth: at install of a remote item without AUTH_TOKEN, asks the server whether it needs a sign-in
+// markOAuth: at install of a remote item without its own headers, asks the server whether it needs a sign-in
 // (an unauthenticated initialize answered 401 Bearer) and marks the item "oauth". A network error or
 // any other answer leaves it as it is. No probe while SetMCPAuth was not called (most tests).
 func (s *Server) markOAuth(it *store.LibraryItem) {
-	if s.oauthProbe == nil || !isRemoteMCP(*it) || it.Auth == store.AuthOAuth || slices.Contains(it.Secrets, "AUTH_TOKEN") {
+	if s.oauthProbe == nil || !isRemoteMCP(*it) || it.Auth == store.AuthOAuth || len(it.Secrets) > 0 {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), oauthProbeTimeout)

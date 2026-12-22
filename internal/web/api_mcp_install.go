@@ -303,7 +303,7 @@ func (s *Server) createMCP(in mcpInstall) (store.LibraryItem, *mcpFail) {
 	if len(in.SecretValues) > 0 && in.ProjectID == 0 {
 		return bad("secretValues need projectId: secret values are kept per project")
 	}
-	if err := checkSecretValues(v.Secrets, in.SecretValues, nil); err != nil {
+	if err := checkSecretValues(in.Kind == "remote", v.Secrets, in.SecretValues, nil); err != nil {
 		return store.LibraryItem{}, &mcpFail{err: err}
 	}
 	if in.ProjectID != 0 {
@@ -401,7 +401,7 @@ func (s *Server) createMCP(in mcpInstall) (store.LibraryItem, *mcpFail) {
 		}
 		it.Auth = store.AuthOAuth
 	}
-	s.markOAuth(&it) // a remote server that asks for a sign-in becomes "oauth" (no probe with AUTH_TOKEN)
+	s.markOAuth(&it) // a remote server that asks for a sign-in becomes "oauth" (no probe with its own headers)
 	cur, err := s.st.GetLibraryItem(it.ID)
 	if err != nil {
 		return store.LibraryItem{}, &mcpFail{err: err}
