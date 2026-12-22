@@ -87,6 +87,8 @@ type Server struct {
 
 	hooks     *hooks.Manager   // project hooks (nil = none, as in tests)
 	codeCache *codefiles.Cache // the code files for @ in chat (a few seconds in memory)
+	devOnce   sync.Once
+	dev       *devCache // the git and Docker status bar (devstate.go)
 
 	skills *skillsrc.Remote // skills.sh and GitHub (Library -> Add skill)
 	preps  *preparations    // the skills prepared for Install / Update (in memory only)
@@ -266,6 +268,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/folder-context", s.folderContext)
 	mux.HandleFunc("GET /api/folder-overlap", s.folderOverlap)
 	mux.HandleFunc("POST /api/projects/{id}/switch-account", s.switchAccount)
+	mux.HandleFunc("GET /api/projects/{id}/devstate", s.getDevstate)
+	mux.HandleFunc("GET /api/projects/{id}/git/{folder}", s.getGitDetail)
+	mux.HandleFunc("GET /api/projects/{id}/docker/{folder}", s.getDockerDetail)
+	mux.HandleFunc("GET /api/projects/{id}/docker/{folder}/logs", s.getDockerLogs)
 
 	mux.HandleFunc("PUT /api/projects/{id}/stages", s.saveStages)
 	mux.HandleFunc("POST /api/projects/{id}/tasks", s.createUserTask)

@@ -1,6 +1,7 @@
 package devstate
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -23,5 +24,16 @@ func TestSameCheckout(t *testing.T) {
 		if got := SameCheckout(c.a, c.b); got != c.want {
 			t.Errorf("SameCheckout(%q, %q) = %v", c.a, c.b, got)
 		}
+	}
+}
+
+func TestSameCheckoutSymlink(t *testing.T) {
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("no symlinks")
+	}
+	if !SameCheckout(link, real) || !SameCheckout(filepath.Join(link, "sub"), real) {
+		t.Fatal("a symlinked path is not the same checkout")
 	}
 }
