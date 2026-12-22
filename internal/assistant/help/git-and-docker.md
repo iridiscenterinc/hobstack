@@ -18,8 +18,8 @@ With several folders, each folder has its own segment, labeled with the folder's
 - Click a branch to switch to it, after a confirm. A remote branch that is "not local" is checked out as a new local branch tracking it.
   Refused while files are changed: "Commit or stash the N changed file(s) first.".
 - The buttons at the bottom: Fetch, Pull (fast-forward only), Push (sets the upstream on origin the first time), **Changed files**
-  (the uncommitted files with +/- lines; a click opens a window with only what changed in each file, the files on the left, ↑ / ↓ to
-  move, **Open file** for the whole file in the code explorer).
+  with the number of uncommitted files and their +/- lines; a click opens a window with only what changed in each file, the files on the left, ↑ / ↓ to
+  move, **Open file** for the whole file in the code explorer.
 - HobStack fetches by itself in the background when the last fetch is over 10 minutes old.
 
 ## Docker panel

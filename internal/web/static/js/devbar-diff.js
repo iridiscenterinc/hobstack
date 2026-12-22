@@ -5,7 +5,7 @@ import { api } from "./api.js";
 import { el } from "./ui.js";
 import { diffBlock } from "./changes.js";
 
-export function openDiff({ projectId, folderId, files, start, openFile }) {
+export function openDiff({ projectId, folderId, files, start, more = 0, openFile }) {
   let index = Math.max(0, files.findIndex((f) => f.path === start));
   const cache = new Map(); // path -> the diff (or {error})
   const list = el("div", { class: "devbar-diff-list", role: "listbox", "aria-label": "Changed files" });
@@ -31,7 +31,7 @@ export function openDiff({ projectId, folderId, files, start, openFile }) {
           slash >= 0 ? el("span", { class: "devbar-muted" }, " " + f.path.slice(0, slash)) : null),
         el("span", { class: "devbar-plus" }, f.added ? `+${f.added}` : ""),
         el("span", { class: "devbar-minus" }, f.deleted ? `-${f.deleted}` : ""));
-    }));
+    }), ...(more > 0 ? [el("div", { class: "devbar-muted devbar-more" }, `${more} more not shown`)] : []));
     list.children[index]?.scrollIntoView({ block: "nearest" });
   }
 

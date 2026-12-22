@@ -48,16 +48,9 @@
   position: sticky; bottom: 0; background: var(--col); }
 .devbar-icon-btn { width: 32px; padding: 0; }
 .devbar-files-btn { gap: 6px; }
-.devbar-files-btn[aria-expanded="true"] .devbar-icon { transform: rotate(180deg); }
 .devbar-plus { color: var(--green); font-family: var(--mono); font-size: 12px; }
 .devbar-minus { color: var(--red); font-family: var(--mono); font-size: 12px; }
 .devbar-busy { margin-left: auto; color: var(--amber); font-size: 12px; }
-.devbar-files { border-top: 1px solid var(--line); padding-bottom: 6px; }
-.devbar-file { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; width: 100%;
-  padding: 5px 14px; background: none; border: 0; color: var(--text); font: inherit; text-align: left; }
-button.devbar-file { cursor: pointer; }
-button.devbar-file:hover { background: var(--card); }
-.devbar-fpath { font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .devbar-letter { font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: var(--amber); }
 .devbar-letter.l-A, .devbar-letter.l-new { color: var(--green); }
 .devbar-letter.l-D { color: var(--red); }

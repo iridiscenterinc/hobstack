@@ -202,7 +202,6 @@ function gitPanel(ctx) {
   const { projectId, folderId, node } = ctx;
   const base = `/api/projects/${projectId}/git/${folderId}`;
   let data = null;
-  let showFiles = false;
   let tab = "local";   // the branches shown: local | remote
   let working = false; // an action is running from this panel
 
@@ -283,22 +282,10 @@ function gitPanel(ctx) {
         : el("div", { class: "devbar-panel-empty" }, "No remote branches. Fetch to read them, or Push to create one."))
       : el("div", { class: "devbar-branches" }, rows);
 
-    const files = showFiles ? el("div", { class: "devbar-files" },
-      el("div", { class: "devbar-label" }, `CHANGED FILES`, el("span", { class: "devbar-muted" }, ` ${changes.total}, uncommitted`)),
-      changes.files.map((f) => {
-        const slash = f.path.lastIndexOf("/");
-        const dir = slash >= 0 ? f.path.slice(0, slash + 1) : "";
-        const name = f.path.slice(slash + 1);
-        // the diff window: only what changed, every changed file one arrow away
-        const open = () => import("./devbar-diff.js").then((m) => m.openDiff({ projectId, folderId, files: changes.files,
-          start: f.path, openFile: (folder, path) => { ctx.close(); ctx.openFile(folder, path); } })).catch((err) => toast(err.message));
-        return el("button", { type: "button", class: "devbar-file", onclick: open, title: `${f.path}: show the changes` },
-          el("span", { class: `devbar-letter l-${f.letter === "?" ? "new" : f.letter}` }, f.letter),
-          el("span", { class: "devbar-fpath" }, el("span", { class: "devbar-muted" }, dir), name),
-          el("span", { class: "devbar-plus" }, f.added ? `+${f.added}` : ""),
-          el("span", { class: "devbar-minus" }, f.deleted ? `-${f.deleted}` : ""));
-      }),
-      changes.total > changes.files.length ? el("div", { class: "devbar-muted devbar-more" }, `${changes.total - changes.files.length} more not shown`) : null) : null;
+    // Changed files: the diff window with every changed file on the left (only what changed)
+    const openChanged = () => import("./devbar-diff.js").then((m) => m.openDiff({ projectId, folderId, files: changes.files,
+      more: changes.total - changes.files.length,
+      openFile: (folder, path) => { ctx.close(); ctx.openFile(folder, path); } })).catch((err) => toast(err.message));
 
     const iconBtn = (kind, label, action, okText, disabled) => el("button", { type: "button", class: "btn small devbar-icon-btn",
       title: disabled && busy ? `${label} — ${busy}` : label, "aria-label": label, disabled: disabled || working,
@@ -308,16 +295,14 @@ function gitPanel(ctx) {
       head,
       tabs,
       branchList,
-      files,
       el("div", { class: "devbar-panel-foot" },
         iconBtn("fetch", "Fetch: update the remote's branches", "fetch", "Fetched", false),
         iconBtn("pull", "Pull (fast-forward only)", "pull", "Pulled", !!busy),
         iconBtn("push", st.hasUpstream ? `Push to ${st.upstream}` : "Push (sets the upstream on origin)", "push", "Pushed", !!busy),
-        el("button", { type: "button", class: "btn small devbar-files-btn", disabled: !changes.total, "aria-expanded": showFiles ? "true" : "false",
-          onclick: () => { showFiles = !showFiles; draw(); ctx.place(); } },
+        el("button", { type: "button", class: "btn small devbar-files-btn", disabled: !changes.total,
+          title: "The uncommitted changes, file by file", onclick: openChanged },
           "Changed files", el("span", { class: "devbar-amber" }, String(changes.total)),
-          added ? el("span", { class: "devbar-plus" }, `+${added}`) : null, deleted ? el("span", { class: "devbar-minus" }, `-${deleted}`) : null,
-          devIcon("chevron")),
+          added ? el("span", { class: "devbar-plus" }, `+${added}`) : null, deleted ? el("span", { class: "devbar-minus" }, `-${deleted}`) : null),
         busy ? el("span", { class: "devbar-busy", title: busy }, "agent working") : null,
         working ? el("span", { class: "devbar-muted" }, "working…") : null),
     ].filter(Boolean));
