@@ -228,6 +228,13 @@ func TestDockerDetail(t *testing.T) {
 	if d.LastLine == nil || d.LastLine.Service != "mail" || d.LastLine.Line != "PANIC: db down" || d.LastLine.ExitCode != 1 {
 		t.Fatalf("lastLine = %+v", d.LastLine)
 	}
+	var fs struct {
+		FileServices map[string][]string `json:"fileServices"`
+	}
+	json.Unmarshal(raw, &fs)
+	if got := strings.Join(fs.FileServices["compose.yaml"], ","); got != "api,mail" {
+		t.Fatalf("fileServices = %v", fs.FileServices)
+	}
 	if len(d.Profiles) != 1 || d.Profiles[0] != "full" {
 		t.Fatalf("profiles = %v", d.Profiles)
 	}

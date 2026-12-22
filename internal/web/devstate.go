@@ -332,6 +332,17 @@ func (s *Server) getDockerDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	sel, ref := s.activeSelection(ctx, f, files)
 	out["selection"], out["profile"] = sel, ref
+	// the services each file defines (the picker lists the services of any combination of files)
+	perFile := map[string][]string{}
+	for _, cf := range files {
+		names := []string{}
+		for name := range devstate.ServiceFiles(f.Path, []string{cf.Path}) {
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		perFile[cf.Path] = names
+	}
+	out["fileServices"] = perFile
 	out["command"] = devstate.CommandLine(devstate.UpArgs(sel))
 	out["stopCommand"] = devstate.CommandLine(devstate.StopArgs(devstate.Selection{Files: sel.Files, Profiles: sel.Profiles}, sel.Services))
 	stacks := []stackView{}
