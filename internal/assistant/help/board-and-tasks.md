@@ -11,6 +11,7 @@ Needs you (things waiting for you, see Needs you) | Queued | In progress | your 
 - Filter by assignee: the "Filter" control (Everyone or one agent).
 - The buttons above the board: **Columns** (your own columns), **↻ Recurring** (recurring tasks), **Deleted (N)**
   (deleted tasks, with Restore).
+- The bar at the bottom of the page shows the folders' git branch and Docker services (see Git and Docker bar).
 
 ## Creating a task
 **+ Task** (top right), "+ Add a task" under Queued or under one of your columns, or **Give a task** in an agent's chat.

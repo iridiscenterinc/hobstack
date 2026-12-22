@@ -1048,6 +1048,24 @@ a new agent from the canvas opens it); ?tab=team&agent=<id> opens that agent's w
 The agents are no longer listed side by side: row 1 has only the root lead's chip (no avatars, no team dropdown), and the chat
 panel's head is a dropdown (.agent-pick, .agent-pick-name: every agent, working dot, "?" when it asks, Manage team…) instead of the
 row of .strip-agent tabs; workspace.js closeMenus closes it on a press outside.
+Done (git and Docker bar, spec in docs/superpowers/specs/2026-12-21-hobstack-git-docker-bar-design.md, plan in docs/superpowers/plans/2026-12-21-hobstack-git-docker-bar.md):
+a status bar at the bottom of every project section (static/js/devbar.js, devbar-docker.js, devbar-picker.js, devbar-logic.js tested; static/devbar.css),
+one segment per folder: branch, ↑/↓ vs the base (main / master / origin's HEAD), N files changed, the remote ("↑1 to push", "nothing on remote"),
+and "Docker <profile> ● running ● stopped" (or Docker not running / not installed / Compose v2 needed / Compose error). Package internal/devstate (no
+store, no web): git.go (ReadGit, Branches max 30, Changes max 200 with Rel to the folder, GIT_OPTIONAL_LOCKS=0), compose.go (FindComposeFiles:
+base / override / stack; DefaultSelection: the running compose project's files, then .env COMPOSE_FILE, then base + its own override, then one
+dev/local override; ComposeConfig, ComposePS + inspect for Since; COMPOSE_FILE / COMPOSE_PROFILES removed from the env), paths.go SameCheckout
+(nested or equal, symlinks resolved, case-folded on macOS / Windows). Migration 068: runs.git_branch (the agent's branch at run start, for
+"who, when, T-N" on branches), compose_profiles (folder, name, files, compose profiles, services, for_agents) and project_folders.compose_profile_id
+(the active one; NULL = Default). Web (devstate.go, devstate_actions.go): GET /api/projects/{id}/devstate (a 5 s cache per checkout, parallel per
+folder), /git/{folder} (branches with agent / task, changes, a background fetch after 10 min), /docker/{folder} (daemon, files, fileServices,
+selection, command, services, lastLine), /docker/{folder}/logs; POST /git/{folder}/fetch|pull|push|switch (pull --ff-only; push -u origin the
+first time; switch refused with changed files), POST /docker/{folder}/up|stop|restart|stop-unchecked (services only = Start <one service>, the
+active profile kept), PUT /docker/{folder}/active, /api/projects/{id}/compose-profiles, /api/compose-profiles/{id}; each action logs the command and
+publishes SSE devstate to every project on the checkout. The guard: an action is refused (409 "An agent is working in <folder>: wait until it
+finishes (or Stop it).") while a run or a B hook works in the same checkout (team.WorkingIn, hooks RunningDirs), and team.HoldFolder holds new runs
+there (Reconcile's busy) while the action runs; Fetch is never held. Agents get "Local services: start them with `docker compose ...`" in the turn
+(team/devstate_turn.go) when the folder's active profile has for_agents. Help page internal/assistant/help/git-and-docker.md.
 Next (separate sub-projects, each with spec + plan):
 2. Library of agents reused between projects
 3. Live approvals (--permission-prompt-tool), global "Live activity" feed
