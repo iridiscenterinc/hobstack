@@ -131,6 +131,20 @@ func (t *Team) Reconcile(projectID int64) error {
 	for _, a := range agents {
 		byID[a.ID] = a
 	}
+	// agents whose folder a git / Docker action holds start nothing now; the project is reconciled again
+	// when the action ends (HoldFolder's release wakes the loop)
+	heldAgent := map[int64]bool{}
+	for _, a := range agents {
+		if t.folderHeld(store.HomeFolder(a, p.Folders).Path) {
+			heldAgent[a.ID] = true
+		}
+	}
+	if len(heldAgent) > 0 {
+		t.mu.Lock()
+		t.pending[projectID] = true
+		t.mu.Unlock()
+	}
+	busy := func(id int64) bool { return heldAgent[id] || t.isActive(id) }
 	running := 0
 	for _, a := range agents {
 		if a.ParentID != nil && t.isActive(a.ID) {
@@ -216,7 +230,7 @@ func (t *Team) Reconcile(projectID int64) error {
 		return chatNotes(unheld(notes), tasks, a.ID), nil
 	}
 	notifyRun := func(a store.Agent) error {
-		if t.isActive(a.ID) || full(a) {
+		if busy(a.ID) || full(a) {
 			return nil
 		}
 		notes, err := pendingNotes(a)
@@ -274,7 +288,7 @@ func (t *Team) Reconcile(projectID int64) error {
 	// max_parallel does not apply: the user asked for the conversation.
 	if p.Paused {
 		for _, a := range agents {
-			if t.isActive(a.ID) {
+			if busy(a.ID) {
 				continue
 			}
 			notes, err := pendingNotes(a)
@@ -312,7 +326,7 @@ func (t *Team) Reconcile(projectID int64) error {
 		// Other agents' notes are not delivered on pause: they do not block the cards; those with notes
 		// from the user have already started in the loop above
 		for _, a := range agents {
-			if t.isActive(a.ID) {
+			if busy(a.ID) {
 				continue
 			}
 			if err := cardRun(a); err != nil {
@@ -324,7 +338,7 @@ func (t *Team) Reconcile(projectID int64) error {
 
 	// the handover comes before steps 0 and 1 for its agent
 	for _, a := range agents {
-		if !a.HandoverDue || a.Detached || t.isActive(a.ID) || full(a) {
+		if !a.HandoverDue || a.Detached || busy(a.ID) || full(a) {
 			continue
 		}
 		if _, err := handover(a); err != nil || failed {
@@ -347,7 +361,7 @@ func (t *Team) Reconcile(projectID int64) error {
 	// read-only), but the card counts as a running agent for the steps below. The agent is then
 	// active, so the steps below give it nothing else in this pass.
 	for _, a := range agents {
-		if t.isActive(a.ID) {
+		if busy(a.ID) {
 			continue
 		}
 		if err := cardRun(a); err != nil {
@@ -403,7 +417,7 @@ func (t *Team) Reconcile(projectID int64) error {
 		if !forget && !t.isHeld(id) {
 			task := &tasks[i]
 			a, ok := byID[task.AssigneeID]
-			if ok && !a.Detached && !t.isActive(a.ID) && !full(a) {
+			if ok && !a.Detached && !busy(a.ID) && !full(a) {
 				msgs, err := t.st.Undelivered(a.ID)
 				if err != nil {
 					return err
@@ -447,7 +461,7 @@ func (t *Team) Reconcile(projectID int64) error {
 			for _, id := range ids {
 				cand, ok := byID[id]
 				// an unlinked agent does not work, even if it is ticked in the stage
-				if ok && !cand.Detached && !reserved[id] && slices.Contains(stages[i].AgentIDs, id) && !t.isActive(id) && !full(cand) {
+				if ok && !cand.Detached && !reserved[id] && slices.Contains(stages[i].AgentIDs, id) && !busy(id) && !full(cand) {
 					a, found = cand, true
 					break
 				}
@@ -461,7 +475,7 @@ func (t *Team) Reconcile(projectID int64) error {
 			var ok bool
 			a, ok = byID[task.AssigneeID]
 			// reserved: the agent waits for its held task (1b), it does not take another one
-			if !ok || reserved[a.ID] || t.isActive(a.ID) || full(a) {
+			if !ok || reserved[a.ID] || busy(a.ID) || full(a) {
 				continue
 			}
 		}

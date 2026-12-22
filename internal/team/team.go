@@ -84,6 +84,9 @@ type Team struct {
 	// switches: projects moving to another Claude account (account_limit.go): no run starts until the
 	// project's runs end, then the account changes; guarded by mu.
 	switches map[int64]accountSwitch
+	// folderHolds: checkouts (repo roots) where a git or Docker action runs now: no run starts in them
+	// (folder_hold.go). Key -> how many actions hold it.
+	folderHolds map[string]int
 	wake      chan struct{}
 }
 
@@ -101,6 +104,8 @@ type activeRun struct {
 	topicID     int64             // the card's topic (the Claude session is per topic and agent)
 	taskSession bool              // the run is on the task's session (task_sessions), not the agent's
 	handover    bool              // handover run: at the end the agent's session is cleared (handoverDone)
+	dir         string            // the agent's folder (the git / Docker actions' guard, folder_hold.go)
+	agentName   string
 }
 
 // setRequest keeps the user message that started the agent's active run.
@@ -168,6 +173,7 @@ func New(st *store.Store, runs Starter, hub *events.Hub, baseURL string) *Team {
 		pending:   map[int64]bool{},
 		cardHold:  map[int64]time.Time{},
 		switches:  map[int64]accountSwitch{},
+		folderHolds: map[string]int{},
 		lateStart: map[int64]int64{},
 		wake:      make(chan struct{}, 1),
 	}

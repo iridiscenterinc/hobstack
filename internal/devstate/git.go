@@ -320,3 +320,12 @@ func countLines(path string) int {
 	}
 	return n
 }
+
+// CurrentBranch is the folder's checked-out branch ("" = not a repo, detached or unknown); one fast git call.
+func CurrentBranch(dir string) string {
+	b, err := git(context.Background(), dir, "symbolic-ref", "--short", "-q", "HEAD")
+	if err != nil {
+		return ""
+	}
+	return b
+}

@@ -63,8 +63,8 @@ func (s *Store) GetRun(id string) (Run, error) {
 	var started string
 	var ended sql.NullString
 	var cost sql.NullFloat64
-	err := s.db.QueryRow(`SELECT id, agent_id, task_id, status, started_at, ended_at, cost_usd, error FROM runs WHERE id = ?`, id).
-		Scan(&r.ID, &r.AgentID, &task, &r.Status, &started, &ended, &cost, &r.Error)
+	err := s.db.QueryRow(`SELECT id, agent_id, task_id, status, started_at, ended_at, cost_usd, error, git_branch FROM runs WHERE id = ?`, id).
+		Scan(&r.ID, &r.AgentID, &task, &r.Status, &started, &ended, &cost, &r.Error, &r.GitBranch)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Run{}, ErrNotFound
 	}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"hobstack/internal/config"
+	"hobstack/internal/devstate"
 	"hobstack/internal/gitsnap"
 	"hobstack/internal/library"
 	"hobstack/internal/mcp"
@@ -206,7 +207,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 
 	runID := runner.NewID()
 	token := newToken()
-	if err := t.st.CreateRun(&store.Run{ID: runID, AgentID: a.ID, TaskID: taskID}); err != nil {
+	if err := t.st.CreateRun(&store.Run{ID: runID, AgentID: a.ID, TaskID: taskID, GitBranch: devstate.CurrentBranch(home.Path)}); err != nil {
 		return err
 	}
 	var cardID, topicID int64
@@ -254,7 +255,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	t.mu.Lock()
 	t.tokens[token] = caller
 	t.active[a.ID] = activeRun{runID: runID, projectID: p.ID, taskID: taskID, token: token, accountID: accountID, snap: snap,
-		cardID: cardID, topicID: topicID, taskSession: onTask, handover: o.Handover}
+		cardID: cardID, topicID: topicID, taskSession: onTask, handover: o.Handover, dir: home.Path, agentName: a.Name}
 	t.mu.Unlock()
 
 	// MCP URL inline; with servers from Library (secrets in env/headers) the config goes into a

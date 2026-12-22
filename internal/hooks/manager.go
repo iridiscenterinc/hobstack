@@ -212,6 +212,20 @@ func (m *Manager) Busy() int {
 	return n
 }
 
+// RunningDirs are the folders of the hook commands running now, in every project (the git / Docker actions'
+// guard refuses to act in them).
+func (m *Manager) RunningDirs() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var dirs []string
+	for _, r := range m.runs {
+		if (r.state == stateStarting || r.state == stateRunning) && r.dir != "" {
+			dirs = append(dirs, r.dir)
+		}
+	}
+	return dirs
+}
+
 // KillAll is for quit and a manual update: every run ends as interrupted, nothing new starts and
 // nothing stays held. It waits (a few seconds at most) for the runs to be recorded.
 func (m *Manager) KillAll() {

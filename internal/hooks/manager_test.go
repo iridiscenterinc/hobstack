@@ -647,3 +647,23 @@ func hasEnvKey(env []string, key string) bool {
 	}
 	return false
 }
+
+func TestRunningDirs(t *testing.T) {
+	e := setup(t)
+	e.rule(t, store.Hook{Name: "build", Event: store.HookTaskCreated, Text: "build"})
+	if d := e.m.RunningDirs(); len(d) != 0 {
+		t.Fatalf("idle: %v", d)
+	}
+	tk := e.task(t, e.lead.ID)
+	e.m.Event(tk, store.HookTaskCreated)
+	p := e.next(t)
+	d := e.m.RunningDirs()
+	if len(d) != 1 || d[0] == "" {
+		t.Fatalf("running: %v", d)
+	}
+	p.done <- 0
+	e.finished(t)
+	if d := e.m.RunningDirs(); len(d) != 0 {
+		t.Fatalf("after end: %v", d)
+	}
+}
