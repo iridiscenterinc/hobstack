@@ -114,6 +114,12 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	if len(libBuild.TurnLines) > 0 {
 		turn += "\n\nLibrary (shared tools, skills and servers installed in this project):\n" + strings.Join(libBuild.TurnLines, "\n")
 	}
+	// the folder's local services (the git and Docker bar's active profile, when agents start it too)
+	if card == nil {
+		if line := t.servicesTurn(home); line != "" {
+			turn += "\n\n" + line
+		}
+	}
 	// the project's memory: also in the turn; brainstorming sees it, but has no memory tools
 	if idx := t.memoryTurn(p.ID, card == nil, a.Name); idx != "" {
 		turn += "\n\n" + idx
