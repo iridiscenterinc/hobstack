@@ -73,3 +73,37 @@ button.devbar-file:hover { background: var(--card); }
 /* the bar sits under the ✦ Ask Kai button and its panel: both move up above it */
 body:has(.devbar:not([hidden])) .hs-assistant-button { bottom: 46px; }
 body:has(.devbar:not([hidden])) .hs-assistant-panel { bottom: 44px; }
+/* an open bar panel or its dialogs: the ✦ button steps aside (it would cover the panel's buttons) */
+body:has(.devbar-panel, .devbar-modal) .hs-assistant-button { visibility: hidden; }
+
+/* the Docker panel (js/devbar-docker.js) */
+.devbar-daemon { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; }
+.devbar-daemon.ok { color: var(--green); }
+.devbar-daemon.bad { color: var(--red); }
+.devbar-profile-btn { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border-radius: 8px;
+  border: 1px solid var(--purple); background: transparent; color: var(--purple); font: inherit; font-size: 12.5px; cursor: pointer; }
+.devbar-profile-btn strong { color: var(--text); }
+.devbar-profile-btn:hover { background: var(--card); }
+.devbar-svc { padding: 4px 6px 6px; }
+.devbar-svc-row { display: grid; grid-template-columns: minmax(0, 1.4fr) 70px minmax(0, 1fr) 80px 60px; gap: 10px; align-items: center;
+  padding: 6px 8px; min-height: 38px; }
+.devbar-svc-head { font-size: 11px; letter-spacing: .08em; font-weight: 600; color: var(--muted); min-height: 0; padding-top: 10px; }
+.devbar-svc-name { display: inline-flex; align-items: center; gap: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.devbar-dot.ok { background: var(--green); }
+.devbar-dot.bad { background: var(--red); }
+.devbar-dot.idle { background: var(--dim); }
+.devbar-ok { color: var(--green); }
+.devbar-bad { color: var(--red); }
+.devbar-stopped { margin: 0 14px 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--red) 40%, transparent);
+  background: var(--red-bg); display: grid; gap: 4px; font-size: 12.5px; }
+.devbar-stopped-title { color: var(--red); font-weight: 600; }
+.devbar-stopped .devbar-mono { white-space: pre-wrap; word-break: break-word; }
+.devbar-stop-all { border: 1px solid color-mix(in srgb, var(--red) 45%, transparent); }
+.devbar-panel-foot .grow { flex: 1; }
+
+/* the logs modal and the profile picker */
+.devbar-modal { position: fixed; inset: 0; z-index: 32; background: rgba(0, 0, 0, .5); display: grid; place-items: center; padding: 24px; }
+.devbar-modal-box { width: min(980px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column; background: var(--col);
+  border: var(--border-w, 1px) solid var(--line-2); border-radius: calc(var(--radius) + 4px); box-shadow: var(--shadow, 0 24px 70px rgba(0, 0, 0, .5)); overflow: hidden; }
+.devbar-logs { margin: 0; padding: 12px 14px; overflow: auto; flex: 1; min-height: 200px; font-family: var(--mono); font-size: 12px; line-height: 1.5;
+  white-space: pre-wrap; word-break: break-word; color: var(--soft); background: var(--deep); }

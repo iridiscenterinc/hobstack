@@ -174,7 +174,8 @@ func checkSelection(dir string, sel devstate.Selection) error {
 	return nil
 }
 
-// selectionOf resolves the body to a selection: a saved profile of the folder, the given files, else the active one.
+// selectionOf resolves the body to a selection: a saved profile of the folder, the given files, else the active one
+// (with the given services only, when there are any).
 func (s *Server) selectionOf(ctx context.Context, f store.Folder, b dockerBody) (devstate.Selection, *int64, bool, error) {
 	if b.ProfileID != nil {
 		c, err := s.st.GetComposeProfile(*b.ProfileID)
@@ -188,7 +189,12 @@ func (s *Server) selectionOf(ctx context.Context, f store.Folder, b dockerBody) 
 		sel := devstate.Selection{Files: b.Files, Profiles: b.Profiles, Services: b.Services}
 		return sel, nil, true, checkSelection(f.Path, sel)
 	}
+	// the active selection; services given = only those (Start <one service>), the active profile stays
 	sel, _ := s.activeSelection(ctx, f, devstate.FindComposeFiles(f.Path))
+	if len(b.Services) > 0 {
+		sel.Services = b.Services
+		return sel, nil, false, checkSelection(f.Path, sel)
+	}
 	return sel, nil, false, nil
 }
 

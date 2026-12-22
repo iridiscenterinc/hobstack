@@ -308,3 +308,27 @@ func TestActionPublishesDevstate(t *testing.T) {
 		}
 	}
 }
+
+func TestDockerUpOneServiceKeepsProfile(t *testing.T) {
+	e := setup(t)
+	fake := fakeDocker(t, fakeConfig, fakePS)
+	p := e.createProject(t, composeFolder(t))
+	c := store.ComposeProfile{ProjectID: p.ID, FolderID: p.Folders[0].ID, Name: "dev", Files: []string{"compose.yaml", "compose.dev.yaml"}}
+	if err := e.st.CreateComposeProfile(&c); err != nil {
+		t.Fatal(err)
+	}
+	e.st.SetActiveComposeProfile(p.Folders[0].ID, &c.ID)
+	code, r := e.action(t, dockerPath(p, "up"), map[string]any{"services": []string{"mail"}})
+	if code != http.StatusOK || !r.OK {
+		t.Fatalf("%d %+v", code, r)
+	}
+	if !strings.Contains(argvLog(t, fake), "compose -f compose.yaml -f compose.dev.yaml up -d mail\n") {
+		t.Fatalf("argv: %s", argvLog(t, fake))
+	}
+	if fs, _ := e.st.ListFolders(p.ID); fs[0].ComposeProfileID == nil || *fs[0].ComposeProfileID != c.ID {
+		t.Fatal("starting one service changed the active profile")
+	}
+	if code, _ := e.action(t, dockerPath(p, "up"), map[string]any{"services": []string{"nope"}}); code != http.StatusBadRequest {
+		t.Fatalf("unknown service: %d", code)
+	}
+}
