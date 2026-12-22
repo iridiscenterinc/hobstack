@@ -268,3 +268,37 @@ func TestChangesRelToSubfolder(t *testing.T) {
 		t.Fatalf("rel = %v", rel)
 	}
 }
+
+func TestRemoteBranches(t *testing.T) {
+	dir, origin := newRepo(t)
+	// another clone pushes two branches; one has a local copy here after the fetch
+	other := filepath.Join(filepath.Dir(origin), "other")
+	run(t, filepath.Dir(origin), "clone", "-q", origin, other)
+	run(t, other, "switch", "-q", "-c", "feat/remote")
+	commit(t, other, "r.txt", "r\n", "r")
+	run(t, other, "push", "-q", "origin", "feat/remote")
+	run(t, other, "switch", "-q", "-c", "fix/both")
+	run(t, other, "push", "-q", "origin", "fix/both")
+	run(t, dir, "fetch", "-q")
+	run(t, dir, "branch", "-q", "--track", "fix/both", "origin/fix/both")
+	rs, err := RemoteBranches(ctx, dir, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]Branch{}
+	for _, b := range rs {
+		by[b.Name] = b
+	}
+	if _, ok := by["origin/HEAD"]; ok {
+		t.Fatalf("origin/HEAD listed: %+v", rs)
+	}
+	if b := by["origin/feat/remote"]; b.Local != "" || b.Ahead != 1 || b.Behind != 0 || b.Author != "Ana" {
+		t.Fatalf("feat/remote = %+v", b)
+	}
+	if b := by["origin/fix/both"]; b.Local != "fix/both" {
+		t.Fatalf("fix/both = %+v", b)
+	}
+	if b := by["origin/main"]; b.Local != "main" {
+		t.Fatalf("main = %+v", b)
+	}
+}

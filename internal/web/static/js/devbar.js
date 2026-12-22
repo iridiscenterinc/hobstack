@@ -4,6 +4,7 @@
 // panels disable them with the server's sentence. Texts and rules: devbar-logic.js (tested).
 import { api } from "./api.js";
 import { el, svg, toast } from "./ui.js";
+import { confirmDialog } from "./dialog.js";
 import { segments, ago } from "./devbar-logic.js";
 
 const POLL_MS = 20000;
@@ -202,6 +203,7 @@ function gitPanel(ctx) {
   const base = `/api/projects/${projectId}/git/${folderId}`;
   let data = null;
   let showFiles = false;
+  let tab = "local";   // the branches shown: local | remote
   let working = false; // an action is running from this panel
 
   async function load() {
@@ -236,12 +238,50 @@ function gitPanel(ctx) {
       el("span", { class: "grow" }),
       el("span", { class: "devbar-muted" }, st.worktree || ""));
 
-    const rows = (data.branches || []).map((b) => el("div", { class: "devbar-branch-row" + (b.current ? " current" : "") },
-      el("span", { class: "devbar-mono devbar-bname", title: b.name }, b.name),
+    // a click on a branch switches to it, after a confirm (refused while an agent works there)
+    const switchTo = async (name, body, okText, question, ok) => {
+      if (off) return;
+      if (!(await confirmDialog(question, { ok }))) return;
+      act("switch", body, okText);
+    };
+    const tip = (text) => (busy ? `${text} — ${busy}` : text);
+    const rows = (data.branches || []).map((b) => el(b.current ? "div" : "button", {
+      type: b.current ? null : "button", class: "devbar-branch-row" + (b.current ? " current" : " pick"), disabled: !b.current && off ? true : null,
+      title: b.current ? `${b.name}: the current branch` : tip(`Switch to ${b.name}`),
+      onclick: b.current ? null : (e) => { if (e.target.closest("a")) return; switchTo(b.name, { branch: b.name }, `Switched to ${b.name}`,
+        `Switch to ${b.name}? The folder's files change to that branch.`, "Switch"); } },
+      el("span", { class: "devbar-mono devbar-bname" }, b.name),
       el("span", { class: "devbar-counts" }, arrows(b.ahead, b.behind), " ",
         el("span", { class: "devbar-muted" }, b.vsUpstream ? b.upstream : (b.current || b.name !== st.base ? st.base || "" : ""))),
-      el("span", { class: "devbar-who", title: b.agent ? `${b.agent}, ${ago(b.last)}` : "" }, b.agent ? `${b.agent}, ${ago(b.last)}` : ""),
+      el("span", { class: "devbar-who" }, b.agent ? `${b.agent}, ${ago(b.last)}` : ""),
       b.taskId ? el("a", { class: "devbar-task", href: `#/p/${pid}/tasks/${b.taskId}` }, b.taskRef) : el("span")));
+
+    // the remote branches (as of the last fetch): one with no local copy is checked out as a new local branch
+    const remotes = data.remotes || [];
+    const remoteRows = remotes.map((b) => {
+      const here = b.local && b.local === st.branch;
+      const what = b.local ? (here ? "current" : `local: ${b.local}`) : "not local";
+      const onclick = here ? null : () => (b.local
+        ? switchTo(b.local, { branch: b.local }, `Switched to ${b.local}`, `Switch to ${b.local}? The folder's files change to that branch.`, "Switch")
+        : switchTo(b.name, { branch: b.name, remote: true }, `Checked out ${b.name}`,
+          `Check out ${b.name}? It becomes a local branch tracking the remote one, and the folder's files change to it.`, "Check out"));
+      return el(here ? "div" : "button", { type: here ? null : "button", class: "devbar-branch-row devbar-remote-row" + (here ? " current" : " pick"),
+        disabled: !here && off ? true : null, title: here ? `${b.name}: the current branch's remote` : tip(b.local ? `Switch to ${b.local}` : `Check out ${b.name}`), onclick },
+        el("span", { class: "devbar-mono devbar-bname" }, b.name),
+        el("span", { class: "devbar-counts" }, arrows(b.ahead, b.behind), " ", el("span", { class: "devbar-muted" }, st.base || "")),
+        el("span", { class: "devbar-who" }, b.author ? `${b.author}, ${ago(b.when)}` : ""),
+        el("span", { class: "devbar-local" + (b.local ? "" : " none") }, what));
+    });
+    const tabBtn = (key, label) => el("button", { type: "button", class: "devbar-tab" + (tab === key ? " on" : ""), "aria-pressed": tab === key ? "true" : "false",
+      onclick: () => { tab = key; draw(); } }, label);
+    const tabs = el("div", { class: "devbar-tabs" },
+      tabBtn("local", `Local ${(data.branches || []).length}`), tabBtn("remote", `Remote ${remotes.length}`),
+      el("span", { class: "grow" }),
+      tab === "remote" ? el("span", { class: "devbar-muted devbar-fetched" }, data.lastFetch ? `fetched ${ago(data.lastFetch)}` : "as of the last fetch") : null);
+    const branchList = tab === "remote"
+      ? (remoteRows.length ? el("div", { class: "devbar-branches" }, remoteRows)
+        : el("div", { class: "devbar-panel-empty" }, "No remote branches. Fetch to read them, or Push to create one."))
+      : el("div", { class: "devbar-branches" }, rows);
 
     const files = showFiles ? el("div", { class: "devbar-files" },
       el("div", { class: "devbar-label" }, `CHANGED FILES`, el("span", { class: "devbar-muted" }, ` ${changes.total}, uncommitted`)),
@@ -264,17 +304,10 @@ function gitPanel(ctx) {
       title: disabled && busy ? `${label} — ${busy}` : label, "aria-label": label, disabled: disabled || working,
       onclick: () => act(action, null, okText) }, devIcon(kind));
 
-    const switchMenu = el("details", { class: "menu devbar-switch" },
-      el("summary", { class: "btn small", title: busy || "Switch to another local branch", "aria-disabled": off ? "true" : null }, "Switch branch"),
-      el("div", { class: "menu-panel devbar-switch-panel" },
-        (data.branches || []).map((b) => el("button", { type: "button", class: "devbar-switch-item devbar-mono", disabled: b.current || off,
-          onclick: () => { switchMenu.open = false; act("switch", { branch: b.name }, `Switched to ${b.name}`); } }, b.name))));
-    switchMenu.addEventListener("toggle", () => { if (off) switchMenu.open = false; });
-
     node.replaceChildren(...[
       head,
-      el("div", { class: "devbar-label" }, "LOCAL BRANCHES"),
-      el("div", { class: "devbar-branches" }, rows),
+      tabs,
+      branchList,
       files,
       el("div", { class: "devbar-panel-foot" },
         iconBtn("fetch", "Fetch: update the remote's branches", "fetch", "Fetched", false),
@@ -285,7 +318,6 @@ function gitPanel(ctx) {
           "Changed files", el("span", { class: "devbar-amber" }, String(changes.total)),
           added ? el("span", { class: "devbar-plus" }, `+${added}`) : null, deleted ? el("span", { class: "devbar-minus" }, `-${deleted}`) : null,
           devIcon("chevron")),
-        switchMenu,
         busy ? el("span", { class: "devbar-busy", title: busy }, "agent working") : null,
         working ? el("span", { class: "devbar-muted" }, "working…") : null),
     ].filter(Boolean));

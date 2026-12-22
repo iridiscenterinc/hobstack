@@ -56,6 +56,7 @@ type Branch struct {
 	Upstream   string    `json:"upstream"`
 	Author     string    `json:"author"`
 	When       time.Time `json:"when"`
+	Local      string    `json:"local,omitempty"` // a remote branch: the local branch that tracks it or has its name
 }
 
 // FileChange is a changed file of the working tree.
@@ -216,6 +217,57 @@ func Branches(ctx context.Context, dir, base string) ([]Branch, error) {
 		bs = append(bs, b)
 	}
 	sort.SliceStable(bs, func(i, j int) bool { return bs[i].Current && !bs[j].Current })
+	return bs, nil
+}
+
+// MaxRemoteBranches: the remote branches listed (the most recent commits first).
+const MaxRemoteBranches = 50
+
+// RemoteBranches lists the remote-tracking branches (origin/x, as of the last fetch), the most recent first, each with
+// ↑ / ↓ against the base and the local branch that tracks it (or has its name). <remote>/HEAD is left out.
+func RemoteBranches(ctx context.Context, dir, base string) ([]Branch, error) {
+	locals := map[string]string{} // upstream or own name -> local branch
+	if out, err := git(ctx, dir, "for-each-ref", "--format=%(refname:short)%00%(upstream:short)", "refs/heads"); err == nil {
+		for _, line := range strings.Split(out, "\n") {
+			name, up, _ := strings.Cut(line, "\x00")
+			if up != "" {
+				locals[up] = name
+			}
+		}
+		for _, line := range strings.Split(out, "\n") {
+			name, _, _ := strings.Cut(line, "\x00")
+			if name != "" {
+				locals["\x00"+name] = name
+			}
+		}
+	}
+	out, err := git(ctx, dir, "for-each-ref", "--sort=-committerdate", "--count="+strconv.Itoa(MaxRemoteBranches+5),
+		"--format=%(refname:short)%00%(symref)%00%(authorname)%00%(committerdate:iso-strict)", "refs/remotes")
+	if err != nil {
+		return nil, err
+	}
+	bs := []Branch{}
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Split(line, "\x00")
+		if len(f) != 4 || f[1] != "" || !strings.Contains(f[0], "/") { // <remote>/HEAD (a symref) or a bare remote name
+			continue
+		}
+		b := Branch{Name: f[0], Author: f[2]}
+		b.When, _ = time.Parse(time.RFC3339, f[3])
+		_, short, _ := strings.Cut(b.Name, "/")
+		if l, ok := locals[b.Name]; ok {
+			b.Local = l
+		} else if l, ok := locals["\x00"+short]; ok {
+			b.Local = l
+		}
+		if base != "" {
+			b.Ahead, b.Behind, _ = counts(ctx, dir, b.Name, base)
+		}
+		bs = append(bs, b)
+		if len(bs) == MaxRemoteBranches {
+			break
+		}
+	}
 	return bs, nil
 }
 

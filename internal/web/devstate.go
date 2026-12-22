@@ -245,7 +245,7 @@ func (s *Server) getGitDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	st := devstate.ReadGit(ctx, f.Path)
-	out := map[string]any{"state": st, "branches": []branchView{}, "changes": map[string]any{"files": []devstate.FileChange{}, "total": 0},
+	out := map[string]any{"state": st, "branches": []branchView{}, "remotes": []devstate.Branch{}, "changes": map[string]any{"files": []devstate.FileChange{}, "total": 0},
 		"busy": s.busyText(f)}
 	if !st.Repo {
 		writeJSON(w, http.StatusOK, out)
@@ -280,6 +280,12 @@ func (s *Server) getGitDetail(w http.ResponseWriter, r *http.Request) {
 		files = []devstate.FileChange{}
 	}
 	out["branches"], out["changes"] = views, map[string]any{"files": files, "total": total}
+	// the remote branches, as of the last fetch (the Remote tab)
+	if remotes, err := devstate.RemoteBranches(ctx, f.Path, st.Base); err == nil {
+		out["remotes"] = remotes
+	} else {
+		out["remotes"] = []devstate.Branch{}
+	}
 	key := devstate.Toplevel(f.Path)
 	c := s.devc()
 	c.mu.Lock()

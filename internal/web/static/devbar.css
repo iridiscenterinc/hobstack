@@ -160,3 +160,18 @@ body:has(.devbar-panel, .devbar-modal) .hs-assistant-button { visibility: hidden
 .devbar-diff-body { overflow: auto; flex: 1; min-height: 0; }
 .devbar-diff-body .diff { margin: 0; border: 0; border-radius: 0; }
 @media (max-width: 760px) { .devbar-diff-cols { grid-template-columns: 1fr; grid-template-rows: 30% 1fr; } .devbar-diff-list { border-right: 0; border-bottom: 1px solid var(--line); } }
+
+/* Git panel: Local / Remote tabs and clickable branch rows (a click switches, after a confirm) */
+.devbar-tabs { display: flex; align-items: center; gap: 4px; padding: 10px 14px 4px; }
+.devbar-tab { height: 26px; padding: 0 10px; border-radius: 6px; border: 0; background: none; color: var(--muted); font: inherit;
+  font-size: 11px; letter-spacing: .08em; font-weight: 600; text-transform: uppercase; cursor: pointer; }
+.devbar-tab:hover { color: var(--text); background: var(--card); }
+.devbar-tab.on { color: var(--text); background: var(--card); }
+.devbar-fetched { font-size: 12px; }
+button.devbar-branch-row { width: 100%; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+button.devbar-branch-row:hover:not(:disabled) { background: var(--card); }
+button.devbar-branch-row:hover:not(:disabled) .devbar-bname { color: var(--purple); }
+button.devbar-branch-row:disabled { cursor: not-allowed; opacity: .6; }
+.devbar-remote-row { grid-template-columns: minmax(0, 1.6fr) 110px minmax(0, 1fr) auto; }
+.devbar-local { font-size: 11.5px; color: var(--soft); white-space: nowrap; }
+.devbar-local.none { color: var(--muted); font-style: italic; }

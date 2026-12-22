@@ -12,12 +12,14 @@ With several folders, each folder has its own segment, labeled with the folder's
 - It refreshes every 20 s, when the window gets focus and after every action; on entering a project it shows the last known state at once.
 
 ## Git panel
-- The branch "from <base>" and the worktree; LOCAL BRANCHES: each with ↑ / ↓ against the base (or its upstream), who committed last and
-  when, and the task (T-N) of the agent's latest run on that branch.
+- The branch "from <base>" and the worktree. Two tabs: **Local** (each local branch with ↑ / ↓ against the base, or its upstream, who
+  committed last and when, and the task (T-N) of the agent's latest run on it) and **Remote** (the remote's branches as of the last
+  fetch, with ↑ / ↓ against the base, who and when, and "local: <branch>" or "not local").
+- Click a branch to switch to it, after a confirm. A remote branch that is "not local" is checked out as a new local branch tracking it.
+  Refused while files are changed: "Commit or stash the N changed file(s) first.".
 - The buttons at the bottom: Fetch, Pull (fast-forward only), Push (sets the upstream on origin the first time), **Changed files**
   (the uncommitted files with +/- lines; a click opens a window with only what changed in each file, the files on the left, ↑ / ↓ to
-  move, **Open file** for the whole file in the code explorer) and **Switch branch** (a local branch;
-  refused while files are changed: "Commit or stash the N changed file(s) first.").
+  move, **Open file** for the whole file in the code explorer).
 - HobStack fetches by itself in the background when the last fetch is over 10 minutes old.
 
 ## Docker panel
@@ -35,6 +37,6 @@ With several folders, each folder has its own segment, labeled with the folder's
 - **Agents start this same profile**: agents get the profile's start / stop commands in their turn while it is active.
 
 ## While an agent works
-Pull, Push, Switch branch and every Docker action are refused while an agent (or a project hook) works in the same folder:
+Pull, Push, switching branches and every Docker action are refused while an agent (or a project hook) works in the same folder:
 "An agent is working in <folder>: wait until it finishes (or Stop it)." The panels show "agent working" and keep Fetch.
 While you run an action, HobStack waits before starting an agent in that folder.

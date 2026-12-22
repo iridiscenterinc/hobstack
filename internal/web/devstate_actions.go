@@ -103,20 +103,34 @@ func (s *Server) gitAction(w http.ResponseWriter, r *http.Request) {
 	case "switch":
 		var body struct {
 			Branch string `json:"branch"`
+			Remote bool   `json:"remote"` // a remote branch (origin/x): checked out as a local branch tracking it
 		}
 		if err := decode(r, &body); err != nil {
 			fail(w, err)
 			return
 		}
-		bs, err := devstate.Branches(ctx, f.Path, st.Base)
+		list := devstate.Branches
+		if body.Remote {
+			list = devstate.RemoteBranches
+		}
+		bs, err := list(ctx, f.Path, st.Base)
 		if err != nil {
 			fail(w, err)
 			return
 		}
-		// only a local branch git listed, never a flag
-		if !devstate.ValidName(body.Branch) || !slices.ContainsFunc(bs, func(b devstate.Branch) bool { return b.Name == body.Branch }) {
+		// only a branch git listed, never a flag
+		i := slices.IndexFunc(bs, func(b devstate.Branch) bool { return b.Name == body.Branch })
+		if !devstate.ValidName(body.Branch) || i < 0 {
 			fail(w, badRequest("unknown branch"))
 			return
+		}
+		args = []string{"switch", body.Branch}
+		if body.Remote {
+			if bs[i].Local != "" {
+				args = []string{"switch", bs[i].Local} // already here: its local branch
+			} else {
+				args = []string{"switch", "--track", body.Branch}
+			}
 		}
 		if st.Changed > 0 {
 			files := "files"
@@ -126,7 +140,6 @@ func (s *Server) gitAction(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusConflict, fmt.Sprintf("Commit or stash the %d changed %s first.", st.Changed, files))
 			return
 		}
-		args = []string{"switch", body.Branch}
 	default:
 		writeErr(w, http.StatusNotFound, "unknown action")
 		return

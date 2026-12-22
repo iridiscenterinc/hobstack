@@ -396,3 +396,27 @@ func TestDockerUpNothingToStart(t *testing.T) {
 		t.Fatalf("up with nothing: %d", code)
 	}
 }
+
+// A remote-only branch is checked out as a local branch tracking it; an unknown remote branch is refused.
+func TestSwitchRemoteBranch(t *testing.T) {
+	e := setup(t)
+	work, origin := clonedRepo(t)
+	other := filepath.Join(filepath.Dir(origin), "other")
+	gitIn(t, filepath.Dir(origin), "clone", "-q", origin, other)
+	gitIn(t, other, "switch", "-q", "-c", "feat/remote")
+	gitIn(t, other, "push", "-q", "origin", "feat/remote")
+	gitIn(t, work, "fetch", "-q")
+	p := e.createProject(t, work)
+	if code, r := e.action(t, gitPath(p, "switch"), map[string]any{"branch": "origin/feat/remote", "remote": true}); code != http.StatusOK || !r.OK {
+		t.Fatalf("%d %+v", code, r)
+	}
+	if b := gitIn(t, work, "symbolic-ref", "--short", "HEAD"); b != "feat/remote" {
+		t.Fatalf("on %q", b)
+	}
+	if up := gitIn(t, work, "rev-parse", "--abbrev-ref", "@{u}"); up != "origin/feat/remote" {
+		t.Fatalf("upstream %q", up)
+	}
+	if code, _ := e.action(t, gitPath(p, "switch"), map[string]any{"branch": "origin/nope", "remote": true}); code != http.StatusBadRequest {
+		t.Fatalf("unknown remote: %d", code)
+	}
+}
