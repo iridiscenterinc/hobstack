@@ -285,7 +285,12 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		log.Printf("agent %d: command grants: %v", a.ID, err)
 		granted = nil
 	}
-	cmdDeny := prompt.DenyPrefixes(rules, granted)
+	unblocked, err := t.st.UnblockGrants(a.ID, taskID)
+	if err != nil {
+		log.Printf("agent %d: unblock grants: %v", a.ID, err)
+		unblocked = nil
+	}
+	cmdDeny := prompt.DenyPrefixes(rules, granted, unblocked...)
 
 	// the project's Claude Code hooks (not for brainstorming): rule files + the wrapper's environment
 	var hookCmds []prompt.HookCmd

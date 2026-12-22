@@ -166,6 +166,8 @@ func (s *Server) notifySnapshot(p store.Project) (notify.Snapshot, error) {
 			line = mcpAuthName(r.Detail) + " needs you to sign in"
 		case skillOf(r) != "":
 			line = fmt.Sprintf("%s wanted the skill %q", name(r.AgentID), skillOf(r))
+		case r.Kind == store.AccessBlocked:
+			line = name(r.AgentID) + " can't go on without " + clip(r.Prefix, 60) + " (blocked)"
 		case r.Prefix != "":
 			line = name(r.AgentID) + " wants to run " + clip(r.Prefix, 60)
 		}

@@ -1049,6 +1049,16 @@ a new agent from the canvas opens it); ?tab=team&agent=<id> opens that agent's w
 The agents are no longer listed side by side: row 1 has only the root lead's chip (no avatars, no team dropdown), and the chat
 panel's head is a dropdown (.agent-pick, .agent-pick-name: every agent, working dot, "?" when it asks, Manage team…) instead of the
 row of .strip-agent tabs; workspace.js closeMenus closes it on a press outside.
+Done (blocked commands a task needs): the MCP tool need_command {command, why} (every run on a task; team/need_command.go) is for a
+task that cannot be finished without a command on Block (prompt: the blocked-commands line tells the agent to call it instead of working
+around the block, then end the run without report_done). It refuses chat runs and commands no Block rule denies (prompt.DenyingRule); it
+records an access request kind "blocked" (store.AccessBlocked, prefix = the Block rule, detail = the command, reason = why; migration 069
+adds access_requests.reason) and the event needs_command; the task waits on it like on any open access request. Decisions: Allow on T-N =
+an unblock grant (command_grants.unblock, migration 069; store.AddUnblockGrant / UnblockGrants; prompt.DenyPrefixes leaves the Block out
+only for that task's runs), Allow in this project = a project Allow rule (closes the project's other cards on the prefix), Keep blocked =
+POST /api/access/{id}/dismiss -> team.KeepBlocked (wakes the agent to finish without it or report what is left). UI: access.js "BLOCKED
+COMMAND" card (Needs you and, under the summary, in the task window), the card's band "Needs "<prefix>" · blocked" (your-turn-logic),
+the status line "Can't go on without "<prefix>", blocked in this project", the bell's row with the three actions.
 Done (git and Docker bar, spec in docs/superpowers/specs/2026-12-21-hobstack-git-docker-bar-design.md, plan in docs/superpowers/plans/2026-12-21-hobstack-git-docker-bar.md):
 a status bar at the bottom of every project section (static/js/devbar.js, devbar-docker.js, devbar-picker.js, devbar-logic.js tested; static/devbar.css),
 drawn at once from the project's last answer (localStorage "hobstack-devbar-<pid>"), one segment per folder: branch, ↑/↓ vs the base (main / master / origin's HEAD), N files changed, the remote ("↑1 to push", "nothing on remote"),

@@ -30,8 +30,9 @@ type accessView struct {
 	// CanEnablePackages: the denied command installs packages (npm install...) and
 	// the agent does not have "packages" yet
 	CanEnablePackages bool   `json:"canEnablePackages"`
-	Kind              string `json:"kind"`     // "" (tool) / "ask" / "command"
-	HasShell          bool   `json:"hasShell"` // without Shell, "Allow in this project" has no effect
+	Kind              string `json:"kind"`             // "" (tool) / "ask" / "command" / "blocked" (need_command)
+	Reason            string `json:"reason,omitempty"` // blocked: why the task needs the command
+	HasShell          bool   `json:"hasShell"`         // without Shell, "Allow in this project" has no effect
 	// Skill: the name of the denied skill (without the plugin prefix), if it can be solved by installing;
 	// empty for skills from the Library (hobstack-library:x denied = skill with allowed-tools, installing does not help)
 	Skill string `json:"skill,omitempty"`
@@ -62,7 +63,7 @@ func (s *Server) accessViews(projectID int64, agents []store.Agent, tasks []stor
 	out := make([]accessView, 0, len(reqs))
 	account := "" // the project's Claude account name, read once for the sign-in cards
 	for _, r := range reqs {
-		v := accessView{ID: r.ID, AgentID: r.AgentID, TaskID: r.TaskID, Tool: r.Tool, Detail: r.Detail, Prefix: r.Prefix, Kind: r.Kind, Count: r.Count, UpdatedAt: r.UpdatedAt}
+		v := accessView{ID: r.ID, AgentID: r.AgentID, TaskID: r.TaskID, Tool: r.Tool, Detail: r.Detail, Prefix: r.Prefix, Kind: r.Kind, Reason: r.Reason, Count: r.Count, UpdatedAt: r.UpdatedAt}
 		for _, a := range agents {
 			if a.ID == r.AgentID {
 				v.AgentName, v.HasShell = a.Name, slices.Contains(a.Tools, "shell")
@@ -138,6 +139,19 @@ func (s *Server) dismissAccess(w http.ResponseWriter, r *http.Request) {
 	req, err := s.getAccess(r)
 	if err != nil {
 		fail(w, err)
+		return
+	}
+	if req.Kind == store.AccessBlocked {
+		// a need_command card: the task waits on it, so dismissing = keeping the command blocked and waking the agent
+		if err := s.team.KeepBlocked(req.ID); err != nil {
+			if errors.Is(err, team.ErrRequestClosed) {
+				writeErr(w, http.StatusConflict, err.Error())
+				return
+			}
+			fail(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	if err := s.st.DismissAccessRequest(req.ID); err != nil {

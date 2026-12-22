@@ -27,6 +27,7 @@ func TestStatusRules(t *testing.T) {
 			StatusLine{"done", "Done · accepted by you"}},
 		{"question", StatusFacts{Status: "in_progress", Assignee: "Rook", QuestionOpen: true}, StatusLine{"you", "Waiting for your answer"}},
 		{"access", StatusFacts{Status: "in_progress", Assignee: "Rook", AccessOpen: true}, StatusLine{"you", "Waiting for your approval"}},
+		{"blocked command", StatusFacts{Status: "in_progress", Assignee: "Rook", AccessOpen: true, NeedsCommand: "docker"}, StatusLine{"you", `Can't go on without "docker", blocked in this project`}},
 		{"user decides", StatusFacts{Status: "review", ReviewStage: "lead", UserDecides: true}, StatusLine{"you", "Waiting for your decision"}},
 		{"blocked", StatusFacts{Status: "blocked", SendBacks: 3}, StatusLine{"you", "Blocked — your call · sent back 3×"}},
 		{"stopped", StatusFacts{Status: "queued", Stopped: true, Assignee: "Rook"}, StatusLine{"neutral", "Stopped by you"}},

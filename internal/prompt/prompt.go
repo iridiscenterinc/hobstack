@@ -294,7 +294,8 @@ func System(p store.Project, a store.Agent, l Links) string {
 	}
 	how = append(how, howMemory, howCodeNotes, howVisuals, howDenied)
 	if len(l.BlockedCommands) > 0 {
-		how = append(how, "These commands are blocked in this project; do not try them: "+strings.Join(l.BlockedCommands, ", ")+".")
+		how = append(how, "These commands are blocked in this project; do not try them: "+strings.Join(l.BlockedCommands, ", ")+
+			". If a task cannot be finished without one of them, do not work around the block: call need_command with the command and why, then end your run without report_done.")
 	}
 	section(&b, "How you work", strings.Join(how, "\n\n"))
 	return strings.TrimSpace(b.String())

@@ -12,6 +12,9 @@ export function yourTurn(t, project, reviewer) {
   const asker = q && (p.agents || []).find((a) => a.id === q.agentId);
   if (q) return { kind: "question", text: asker ? `${asker.name} asks you` : "A question for you" };
   const access = (p.access || []).filter((a) => a.taskId === t.id);
+  // a need_command card: the task cannot go on until the user lifts the block (or keeps it)
+  const need = access.find((a) => a.kind === "blocked");
+  if (need) return { kind: "access", text: `Needs "${need.prefix}" · blocked` };
   if (access.length) return { kind: "access", text: access.length === 1 ? "Approve a request" : `Approve ${access.length} requests` };
   if (t.status === "review" && (p.userDecides || []).includes(t.id)) return { kind: "decide", text: "Your call: accept or send back" };
   const fill = (p.fillIns || []).find((f) => f.taskId === t.id);

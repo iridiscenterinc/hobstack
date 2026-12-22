@@ -11,6 +11,7 @@ import { decideBox, todoCopy } from "./decide.js";
 import { attachMentions } from "./mentions.js";
 import { onPasteFiles } from "./paste.js";
 import { questionBox } from "./questions.js";
+import { accessBox } from "./access.js";
 import { taskSummary } from "./task-summary.js";
 import { hasSummary, modifiedFor } from "./task-summary-logic.js";
 import { hooksView } from "./task-hooks.js";
@@ -120,6 +121,8 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
   // the agent's open question on this task (from ask_user): answered right under the summary (the comments form is hidden meanwhile);
   // redrawn only when the question changes, so a half-typed answer is not lost
   const questionSlot = el("div", { class: "modal-question" });
+  const blockedSlot = el("div", { class: "modal-question" }); // need_command cards: the task waits on a blocked command
+  let blockedKey = "";
   let questionKey = null;
   // the comments form: created once, so the typed text is not lost on refresh.
   // When the user decides, it moves into the actions area and its text is also the feedback for Send back.
@@ -294,7 +297,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
     renderSide(t, agent, who, waiting, stuck, queuedInStage);
 
     // first we remove "Loading..." and put in the stable nodes
-    if (!body.contains(tabsSection)) body.replaceChildren(summaryBox, hookNote, decideSlot, questionSlot, topBox, reportBox, filesBox, tabsSection, typingBox, commentForm);
+    if (!body.contains(tabsSection)) body.replaceChildren(summaryBox, hookNote, decideSlot, questionSlot, blockedSlot, topBox, reportBox, filesBox, tabsSection, typingBox, commentForm);
     const openQ = t.status === "archived" ? null : (project.questions || []).find((q) => q.taskId === t.id) || null;
     if ((openQ ? openQ.id : null) !== questionKey) {
       questionKey = openQ ? openQ.id : null;
@@ -304,6 +307,14 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
         avatar: asker ? avatar(asker.name, kindOf(asker), 20) : null,
         onDone: () => load(),
       })] : []));
+    }
+    const needs = t.status === "archived" ? [] : (project.access || []).filter((r) => r.taskId === t.id && r.kind === "blocked");
+    const needKey = JSON.stringify(needs.map((r) => [r.id, r.updatedAt, r.reason]));
+    if (needKey !== blockedKey) {
+      blockedKey = needKey;
+      blockedSlot.replaceChildren(...needs.map((r) => accessBox(r, {
+        agent: project.agents.find((a) => a.id === r.agentId), projectId, onDone: () => load(),
+      })));
     }
     // deleted task: no comments (the server refuses them, the agent no longer works on it); Restore is in the actions area
     // when the user decides, the note in the action area replaces the comments (it goes with Accept / Send back);

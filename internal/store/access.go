@@ -10,6 +10,7 @@ const (
 	AccessTool    = ""        // a denied tool (Bash without Shell, WebFetch...): Enable Shell / packages
 	AccessAsk     = "ask"     // a command on an Ask rule: the rule's prefix
 	AccessCommand = "command" // a command outside the tools of an agent without Shell: computed prefix
+	AccessBlocked = "blocked" // the agent says its task cannot go on without a command on Block (need_command): the Block rule's prefix
 )
 
 // AccessRequest: an agent was denied a tool; repeated denials for the
@@ -22,19 +23,20 @@ type AccessRequest struct {
 	Tool      string    `json:"tool"`
 	Detail    string    `json:"detail"` // short summary of the last attempt
 	Prefix    string    `json:"prefix"` // the Ask rule's prefix (or the computed one); "" = tool request
-	Kind      string    `json:"kind"`   // AccessTool / AccessAsk / AccessCommand
+	Kind      string    `json:"kind"`   // AccessTool / AccessAsk / AccessCommand / AccessBlocked
+	Reason    string    `json:"reason"` // AccessBlocked: why the task needs the command (the agent's words)
 	Count     int       `json:"count"`
 	Dismissed bool      `json:"dismissed"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-const accessCols = `id, project_id, agent_id, task_id, tool, detail, prefix, kind, count, dismissed, created_at, updated_at`
+const accessCols = `id, project_id, agent_id, task_id, tool, detail, prefix, kind, reason, count, dismissed, created_at, updated_at`
 
 func scanAccessRequest(sc scanner) (AccessRequest, error) {
 	var r AccessRequest
 	var created, updated string
-	err := sc.Scan(&r.ID, &r.ProjectID, &r.AgentID, &r.TaskID, &r.Tool, &r.Detail, &r.Prefix, &r.Kind, &r.Count, &r.Dismissed, &created, &updated)
+	err := sc.Scan(&r.ID, &r.ProjectID, &r.AgentID, &r.TaskID, &r.Tool, &r.Detail, &r.Prefix, &r.Kind, &r.Reason, &r.Count, &r.Dismissed, &created, &updated)
 	if err != nil {
 		return AccessRequest{}, err
 	}
@@ -54,6 +56,17 @@ func (s *Store) RecordAccessDenial(projectID, agentID int64, taskID *int64, tool
 // RecordCommandRequest records a command denied to an agent without Shell, on the computed prefix.
 func (s *Store) RecordCommandRequest(projectID, agentID int64, taskID *int64, detail, prefix string) error {
 	return s.recordAccess(projectID, agentID, taskID, "Bash", detail, prefix, AccessCommand)
+}
+
+// RecordBlockedNeed records that the agent's task cannot go on without a command on Block (prefix = the Block rule).
+// A second call for the same prefix on the same task updates the command and the reason.
+func (s *Store) RecordBlockedNeed(projectID, agentID, taskID int64, command, prefix, reason string) error {
+	if err := s.recordAccess(projectID, agentID, &taskID, "Bash", command, prefix, AccessBlocked); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(`UPDATE access_requests SET reason = ? WHERE agent_id = ? AND task_id = ? AND prefix = ? AND kind = ? AND dismissed = 0`,
+		reason, agentID, taskID, prefix, AccessBlocked)
+	return err
 }
 
 // recordAccess records a request. If the agent already has an open row for the same
@@ -135,6 +148,17 @@ func (s *Store) HasOpenAccessRequest(agentID, taskID int64) (bool, error) {
 	err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM access_requests WHERE agent_id = ? AND task_id IS ? AND dismissed = 0 AND kind <> ?)`,
 		agentID, tid, AccessMCPAuth).Scan(&ok)
 	return ok, err
+}
+
+// OpenBlockedNeed: the prefix of the agent's open need_command card on the task ("" = none).
+func (s *Store) OpenBlockedNeed(agentID, taskID int64) (string, error) {
+	var prefix string
+	err := s.db.QueryRow(`SELECT prefix FROM access_requests WHERE agent_id = ? AND task_id = ? AND kind = ? AND dismissed = 0 ORDER BY id LIMIT 1`,
+		agentID, taskID, AccessBlocked).Scan(&prefix)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return prefix, err
 }
 
 // DismissShellRequests closes the agent's Bash tool and command requests (after Enable Shell they no longer matter).

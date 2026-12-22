@@ -50,6 +50,10 @@ func (t *Team) AllowCommandForTask(accessID int64) error {
 				return "", err
 			}
 			how = "allowed on " + task.Ref()
+			if r.Kind == store.AccessBlocked {
+				// a need_command card: the grant lifts the Block rule, only on this task
+				return how, t.st.AddUnblockGrant(r.ProjectID, r.AgentID, *r.TaskID, r.Prefix)
+			}
 		}
 		return how, t.st.AddCommandGrant(r.ProjectID, r.AgentID, r.TaskID, r.Prefix)
 	}, true, false)
@@ -100,7 +104,7 @@ func (t *Team) decideCommand(accessID int64, apply func(store.AccessRequest) (st
 		t.work.Unlock()
 		return ErrNotCommandRequest
 	}
-	if project && r.Kind != store.AccessAsk {
+	if project && r.Kind != store.AccessAsk && r.Kind != store.AccessBlocked {
 		t.work.Unlock()
 		return ErrNoProjectRule
 	}
@@ -122,6 +126,10 @@ func (t *Team) decideCommand(accessID int64, apply func(store.AccessRequest) (st
 			return err
 		}
 		ok := slices.Contains(rules, store.CommandRule{Prefix: r.Prefix, Mode: store.CmdAsk})
+		if r.Kind == store.AccessBlocked {
+			// the user lifts a Block on purpose (need_command); whatever the rule is now, the grant is theirs to give
+			ok = true
+		}
 		if r.Kind == store.AccessCommand {
 			// computed prefix: allowed as long as it is not on Block and is not a fixed denial for the agent's tools
 			// (an Ask rule set in the meantime does not matter: the grant lifts it)
@@ -160,7 +168,7 @@ func (t *Team) decideCommand(accessID int64, apply func(store.AccessRequest) (st
 			return err
 		}
 		for _, o := range open {
-			if o.ID == r.ID || o.Prefix != r.Prefix || o.Kind != store.AccessAsk {
+			if o.ID == r.ID || o.Prefix != r.Prefix || (o.Kind != store.AccessAsk && o.Kind != store.AccessBlocked) {
 				continue
 			}
 			if allow {
@@ -285,7 +293,11 @@ func (t *Team) wakeForCommand(r store.AccessRequest, how string) error {
 	if waiting, err := t.st.HasOpenAccessRequest(r.AgentID, tid); err != nil || waiting {
 		return err
 	}
-	return t.wakeAgent(r, fmt.Sprintf("You may now run commands starting with %q (%s by the user). Run your command again if you still need it.", r.Prefix, how))
+	msg := fmt.Sprintf("You may now run commands starting with %q (%s by the user). Run your command again if you still need it.", r.Prefix, how)
+	if r.Kind == store.AccessBlocked {
+		msg += " The block listed in your instructions no longer applies to it here."
+	}
+	return t.wakeAgent(r, msg)
 }
 
 // wakeAgent puts the request's task back in the queue and leaves the agent an undelivered message. Called with t.work locked.

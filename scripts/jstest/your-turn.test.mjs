@@ -49,3 +49,8 @@ test("what moves the card into Needs you", () => {
   assert.equal(inNeeds({ kind: "access" }), false);
   for (const kind of ["question", "decide", "fill", "review"]) assert.equal(inNeeds({ kind }), true, kind);
 });
+
+test("a blocked command the task needs names it on the band", () => {
+  const p = { access: [{ taskId: 7, kind: "ask", prefix: "make" }, { taskId: 7, kind: "blocked", prefix: "docker" }] };
+  assert.deepEqual(yourTurn({ id: 7, status: "in_progress" }, p), { kind: "access", text: 'Needs "docker" · blocked' });
+});

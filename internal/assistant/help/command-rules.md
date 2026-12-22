@@ -6,7 +6,9 @@ Commands (`#/p/{project}/edit?tab=commands`).
 
 ## How they work
 - A rule matches how a command starts (a prefix like `git push` or `docker`).
-- **Allow** runs it; **Ask** refuses it and asks you in Needs you; **Block** refuses it.
+- **Allow** runs it; **Ask** refuses it and asks you in Needs you; **Block** refuses it. When a task cannot be finished
+  without a blocked command, the agent says so and the task waits for you in Needs you (Allow on T-N, Allow in this
+  project, Keep blocked).
 - Rules are a safety net, not a sandbox: an agent could get around them (for example with bash -c).
 - Some commands are always refused (e.g. package installs unless the agent has the "Install packages" tool).
 - Global page: + Add command, the Allow / Ask / Block switch, Remove, Reset to defaults.

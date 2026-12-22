@@ -5,6 +5,8 @@ import { signInButton } from "./mcp-signin.js";
 
 // accessBox: a tool refused to an agent ("Beacon was denied Bash" + the command); a refused skill has "Add <skill> to this project".
 // Buttons: Allow package installs (only if r.canEnablePackages), Open <agent>, Dismiss.
+// A need_command card (r.kind "blocked"): the task cannot go on without a command on Block: Allow on T-N (lifts the
+// Block only there), Allow in this project, Keep blocked (the agent goes on without it).
 // With a prefix (r.kind "ask" or "command"): Allow "<prefix>" on T-N (or in this chat), Allow in this
 // project (ask only), Block (ask only), Dismiss. Every agent has write and shell (store.AlwaysTools).
 // onDone is called after a successful action; onOpen(href, event) as in stuckBox.
@@ -33,6 +35,23 @@ export function accessBox(r, { agent, projectId, onDone, onOpen }) {
       el("div", { class: "actions" },
         r.itemId ? signInButton("Connect", "btn small primary", projectId, r.itemId, r.server, { accountName: r.accountName }) : null,
         act("Dismiss", "btn small", `/api/access/${r.id}/dismiss`)));
+  }
+  if (r.kind === "blocked") {
+    // need_command: the agent says its task cannot go on without a command on Block. The task waits on this card.
+    const where = r.ref || "this task";
+    return el("div", { class: "question access cmd-blocked" },
+      el("div", { class: "question-head" }, agent ? avatar(agent.name, kindOf(agent), 20) : null,
+        el("span", { class: "label" }, "BLOCKED COMMAND"),
+        el("strong", {}, `${name} can't go on without "${r.prefix}"`),
+        el("span", {}, r.ref ? ` · ${r.ref}` : "")),
+      el("p", { class: "question-text" }, el("code", {}, r.detail || r.prefix), " · ",
+        el("span", { class: "stuck-age", "data-since": r.updatedAt }, stuckAge(r.updatedAt)), " ago"),
+      r.reason ? el("p", { class: "question-text cmd-reason" }, r.reason) : null,
+      el("p", { class: "question-text cmd-note" }, `"${r.prefix}" is blocked in this project; ${where} waits until you decide.`),
+      el("div", { class: "actions" },
+        act(`Allow "${r.prefix}" on ${where}`, "btn small primary", `/api/access/${r.id}/allow-task`),
+        act(`Allow "${r.prefix}" in this project`, "btn small", `/api/access/${r.id}/allow-project`),
+        act("Keep blocked", "btn small", `/api/access/${r.id}/dismiss`)));
   }
   if (r.prefix) {
     // ask = the Ask rule (with Shell); command = a command outside the tools of an agent without Shell

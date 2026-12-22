@@ -242,3 +242,15 @@ func TestPackageCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestDenyPrefixesUnblock(t *testing.T) {
+	rules := []store.CommandRule{{Prefix: "docker", Mode: store.CmdBlock}, {Prefix: "sudo", Mode: store.CmdBlock}, {Prefix: "make", Mode: store.CmdAsk}}
+	// an Ask grant never lifts a Block
+	if got := DenyPrefixes(rules, []string{"docker", "make"}); !slices.Equal(got, []string{"docker", "sudo"}) {
+		t.Fatalf("%v", got)
+	}
+	// an unblock grant (need_command, on one task) lifts only its Block
+	if got := DenyPrefixes(rules, []string{"docker"}, "docker"); !slices.Equal(got, []string{"make", "sudo"}) {
+		t.Fatalf("%v", got)
+	}
+}

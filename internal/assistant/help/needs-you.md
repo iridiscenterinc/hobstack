@@ -24,6 +24,10 @@ first, and the request's card is in Needs you.
   "N tasks to fill in" has Mark all done.
 - **A command** an agent wanted to run (COMMAND or COMMAND · ASK): Allow "<prefix>" on T-N (or in this chat),
   Allow "<prefix>" in this project, Block, Dismiss. See Command rules.
+- **A blocked command a task needs** (BLOCKED COMMAND, "<agent> can't go on without "<prefix>""): the agent says its
+  task cannot be finished without a command that is on Block, and why. The task waits (its card reads "Needs "<prefix>" ·
+  blocked", the task window shows the same card under the summary). Allow "<prefix>" on T-N lifts the block for that task
+  only; Allow "<prefix>" in this project changes the rule; Keep blocked tells the agent to finish without it.
 - **Package installs**: Allow package installs for <agent>, Open <agent>, Dismiss.
 - **A skill** the agent wanted: Add "<skill>" to this project.
 - **An MCP server** an agent asked for: the exact command or URL, optional keys, Install / Install without test / Decline.

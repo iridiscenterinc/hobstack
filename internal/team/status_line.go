@@ -26,6 +26,7 @@ type StatusFacts struct {
 	Working             bool   // a run on this task is running
 	QuestionOpen        bool   // an open ask_user question on the task
 	AccessOpen          bool   // an open access request of the assignee on the task
+	NeedsCommand        string // AccessOpen on a need_command card: the blocked prefix the task cannot do without
 	UserDecides         bool   // in review / blocked and the user decides
 	RunError            string // the error of the latest run on the task ("" = none or it ended well)
 	OpenSubtasks        []string
@@ -53,6 +54,8 @@ func Status(f StatusFacts) StatusLine {
 		}
 	case f.QuestionOpen:
 		l = StatusLine{"you", "Waiting for your answer"}
+	case f.AccessOpen && f.NeedsCommand != "":
+		l = StatusLine{"you", fmt.Sprintf("Can't go on without %q, blocked in this project", f.NeedsCommand)}
 	case f.AccessOpen:
 		l = StatusLine{"you", "Waiting for your approval"}
 	case f.UserDecides:
@@ -152,6 +155,11 @@ func (t *Team) TaskStatus(task store.Task, events []store.TaskEvent) (StatusLine
 	}
 	if f.AccessOpen, err = t.st.HasOpenAccessRequest(task.AssigneeID, task.ID); err != nil {
 		return StatusLine{}, err
+	}
+	if f.AccessOpen {
+		if f.NeedsCommand, err = t.st.OpenBlockedNeed(task.AssigneeID, task.ID); err != nil {
+			return StatusLine{}, err
+		}
 	}
 	if r, err := t.st.LastTaskRun(task.ID); err == nil && r.Status == store.RunFailed {
 		f.RunError = r.Error

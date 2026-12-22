@@ -198,3 +198,38 @@ func TestDetailUserCanDecide(t *testing.T) {
 		}
 	}
 }
+
+// a need_command card: the view carries the reason, Dismiss keeps the command blocked and wakes the agent.
+func TestAccessBlockedNeed(t *testing.T) {
+	e := setup(t)
+	p := e.createProject(t, t.TempDir())
+	w := e.addWorker(t, p.ID, "Beacon")
+	task := store.Task{ProjectID: p.ID, Title: "A", AssigneeID: w.ID, Status: store.StatusInProgress}
+	if err := e.st.CreateTask(&task); err != nil {
+		t.Fatal(err)
+	}
+	e.st.RecordBlockedNeed(p.ID, w.ID, task.ID, "docker compose up", "docker", "the db")
+	_, raw := e.do(t, "GET", "/api/projects/"+itoa(p.ID), nil)
+	var d struct {
+		Access []struct {
+			ID     int64  `json:"id"`
+			Kind   string `json:"kind"`
+			Reason string `json:"reason"`
+			Prefix string `json:"prefix"`
+		} `json:"access"`
+	}
+	json.Unmarshal(raw, &d)
+	if len(d.Access) != 1 || d.Access[0].Kind != "blocked" || d.Access[0].Reason != "the db" || d.Access[0].Prefix != "docker" {
+		t.Fatalf("%s", raw)
+	}
+	if code, _ := e.do(t, "POST", "/api/access/"+itoa(d.Access[0].ID)+"/dismiss", nil); code != 204 {
+		t.Fatalf("dismiss: %d", code)
+	}
+	msgs, _ := e.st.Undelivered(w.ID)
+	if len(msgs) != 1 || !slices.ContainsFunc(msgs, func(m store.Message) bool { return m.TaskID != nil && *m.TaskID == task.ID }) {
+		t.Fatalf("%+v", msgs)
+	}
+	if code, _ := e.do(t, "POST", "/api/access/"+itoa(d.Access[0].ID)+"/dismiss", nil); code != 409 {
+		t.Fatalf("second dismiss: %d", code)
+	}
+}

@@ -137,3 +137,10 @@ test("hook request row: Approve / Decline and the exact command", () => {
   const [b] = needRows(proj(2, "Shop", { hookRequests: [{ id: 6, agentId: 1, hookId: 3, name: "Lint", text: "x" }] }));
   assert.equal(b.text, "Atlas wants to change the hook Lint");
 });
+
+test("blocked command row: allow on the task, in the project, or keep blocked", () => {
+  const [r] = needRows(proj(2, "Shop", { access: [{ id: 6, agentName: "Atlas", prefix: "docker", detail: "docker compose up", kind: "blocked", taskId: 9, ref: "T-9" }] }));
+  assert.equal(r.text, "Atlas can't go on without docker (blocked)");
+  assert.deepEqual(r.actions.map((a) => a.label), ['Allow "docker" on T-9', "Allow in project", "Keep blocked"]);
+  assert.deepEqual(paths(r), ["/api/access/6/allow-task", "/api/access/6/allow-project", "/api/access/6/dismiss"]);
+});

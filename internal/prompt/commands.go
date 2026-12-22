@@ -122,11 +122,12 @@ func DenyingRule(command string, rules []store.CommandRule) (mode, prefix string
 	return mode, prefix
 }
 
-// DenyPrefixes: the Ask and Block prefixes, sorted. A grant (Allow once) lifts only an Ask, never a Block.
-func DenyPrefixes(rules []store.CommandRule, granted []string) []string {
+// DenyPrefixes: the Ask and Block prefixes, sorted. A grant (Allow once) lifts only an Ask; a Block is lifted only
+// by an unblock grant (the user allowed a blocked command on one task, from a need_command card).
+func DenyPrefixes(rules []store.CommandRule, granted []string, unblocked ...string) []string {
 	out := []string{}
 	for _, r := range rules {
-		if r.Mode == store.CmdBlock || (r.Mode == store.CmdAsk && !slices.Contains(granted, r.Prefix)) {
+		if r.Mode == store.CmdBlock && !slices.Contains(unblocked, r.Prefix) || (r.Mode == store.CmdAsk && !slices.Contains(granted, r.Prefix)) {
 			out = append(out, r.Prefix)
 		}
 	}

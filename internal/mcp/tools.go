@@ -753,6 +753,18 @@ var deleteFilesTool = Tool{
 	}),
 }
 
+var needCommandTool = Tool{
+	Name: "need_command",
+	Description: "Tells the user that your task cannot be finished without a command that is blocked in this project " +
+		"(see the blocked list in your instructions). The task shows it and waits until the user allows the command on " +
+		"this task or in the project, or keeps it blocked. Use it only when there is no reasonable way around the block; " +
+		"after calling it, end your run without report_done: you get a note with the user's decision.",
+	InputSchema: schema([]string{"command", "why"}, map[string]any{
+		"command": str("The exact command you need to run, e.g. \"docker compose up -d db\""),
+		"why":     str("One or two sentences: what the task needs it for and why there is no way around it (at most 500 characters)"),
+	}),
+}
+
 // memoryTools: the project memory, for all the team's agents (and in chat: it is not a file).
 var memoryTools = []Tool{
 	{
@@ -1085,6 +1097,10 @@ func toolsFor(c Caller) []Tool {
 		if c.TaskID != 0 {
 			out = append(out, deleteFilesTool)
 		}
+	}
+	// on a task: a command blocked in the project that the task cannot do without goes to the user
+	if c.TaskID != 0 {
+		out = append(out, needCommandTool)
 	}
 	// run without a task (chat, notifications): changes are made only on a task, started by the agent
 	if c.TaskID == 0 {
