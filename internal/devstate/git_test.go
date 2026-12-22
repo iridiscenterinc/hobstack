@@ -250,3 +250,21 @@ func TestWorktreeLabel(t *testing.T) {
 		t.Fatalf("worktree = %q", s.Worktree)
 	}
 }
+
+func TestChangesRelToSubfolder(t *testing.T) {
+	dir, _ := newRepo(t)
+	commit(t, dir, "backend/a.go", "1\n", "a")
+	write(t, dir, "backend/a.go", "2\n")
+	write(t, dir, "top.txt", "x\n")
+	files, _, err := Changes(ctx, filepath.Join(dir, "backend"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel := map[string]string{}
+	for _, f := range files {
+		rel[f.Path] = f.Rel
+	}
+	if rel["backend/a.go"] != "a.go" || rel["top.txt"] != "" {
+		t.Fatalf("rel = %v", rel)
+	}
+}

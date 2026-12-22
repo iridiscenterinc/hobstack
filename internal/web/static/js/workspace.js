@@ -38,6 +38,7 @@ import { loadAppearance } from "./theme.js";
 import { openStream } from "./sse.js";
 import { modsEvent, projectTabLinks, projectTabView, needsSlot, onPlacesChange } from "./mods.js";
 import { modRoute, splitTaskParam } from "./mods-logic.js";
+import { mountDevbar } from "./devbar.js";
 import { confirmDialog } from "./dialog.js";
 import { waitingLine, waitingTag } from "./waiting-logic.js";
 import { yourTurn, yoursFirst, inNeeds } from "./your-turn-logic.js";
@@ -386,11 +387,15 @@ export async function workspaceView(root, projectId, route) {
     "stats": stats.el,
     "mod": modTab.el,
   };
+  // the git and Docker status bar (devbar.js): at the bottom of every section; a file opens in the code explorer
+  const devbar = mountDevbar({ projectId, getProject: () => state.project, prefillChat: (id, text) => prefillChat(id, text),
+    openFile: (folder, path) => toggleExplorer({ folder, path }) });
   const ws = el("div", { class: "ws" },
     header,
     el("div", { class: "ws-body" },
       el("div", { class: "ws-main" }, Object.values(bodies)),
-      consoleBox));
+      consoleBox),
+    devbar.el);
   root.append(ws);
 
   // setDrawer: opens / closes the right panel (chat and details)
@@ -2516,6 +2521,10 @@ export async function workspaceView(root, projectId, route) {
       if (ev.type === "memory") { memory.refresh(); return; }
       if (ev.type === "hooks") { hooks?.refresh(); return; }
       if (ev.type === "map") { map.refresh(); return; }
+      // a git / Docker action or a background fetch changed a folder's state
+      if (ev.type === "devstate") { devbar.refresh(); return; }
+      // a run started or ended: the bar's guard (actions allowed or not) follows
+      if (ev.type === "agent") devbar.refresh();
       // the theme or the layout changed (Settings > Appearance, here or in another window)
       if (ev.type === "appearance") { loadAppearance(); return; }
       // an MCP server was connected / disconnected: its sign-in cards in Needs you close or come back
@@ -2547,6 +2556,7 @@ export async function workspaceView(root, projectId, route) {
 
   const cleanup = () => {
     disposed = true;
+    devbar.destroy();
     taskForm?.close();
     offMods();
     modTab.destroy();

@@ -61,7 +61,8 @@ type Branch struct {
 // FileChange is a changed file of the working tree.
 type FileChange struct {
 	Letter  string `json:"letter"` // M A D R ?
-	Path    string `json:"path"`
+	Path    string `json:"path"` // relative to the repo root
+	Rel     string `json:"rel"`  // relative to the folder; "" = outside it (the folder is a subfolder of the repo)
 	Added   int    `json:"added"`
 	Deleted int    `json:"deleted"`
 }
@@ -241,12 +242,18 @@ func changes(ctx context.Context, dir string, limit int) ([]FileChange, int, err
 		}
 		files = append(files, FileChange{Letter: letter(x, y), Path: path})
 	}
+	prefix, _ := git(ctx, dir, "rev-parse", "--show-prefix") // the folder inside the repo, "sub/" or ""
+	for i := range files {
+		if strings.HasPrefix(files[i].Path, prefix) {
+			files[i].Rel = strings.TrimPrefix(files[i].Path, prefix)
+		}
+	}
 	stats := numstat(ctx, dir)
 	for i := range files {
 		if st, ok := stats[files[i].Path]; ok {
 			files[i].Added, files[i].Deleted = st[0], st[1]
-		} else if files[i].Letter == "?" {
-			files[i].Added = countLines(filepath.Join(dir, files[i].Path))
+		} else if files[i].Letter == "?" && files[i].Rel != "" {
+			files[i].Added = countLines(filepath.Join(dir, files[i].Rel))
 		}
 	}
 	total := len(files)
