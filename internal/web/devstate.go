@@ -29,7 +29,8 @@ type devCache struct {
 	entries  map[string]devEntry
 	daemon   devstate.DockerState
 	daemonAt time.Time
-	fetched  map[string]time.Time // checkout -> last fetch (by the user or the panel)
+	fetched  map[string]time.Time  // checkout -> last fetch (by the user or the panel)
+	config   *devstate.ConfigCache // `docker compose config` answers, kept until the compose files change
 }
 
 type devEntry struct {
@@ -63,7 +64,7 @@ type profileRef struct {
 
 func (s *Server) devc() *devCache {
 	s.devOnce.Do(func() {
-		s.dev = &devCache{entries: map[string]devEntry{}, fetched: map[string]time.Time{}}
+		s.dev = &devCache{entries: map[string]devEntry{}, fetched: map[string]time.Time{}, config: devstate.NewConfigCache()}
 	})
 	return s.dev
 }
@@ -134,7 +135,7 @@ func (s *Server) summarize(ctx context.Context, f store.Folder) folderDev {
 			d.Profile = ref
 			// the main compose project and each separate stack, counted together
 			for _, part := range devstate.Parts(f.Path, sel) {
-				project, _, _, err := devstate.ComposeConfig(ctx, f.Path, part)
+				project, _, _, err := s.devc().config.Get(ctx, f.Path, part)
 				if err != nil {
 					if d.Error == "" {
 						d.Error = err.Error()
@@ -380,7 +381,7 @@ func (s *Server) getDockerDetail(w http.ResponseWriter, r *http.Request) {
 	partOf := map[string]devstate.Selection{} // service -> the part that defines it (for its logs)
 	var errs []string
 	for i, part := range devstate.Parts(f.Path, sel) {
-		project, defined, profiles, err := devstate.ComposeConfig(ctx, f.Path, part)
+		project, defined, profiles, err := s.devc().config.Get(ctx, f.Path, part)
 		if err != nil {
 			errs = append(errs, err.Error())
 			continue
