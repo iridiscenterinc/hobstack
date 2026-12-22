@@ -1054,7 +1054,9 @@ one segment per folder: branch, ↑/↓ vs the base (main / master / origin's HE
 and "Docker <profile> ● running ● stopped" (or Docker not running / not installed / Compose v2 needed / Compose error). Package internal/devstate (no
 store, no web): git.go (ReadGit, Branches max 30, Changes max 200 with Rel to the folder, GIT_OPTIONAL_LOCKS=0), compose.go (FindComposeFiles:
 base / override / stack; DefaultSelection: the running compose project's files, then .env COMPOSE_FILE, then base + its own override, then one
-dev/local override; ComposeConfig, ComposePS + inspect for Since; COMPOSE_FILE / COMPOSE_PROFILES removed from the env), paths.go SameCheckout
+dev/local override; ComposeConfig, ComposePS + inspect for Since; COMPOSE_FILE / COMPOSE_PROFILES removed from the env; Parts splits a
+selection into the main compose project and one per separate stack, used by every read, action, log and the agents' line; proc.go: each git / docker
+command in its own process group, killed whole at the timeout, WaitDelay 3 s, ssh in BatchMode unless GIT_SSH_COMMAND is set), paths.go SameCheckout
 (nested or equal, symlinks resolved, case-folded on macOS / Windows). Migration 068: runs.git_branch (the agent's branch at run start, for
 "who, when, T-N" on branches), compose_profiles (folder, name, files, compose profiles, services, for_agents) and project_folders.compose_profile_id
 (the active one; NULL = Default). Web (devstate.go, devstate_actions.go): GET /api/projects/{id}/devstate (a 5 s cache per checkout, parallel per
@@ -1064,7 +1066,7 @@ first time; switch refused with changed files), POST /docker/{folder}/up|stop|re
 active profile kept), PUT /docker/{folder}/active, /api/projects/{id}/compose-profiles, /api/compose-profiles/{id}; each action logs the command and
 publishes SSE devstate to every project on the checkout. The guard: an action is refused (409 "An agent is working in <folder>: wait until it
 finishes (or Stop it).") while a run or a B hook works in the same checkout (team.WorkingIn, hooks RunningDirs), and team.HoldFolder holds new runs
-there (Reconcile's busy) while the action runs; Fetch is never held. Agents get "Local services: start them with `docker compose ...`" in the turn
+there (Reconcile's busy) while the action runs; HoldFolder takes t.work, so a run start in flight finishes first and is then refused; Fetch is never held. Agents get "Local services: start them with `docker compose ...`" in the turn
 (team/devstate_turn.go) when the folder's active profile has for_agents. Help page internal/assistant/help/git-and-docker.md.
 Next (separate sub-projects, each with spec + plan):
 2. Library of agents reused between projects

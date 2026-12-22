@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -131,13 +132,20 @@ func (s *Server) summarize(ctx context.Context, f store.Folder) folderDev {
 		if dm.State == "running" {
 			sel, ref := s.activeSelection(ctx, f, files)
 			d.Profile = ref
-			project, _, _, err := devstate.ComposeConfig(ctx, f.Path, sel)
-			if err != nil {
-				d.Error = err.Error()
-			} else {
-				d.Project = project
-				ps, err := devstate.ComposePS(ctx, f.Path, project)
+			// the main compose project and each separate stack, counted together
+			for _, part := range devstate.Parts(f.Path, sel) {
+				project, _, _, err := devstate.ComposeConfig(ctx, f.Path, part)
 				if err != nil {
+					if d.Error == "" {
+						d.Error = err.Error()
+					}
+					continue
+				}
+				if d.Project == "" {
+					d.Project = project
+				}
+				ps, err := devstate.ComposePS(ctx, f.Path, project)
+				if err != nil && d.Error == "" {
 					d.Error = err.Error()
 				}
 				for _, c := range ps {
@@ -343,8 +351,13 @@ func (s *Server) getDockerDetail(w http.ResponseWriter, r *http.Request) {
 		perFile[cf.Path] = names
 	}
 	out["fileServices"] = perFile
-	out["command"] = devstate.CommandLine(devstate.UpArgs(sel))
-	out["stopCommand"] = devstate.CommandLine(devstate.StopArgs(devstate.Selection{Files: sel.Files, Profiles: sel.Profiles}, sel.Services))
+	// one command per compose project (the main files, then each separate stack), a line each
+	var upLines, stopLines []string
+	for _, part := range devstate.Parts(f.Path, sel) {
+		upLines = append(upLines, devstate.CommandLine(devstate.UpArgs(part)))
+		stopLines = append(stopLines, devstate.CommandLine(devstate.StopArgs(devstate.Selection{Files: part.Files, Profiles: part.Profiles}, part.Services)))
+	}
+	out["command"], out["stopCommand"] = strings.Join(upLines, "\n"), strings.Join(stopLines, "\n")
 	stacks := []stackView{}
 	for _, cf := range files {
 		if cf.Kind == "stack" {
@@ -356,18 +369,36 @@ func (s *Server) getDockerDetail(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
-	project, defined, profiles, err := devstate.ComposeConfig(ctx, f.Path, sel)
-	if err != nil {
-		out["error"] = err.Error()
-		writeJSON(w, http.StatusOK, out)
-		return
+	// the main compose project and each separate stack: their services one after the other
+	var services []devstate.Service
+	partOf := map[string]devstate.Selection{} // service -> the part that defines it (for its logs)
+	var errs []string
+	for i, part := range devstate.Parts(f.Path, sel) {
+		project, defined, profiles, err := devstate.ComposeConfig(ctx, f.Path, part)
+		if err != nil {
+			errs = append(errs, err.Error())
+			continue
+		}
+		if i == 0 {
+			out["profiles"], out["project"] = profiles, project
+		}
+		ps, err := devstate.ComposePS(ctx, f.Path, project)
+		if err != nil {
+			errs = append(errs, err.Error())
+		}
+		for _, sv := range mergeServices(defined, ps) {
+			if _, dup := partOf[sv.Name]; !dup {
+				partOf[sv.Name] = part
+				services = append(services, sv)
+			}
+		}
 	}
-	out["profiles"], out["project"] = profiles, project
-	ps, err := devstate.ComposePS(ctx, f.Path, project)
-	if err != nil {
-		out["error"] = err.Error()
+	if len(errs) > 0 {
+		out["error"] = errs[0]
 	}
-	services := mergeServices(defined, ps)
+	if services == nil {
+		services = []devstate.Service{}
+	}
 	out["services"] = services
 	// the first stopped service with an error exit (else any stopped one): its last log line
 	var stopped *devstate.Service
@@ -379,7 +410,7 @@ func (s *Server) getDockerDetail(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if stopped != nil {
-		logs, _ := devstate.Docker(ctx, f.Path, devstate.ReadTimeout, devstate.LogsArgs(sel, stopped.Name, 20)...)
+		logs, _ := devstate.Docker(ctx, f.Path, devstate.ReadTimeout, devstate.LogsArgs(partOf[stopped.Name], stopped.Name, 20)...)
 		out["lastLine"] = lastLineView{Service: stopped.Name, Line: devstate.LastLine(logs), ExitCode: stopped.ExitCode, Since: stopped.Since}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -448,17 +479,24 @@ func (s *Server) getDockerLogs(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	sel, _ := s.activeSelection(ctx, f, devstate.FindComposeFiles(f.Path))
-	_, defined, _, err := devstate.ComposeConfig(ctx, f.Path, sel)
-	if err != nil {
-		writeErr(w, http.StatusConflict, err.Error())
-		return
-	}
 	name := r.URL.Query().Get("service")
-	if !slices.ContainsFunc(defined, func(sv devstate.Service) bool { return sv.Name == name }) || !devstate.ValidName(name) {
+	if !devstate.ValidName(name) {
 		fail(w, badRequest("unknown service"))
 		return
 	}
-	logs, err := devstate.Docker(ctx, f.Path, devstate.ReadTimeout, devstate.LogsArgs(sel, name, tail)...)
+	// the compose project (main or a separate stack) whose files define the service (as the actions check it)
+	var part *devstate.Selection
+	for _, pt := range devstate.Parts(f.Path, sel) {
+		if _, ok := devstate.ServiceFiles(f.Path, pt.Files)[name]; ok {
+			part = &pt
+			break
+		}
+	}
+	if part == nil {
+		fail(w, badRequest("unknown service"))
+		return
+	}
+	logs, err := devstate.Docker(ctx, f.Path, devstate.ReadTimeout, devstate.LogsArgs(*part, name, tail)...)
 	if err != nil && logs == "" {
 		writeErr(w, http.StatusConflict, err.Error())
 		return

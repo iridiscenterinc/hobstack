@@ -37,8 +37,11 @@ func (t *Team) workingInLocked(key string) (string, bool) {
 
 // HoldFolder starts a git or Docker action on the checkout key: refused with FolderBusyError while an agent works
 // there or extraBusy says so (a hook command); otherwise no run starts there (in any project) until release.
-// The check and the hold happen under one lock, so no run can start between them.
+// The check and the hold happen under t.work, the lock Reconcile and every run start hold from the hold check until
+// the run is in t.active: a start in flight finishes first (and is then seen working), so no run can start between them.
 func (t *Team) HoldFolder(key string, extraBusy func() bool) (release func(), err error) {
+	t.work.Lock()
+	defer t.work.Unlock()
 	t.mu.Lock()
 	if name, ok := t.workingInLocked(key); ok {
 		t.mu.Unlock()

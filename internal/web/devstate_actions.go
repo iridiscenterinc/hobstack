@@ -219,9 +219,6 @@ func (s *Server) dockerAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	files := devstate.FindComposeFiles(f.Path)
-	isStack := func(path string) bool {
-		return slices.ContainsFunc(files, func(c devstate.ComposeFile) bool { return c.Path == path && c.Kind == "stack" })
-	}
 	var runs [][]string // the commands, in order
 	var activate func() error
 	switch action {
@@ -231,21 +228,21 @@ func (s *Server) dockerAction(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
-		main := devstate.Selection{Profiles: sel.Profiles, Services: sel.Services}
-		var stacks []string
-		for _, file := range sel.Files {
-			if isStack(file) {
-				stacks = append(stacks, file)
-			} else {
-				main.Files = append(main.Files, file)
-			}
+		parts := devstate.Parts(f.Path, sel)
+		var main devstate.Selection // the main compose project (no file = only separate stacks)
+		if len(parts) > 0 && !slices.ContainsFunc(files, func(c devstate.ComposeFile) bool {
+			return c.Kind == "stack" && c.Path == parts[0].Files[0]
+		}) {
+			main = parts[0]
 		}
 		if action == "up" {
-			if len(main.Files) > 0 {
-				runs = append(runs, devstate.UpArgs(main))
+			// the main project, then each separate stack on its own (Parts' order)
+			for _, part := range parts {
+				runs = append(runs, devstate.UpArgs(part))
 			}
-			for _, st := range stacks { // a separate stack starts on its own, after the main one
-				runs = append(runs, devstate.UpArgs(devstate.Selection{Files: []string{st}}))
+			if len(runs) == 0 {
+				fail(w, badRequest("choose a compose file first"))
+				return
 			}
 			if chosen {
 				activate = func() error { return s.st.SetActiveComposeProfile(f.ID, profileID) }
@@ -268,24 +265,39 @@ func (s *Server) dockerAction(w http.ResponseWriter, r *http.Request) {
 			}
 			runs = append(runs, devstate.StopArgs(devstate.Selection{Files: main.Files, Profiles: main.Profiles}, unchecked))
 		}
-	default: // stop, restart: the active selection, the given services or all
+	default: // stop, restart: the active selection, the given services or all, compose project by project
 		sel, _ := s.activeSelection(ctx, f, files)
-		if len(sel.Files) == 0 {
+		parts := devstate.Parts(f.Path, sel)
+		if len(parts) == 0 {
 			fail(w, badRequest("no compose file"))
 			return
 		}
-		defined := devstate.ServiceFiles(f.Path, sel.Files)
+		known := map[string]bool{}
+		for _, part := range parts {
+			// the given services this project defines; none given = all of it
+			defined := devstate.ServiceFiles(f.Path, part.Files)
+			var mine []string
+			for _, sv := range b.Services {
+				if _, ok := defined[sv]; ok {
+					mine = append(mine, sv)
+					known[sv] = true
+				}
+			}
+			if len(b.Services) > 0 && len(mine) == 0 {
+				continue
+			}
+			base := devstate.Selection{Files: part.Files, Profiles: part.Profiles}
+			if action == "stop" {
+				runs = append(runs, devstate.StopArgs(base, mine))
+			} else {
+				runs = append(runs, devstate.RestartArgs(base, mine))
+			}
+		}
 		for _, sv := range b.Services {
-			if _, ok := defined[sv]; !ok || !devstate.ValidName(sv) {
+			if !known[sv] || !devstate.ValidName(sv) {
 				fail(w, badRequest("unknown service: "+sv))
 				return
 			}
-		}
-		base := devstate.Selection{Files: sel.Files, Profiles: sel.Profiles}
-		if action == "stop" {
-			runs = append(runs, devstate.StopArgs(base, b.Services))
-		} else {
-			runs = append(runs, devstate.RestartArgs(base, b.Services))
 		}
 	}
 	release, ok := s.holdFolder(w, f)

@@ -1,6 +1,8 @@
 package team
 
 import (
+	"strings"
+
 	"hobstack/internal/devstate"
 	"hobstack/internal/store"
 )
@@ -16,8 +18,15 @@ func (t *Team) servicesTurn(home store.Folder) string {
 	if err != nil || !c.ForAgents || len(c.Files) == 0 {
 		return ""
 	}
-	sel := devstate.Selection{Files: c.Files, Profiles: c.Profiles, Services: c.Services}
-	stop := devstate.StopArgs(devstate.Selection{Files: c.Files, Profiles: c.Profiles}, c.Services)
-	return "Local services: start them with `" + devstate.CommandLine(devstate.UpArgs(sel)) + "`; stop with `" +
-		devstate.CommandLine(stop) + "`. Do not use other compose files unless the task asks."
+	// one command per compose project: the main files, then each separate stack (as the app starts them)
+	var up, stop []string
+	for _, part := range devstate.Parts(home.Path, devstate.Selection{Files: c.Files, Profiles: c.Profiles, Services: c.Services}) {
+		up = append(up, "`"+devstate.CommandLine(devstate.UpArgs(part))+"`")
+		stop = append(stop, "`"+devstate.CommandLine(devstate.StopArgs(devstate.Selection{Files: part.Files, Profiles: part.Profiles}, part.Services))+"`")
+	}
+	if len(up) == 0 {
+		return ""
+	}
+	return "Local services: start them with " + strings.Join(up, " and ") + "; stop with " + strings.Join(stop, " and ") +
+		". Do not use other compose files unless the task asks."
 }

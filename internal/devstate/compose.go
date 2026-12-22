@@ -289,11 +289,8 @@ func Docker(ctx context.Context, dir string, timeout time.Duration, args ...stri
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	cmd.Dir = dir
-	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "COMPOSE_FILE=") && !strings.HasPrefix(kv, "COMPOSE_PROFILES=") {
-			cmd.Env = append(cmd.Env, kv)
-		}
-	}
+	cmd.Env = dockerEnv()
+	bounded(cmd)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
@@ -315,11 +312,8 @@ func DockerOutput(ctx context.Context, dir string, timeout time.Duration, args .
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	cmd.Dir = dir
-	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "COMPOSE_FILE=") && !strings.HasPrefix(kv, "COMPOSE_PROFILES=") {
-			cmd.Env = append(cmd.Env, kv)
-		}
-	}
+	cmd.Env = dockerEnv()
+	bounded(cmd)
 	out, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
 		return string(out), errors.New("docker took too long")
@@ -591,3 +585,28 @@ func runningFiles(dir string, out []byte) []string {
 
 // LastLine is the last non-empty line of a log.
 func LastLine(logs string) string { return lastLine(logs) }
+
+// Parts splits a selection the way it is started: the main compose project (the non-stack files, with the compose
+// profiles and services; left out when it has no file) and one project per separate stack file. Reads, stops, logs
+// and the agents' commands go part by part, as up does.
+func Parts(dir string, sel Selection) []Selection {
+	stack := map[string]bool{}
+	for _, f := range FindComposeFiles(dir) {
+		if f.Kind == "stack" {
+			stack[f.Path] = true
+		}
+	}
+	main := Selection{Profiles: sel.Profiles, Services: sel.Services}
+	var stacks []Selection
+	for _, f := range sel.Files {
+		if stack[f] {
+			stacks = append(stacks, Selection{Files: []string{f}})
+		} else {
+			main.Files = append(main.Files, f)
+		}
+	}
+	if len(main.Files) == 0 {
+		return stacks
+	}
+	return append([]Selection{main}, stacks...)
+}

@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"hobstack/internal/store"
 )
@@ -107,5 +108,30 @@ func TestRunRecordsBranch(t *testing.T) {
 	r, err := f.st.GetRun(spec.ID)
 	if err != nil || r.GitBranch != "feat/x" {
 		t.Fatalf("run = %+v, %v", r, err)
+	}
+}
+
+// A run being started (Reconcile under t.work, before the run enters t.active) must not let a hold slip in: HoldFolder
+// waits for the start to finish, then sees the run and refuses.
+func TestHoldWaitsForAStartInFlight(t *testing.T) {
+	f := setup(t)
+	f.tm.work.Lock() // a start in flight: Reconcile checked the holds and is still inside startRunOpts
+	got := make(chan error, 1)
+	go func() {
+		release, err := f.tm.HoldFolder(f.p.Folders[0].Path, nil)
+		if release != nil {
+			release()
+		}
+		got <- err
+	}()
+	select {
+	case err := <-got:
+		f.tm.work.Unlock()
+		t.Fatalf("HoldFolder returned (%v) while a run start was in flight", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	f.tm.work.Unlock()
+	if err := <-got; err != nil {
+		t.Fatal(err)
 	}
 }

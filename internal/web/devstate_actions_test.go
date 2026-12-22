@@ -332,3 +332,67 @@ func TestDockerUpOneServiceKeepsProfile(t *testing.T) {
 		t.Fatalf("unknown service: %d", code)
 	}
 }
+
+// stackFolder: compose.yaml plus a separate stack in infra/ (its own compose project).
+func stackFolder(t *testing.T) string {
+	t.Helper()
+	dir := composeFolder(t)
+	os.MkdirAll(filepath.Join(dir, "infra"), 0o755)
+	os.WriteFile(filepath.Join(dir, "infra", "compose.yml"), []byte("services:\n  jaeger:\n    image: j\n"), 0o644)
+	return dir
+}
+
+// A separate stack is read, stopped and restarted as its own compose project, as it is started: never merged with the
+// main files.
+func TestStackKeptApart(t *testing.T) {
+	e := setup(t)
+	fake := fakeDocker(t, fakeConfig, fakePS)
+	p := e.createProject(t, stackFolder(t))
+	c := store.ComposeProfile{ProjectID: p.ID, FolderID: p.Folders[0].ID, Name: "full", Files: []string{"compose.yaml", "infra/compose.yml"}}
+	if err := e.st.CreateComposeProfile(&c); err != nil {
+		t.Fatal(err)
+	}
+	e.st.SetActiveComposeProfile(p.Folders[0].ID, &c.ID)
+	for _, action := range []string{"stop", "restart"} {
+		if code, r := e.action(t, dockerPath(p, action), map[string]any{}); code != http.StatusOK || !r.OK {
+			t.Fatalf("%s: %d %+v", action, code, r)
+		}
+	}
+	if code, r := e.action(t, dockerPath(p, "stop"), map[string]any{"services": []string{"jaeger"}}); code != http.StatusOK || !r.OK {
+		t.Fatalf("stop jaeger: %d %+v", code, r)
+	}
+	e.do(t, "GET", "/api/projects/"+itoa(p.ID)+"/docker/"+itoa(p.Folders[0].ID), nil)
+	e.do(t, "GET", "/api/projects/"+itoa(p.ID)+"/docker/"+itoa(p.Folders[0].ID)+"/logs?service=jaeger", nil)
+	log := argvLog(t, fake)
+	if strings.Contains(log, "-f compose.yaml -f infra/compose.yml") {
+		t.Fatalf("a stack merged with the main files:\n%s", log)
+	}
+	for _, want := range []string{
+		"compose -f compose.yaml stop\n", "compose -f infra/compose.yml stop\n",
+		"compose -f compose.yaml restart\n", "compose -f infra/compose.yml restart\n",
+		"compose -f infra/compose.yml stop jaeger\n",
+		"compose -f infra/compose.yml config --format json\n",
+		"compose -f infra/compose.yml logs --no-color --no-log-prefix --tail 200 jaeger\n",
+	} {
+		if !strings.Contains(log, want) {
+			t.Fatalf("missing %q in:\n%s", want, log)
+		}
+	}
+	if strings.Contains(log, "compose -f compose.yaml stop jaeger") {
+		t.Fatalf("jaeger stopped on the main project:\n%s", log)
+	}
+}
+
+// Start with nothing to start (the folder has only a separate stack, which Default does not pick) is refused, not
+// reported as done.
+func TestDockerUpNothingToStart(t *testing.T) {
+	e := setup(t)
+	fakeDocker(t, fakeConfig, fakePS)
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "infra"), 0o755)
+	os.WriteFile(filepath.Join(dir, "infra", "compose.yml"), []byte("services:\n  jaeger:\n    image: j\n"), 0o644)
+	p := e.createProject(t, dir)
+	if code, _ := e.action(t, dockerPath(p, "up"), map[string]any{}); code != http.StatusBadRequest {
+		t.Fatalf("up with nothing: %d", code)
+	}
+}

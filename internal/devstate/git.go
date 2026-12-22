@@ -30,7 +30,7 @@ const (
 type GitState struct {
 	Repo        bool   `json:"repo"`
 	Toplevel    string `json:"toplevel"`
-	Branch      string `json:"branch"`   // the short hash when Detached
+	Branch      string `json:"branch"` // the short hash when Detached
 	Detached    bool   `json:"detached"`
 	Upstream    string `json:"upstream"` // e.g. origin/main; "" = nothing on remote
 	HasUpstream bool   `json:"hasUpstream"`
@@ -61,8 +61,8 @@ type Branch struct {
 // FileChange is a changed file of the working tree.
 type FileChange struct {
 	Letter  string `json:"letter"` // M A D R ?
-	Path    string `json:"path"` // relative to the repo root
-	Rel     string `json:"rel"`  // relative to the folder; "" = outside it (the folder is a subfolder of the repo)
+	Path    string `json:"path"`   // relative to the repo root
+	Rel     string `json:"rel"`    // relative to the folder; "" = outside it (the folder is a subfolder of the repo)
 	Added   int    `json:"added"`
 	Deleted int    `json:"deleted"`
 }
@@ -74,7 +74,8 @@ func Git(ctx context.Context, dir string, timeout time.Duration, args ...string)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.quotepath=off"}, args...)...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C", "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = gitEnv("GIT_OPTIONAL_LOCKS=0")
+	bounded(cmd)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
@@ -344,7 +345,8 @@ func GitOutput(ctx context.Context, dir string, timeout time.Duration, args ...s
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.quotepath=off"}, args...)...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "LC_ALL=C", "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = gitEnv()
+	bounded(cmd)
 	out, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
 		return string(out), errors.New("git " + args[0] + " took too long")

@@ -87,7 +87,7 @@ type Team struct {
 	// folderHolds: checkouts (repo roots) where a git or Docker action runs now: no run starts in them
 	// (folder_hold.go). Key -> how many actions hold it.
 	folderHolds map[string]int
-	wake      chan struct{}
+	wake        chan struct{}
 }
 
 type activeRun struct {
@@ -162,20 +162,20 @@ func (t *Team) requestOf(agentID int64, runID string) (store.Message, bool) {
 
 func New(st *store.Store, runs Starter, hub *events.Hub, baseURL string) *Team {
 	return &Team{
-		st:        st,
-		runs:      runs,
-		hub:       hub,
-		baseURL:   baseURL,
-		live:      newLiveHooks(),
-		now:       time.Now,
-		active:    map[int64]activeRun{},
-		tokens:    map[string]mcp.Caller{},
-		pending:   map[int64]bool{},
-		cardHold:  map[int64]time.Time{},
-		switches:  map[int64]accountSwitch{},
+		st:          st,
+		runs:        runs,
+		hub:         hub,
+		baseURL:     baseURL,
+		live:        newLiveHooks(),
+		now:         time.Now,
+		active:      map[int64]activeRun{},
+		tokens:      map[string]mcp.Caller{},
+		pending:     map[int64]bool{},
+		cardHold:    map[int64]time.Time{},
+		switches:    map[int64]accountSwitch{},
 		folderHolds: map[string]int{},
-		lateStart: map[int64]int64{},
-		wake:      make(chan struct{}, 1),
+		lateStart:   map[int64]int64{},
+		wake:        make(chan struct{}, 1),
 	}
 }
 
