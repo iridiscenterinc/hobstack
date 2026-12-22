@@ -24,6 +24,7 @@ type Run struct {
 	EndedAt   *time.Time `json:"endedAt"`
 	CostUSD   float64    `json:"costUsd"`
 	Error     string     `json:"error"`
+	GitBranch string     `json:"gitBranch"` // the agent folder's branch at start; "" = not a repo / unknown
 }
 
 // nullID turns 0 into NULL for columns with an optional foreign key.
@@ -45,8 +46,8 @@ func nullPtr(p *int64) any {
 func (s *Store) CreateRun(r *Run) error {
 	ts := now()
 	r.Status = RunRunning
-	_, err := s.db.Exec(`INSERT INTO runs (id, agent_id, task_id, status, started_at) VALUES (?, ?, ?, ?, ?)`,
-		r.ID, r.AgentID, nullID(r.TaskID), r.Status, ts)
+	_, err := s.db.Exec(`INSERT INTO runs (id, agent_id, task_id, status, started_at, git_branch) VALUES (?, ?, ?, ?, ?, ?)`,
+		r.ID, r.AgentID, nullID(r.TaskID), r.Status, ts, r.GitBranch)
 	r.StartedAt = parseTime(ts)
 	return err
 }

@@ -17,6 +17,8 @@ type Folder struct {
 	Name      string `json:"name"`
 	Path      string `json:"path"`
 	Context   string `json:"context"`
+	// ComposeProfileID: the folder's active Docker Compose profile; nil = the default selection
+	ComposeProfileID *int64 `json:"composeProfileId"`
 }
 
 // FolderName is a folder's default name: the last segment of the path.
@@ -50,7 +52,7 @@ func (s *Store) ListFolders(projectID int64) ([]Folder, error) {
 }
 
 func listFolders(q querier, projectID int64) ([]Folder, error) {
-	rows, err := q.Query(`SELECT id, project_id, position, name, path, context FROM project_folders
+	rows, err := q.Query(`SELECT id, project_id, position, name, path, context, compose_profile_id FROM project_folders
 		WHERE project_id = ? ORDER BY position, id`, projectID)
 	if err != nil {
 		return nil, err
@@ -59,8 +61,12 @@ func listFolders(q querier, projectID int64) ([]Folder, error) {
 	out := []Folder{}
 	for rows.Next() {
 		var f Folder
-		if err := rows.Scan(&f.ID, &f.ProjectID, &f.Position, &f.Name, &f.Path, &f.Context); err != nil {
+		var prof sql.NullInt64
+		if err := rows.Scan(&f.ID, &f.ProjectID, &f.Position, &f.Name, &f.Path, &f.Context, &prof); err != nil {
 			return nil, err
+		}
+		if prof.Valid {
+			f.ComposeProfileID = &prof.Int64
 		}
 		out = append(out, f)
 	}
