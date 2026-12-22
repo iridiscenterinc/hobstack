@@ -32,8 +32,10 @@ const arrows = (ahead, behind) => [
 // mountDevbar: the bar for the project. openFile(folderId, path) opens a file in the code explorer;
 // ask(text) / agents() serve "Ask <agent> to fix it" (devbar-docker.js).
 export function mountDevbar({ projectId, getProject, openFile, prefillChat }) {
-  const bar = el("div", { class: "devbar", hidden: true, role: "status", "aria-label": "Git and Docker" });
-  let dev = null;         // the last /devstate answer
+  const bar = el("div", { class: "devbar", role: "status", "aria-label": "Git and Docker" });
+  // the last answer of this project, kept across visits: the bar is drawn at once from it (no pop-in while the
+  // first read, which can wait on Docker, runs), then refreshed
+  let dev = readCache(projectId);
   let panel = null;       // the open panel: { kind, folderId, node, chip, refresh }
   let timer = 0;
   let loading = false;
@@ -44,6 +46,7 @@ export function mountDevbar({ projectId, getProject, openFile, prefillChat }) {
     loading = true;
     try {
       dev = await api(`/api/projects/${projectId}/devstate`);
+      writeCache(projectId, dev);
       draw();
       panel?.refresh();
     } catch { /* the bar stays as it was: a slow or failed read is not an error for the user */ }
@@ -78,8 +81,9 @@ export function mountDevbar({ projectId, getProject, openFile, prefillChat }) {
       if (s.git) parts.push(el("span", { class: "devbar-sep", "aria-hidden": "true" }));
       parts.push(el("button", { type: "button", class: "devbar-chip devbar-docker", "data-panel": `docker-${s.folderId}`,
         title: "Docker" + (d.note ? `: ${d.note}` : ""), onclick: (e) => togglePanel("docker", s.folderId, e.currentTarget) },
-        devIcon("cube"), el("span", {}, "Docker"),
-        d.note ? el("span", { class: "devbar-note" }, d.note) : [
+        devIcon("cube"),
+        // a note already names Docker ("Docker not running"); otherwise the label, then the profile and counts
+        d.note ? el("span", { class: "devbar-note" }, d.note) : [el("span", {}, "Docker"),
           el("span", { class: "devbar-profile" }, d.profile),
           el("span", { class: "devbar-count ok", title: `${d.running} running` }, el("span", { class: "devbar-dot" }), String(d.running)),
           d.stopped ? el("span", { class: "devbar-count bad", title: `${d.stopped} stopped` }, el("span", { class: "devbar-dot" }), String(d.stopped)) : null,
@@ -149,6 +153,8 @@ export function mountDevbar({ projectId, getProject, openFile, prefillChat }) {
   let resizeT = 0;
   const onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(() => dev && draw(), 150); };
   window.addEventListener("resize", onResize);
+  // no answer known yet (the project's first visit): the bar stays, empty, until the first read says otherwise
+  if (dev) draw();
   refresh();
 
   return {
@@ -162,6 +168,15 @@ export function mountDevbar({ projectId, getProject, openFile, prefillChat }) {
       window.removeEventListener("resize", onResize);
     },
   };
+}
+
+// readCache / writeCache: the last /devstate answer per project (localStorage "hobstack-devbar-<pid>").
+const CACHE = (pid) => `hobstack-devbar-${pid}`;
+function readCache(pid) {
+  try { return JSON.parse(localStorage.getItem(CACHE(pid)) || "null"); } catch { return null; }
+}
+function writeCache(pid, dev) {
+  try { localStorage.setItem(CACHE(pid), JSON.stringify(dev)); } catch { /* storage full: the bar just waits next time */ }
 }
 
 // runAction posts an action; a refusal (409) or a failed command is told in a toast. Returns the answer or null.
@@ -234,8 +249,10 @@ function gitPanel(ctx) {
         const slash = f.path.lastIndexOf("/");
         const dir = slash >= 0 ? f.path.slice(0, slash + 1) : "";
         const name = f.path.slice(slash + 1);
-        const open = f.rel && f.letter !== "D" ? () => { ctx.close(); ctx.openFile(folderId, f.rel); } : null;
-        return el(open ? "button" : "div", { type: open ? "button" : null, class: "devbar-file", onclick: open, title: f.path },
+        // the diff window: only what changed, every changed file one arrow away
+        const open = () => import("./devbar-diff.js").then((m) => m.openDiff({ projectId, folderId, files: changes.files,
+          start: f.path, openFile: (folder, path) => { ctx.close(); ctx.openFile(folder, path); } })).catch((err) => toast(err.message));
+        return el("button", { type: "button", class: "devbar-file", onclick: open, title: `${f.path}: show the changes` },
           el("span", { class: `devbar-letter l-${f.letter === "?" ? "new" : f.letter}` }, f.letter),
           el("span", { class: "devbar-fpath" }, el("span", { class: "devbar-muted" }, dir), name),
           el("span", { class: "devbar-plus" }, f.added ? `+${f.added}` : ""),

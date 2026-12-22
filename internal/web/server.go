@@ -270,6 +270,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/projects/{id}/switch-account", s.switchAccount)
 	mux.HandleFunc("GET /api/projects/{id}/devstate", s.getDevstate)
 	mux.HandleFunc("GET /api/projects/{id}/git/{folder}", s.getGitDetail)
+	mux.HandleFunc("GET /api/projects/{id}/git/{folder}/diff", s.getGitDiff)
 	mux.HandleFunc("GET /api/projects/{id}/docker/{folder}", s.getDockerDetail)
 	mux.HandleFunc("GET /api/projects/{id}/docker/{folder}/logs", s.getDockerLogs)
 	mux.HandleFunc("POST /api/projects/{id}/git/{folder}/{action}", s.gitAction)

@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"hobstack/internal/devstate"
 	"net/http"
 	"os"
 	"os/exec"
@@ -292,5 +293,28 @@ func TestBusyText(t *testing.T) {
 	q := e.createProject(t, dir)
 	if got := e.srv.busyText(q.Folders[0]); got != want[:len("An agent is working in ")]+q.Folders[0].Name+want[len("An agent is working in ")+len(p.Folders[0].Name):] {
 		t.Fatalf("other project: %q", got)
+	}
+}
+
+// The diff of a changed file; a path that is not one of the changed files is refused (no reading other files).
+func TestGitFileDiff(t *testing.T) {
+	e := setup(t)
+	dir := gitRepo(t)
+	os.WriteFile(filepath.Join(dir, "README.md"), []byte("hello\n"), 0o644)
+	p := e.createProject(t, dir)
+	base := "/api/projects/" + itoa(p.ID) + "/git/" + itoa(p.Folders[0].ID) + "/diff?path="
+	code, raw := e.do(t, "GET", base+"README.md", nil)
+	if code != http.StatusOK {
+		t.Fatalf("%d %s", code, raw)
+	}
+	var d devstate.Diff
+	json.Unmarshal(raw, &d)
+	if len(d.Hunks) != 1 || strings.Join(d.Hunks[0].Lines, "|") != "-hi|+hello" {
+		t.Fatalf("diff = %s", raw)
+	}
+	for _, bad := range []string{"", "nope.txt", "../etc/passwd", ".git/config"} {
+		if code, _ := e.do(t, "GET", base+bad, nil); code != http.StatusBadRequest {
+			t.Fatalf("path %q: %d", bad, code)
+		}
 	}
 }

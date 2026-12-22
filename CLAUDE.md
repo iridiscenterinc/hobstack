@@ -1051,7 +1051,7 @@ panel's head is a dropdown (.agent-pick, .agent-pick-name: every agent, working 
 row of .strip-agent tabs; workspace.js closeMenus closes it on a press outside.
 Done (git and Docker bar, spec in docs/superpowers/specs/2026-12-21-hobstack-git-docker-bar-design.md, plan in docs/superpowers/plans/2026-12-21-hobstack-git-docker-bar.md):
 a status bar at the bottom of every project section (static/js/devbar.js, devbar-docker.js, devbar-picker.js, devbar-logic.js tested; static/devbar.css),
-one segment per folder: branch, ↑/↓ vs the base (main / master / origin's HEAD), N files changed, the remote ("↑1 to push", "nothing on remote"),
+drawn at once from the project's last answer (localStorage "hobstack-devbar-<pid>"), one segment per folder: branch, ↑/↓ vs the base (main / master / origin's HEAD), N files changed, the remote ("↑1 to push", "nothing on remote"),
 and "Docker <profile> ● running ● stopped" (or Docker not running / not installed / Compose v2 needed / Compose error). Package internal/devstate (no
 store, no web): git.go (ReadGit, Branches max 30, Changes max 200 with Rel to the folder, GIT_OPTIONAL_LOCKS=0), compose.go (FindComposeFiles:
 base / override / stack; DefaultSelection: the running compose project's files, then .env COMPOSE_FILE, then base + its own override, then one
@@ -1062,7 +1062,8 @@ command in its own process group, killed whole at the timeout, WaitDelay 3 s, ss
 "who, when, T-N" on branches), compose_profiles (folder, name, files, compose profiles, services, for_agents) and project_folders.compose_profile_id
 (the active one; NULL = Default). Web (devstate.go, devstate_actions.go): GET /api/projects/{id}/devstate (a 5 s cache per checkout, parallel per
 folder), /git/{folder} (branches with agent / task, changes, a background fetch after 10 min), /docker/{folder} (daemon, files, fileServices,
-selection, command, services, lastLine), /docker/{folder}/logs; POST /git/{folder}/fetch|pull|push|switch (pull --ff-only; push -u origin the
+selection, command, services, lastLine), /docker/{folder}/logs, /git/{folder}/diff?path= (devstate.FileDiff: one changed file against HEAD, untracked = all
+added, only paths among the changed files; Changed files opens devbar-diff.js with it); POST /git/{folder}/fetch|pull|push|switch (pull --ff-only; push -u origin the
 first time; switch refused with changed files), POST /docker/{folder}/up|stop|restart|stop-unchecked (services only = Start <one service>, the
 active profile kept), PUT /docker/{folder}/active, /api/projects/{id}/compose-profiles, /api/compose-profiles/{id}; each action logs the command and
 publishes SSE devstate to every project on the checkout. The guard: an action is refused (409 "An agent is working in <folder>: wait until it

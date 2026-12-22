@@ -93,7 +93,7 @@ export function dockerPanel(ctx) {
       const stopped = s.state === "exited" || s.state === "dead";
       return el("div", { class: "devbar-svc-row" },
         el("span", { class: "devbar-svc-name devbar-mono" }, el("span", { class: "devbar-dot " + (up ? "ok" : stopped ? "bad" : "idle") }), s.name),
-        el("span", { class: "devbar-mono devbar-muted" }, s.ports ? s.ports.split(", ").map((p) => `:${p}`).join(" ") : ""),
+        el("span", { class: "devbar-mono devbar-muted" }, s.ports ? s.ports.split(", ").join(" ") : ""),
         el("span", { class: up ? "devbar-ok" : stopped ? "devbar-bad" : "devbar-muted" }, serviceStatus(s)),
         el("span", { class: "devbar-muted" }, up ? duration(s.since) : ago(s.since)),
         s.state ? el("button", { type: "button", class: "btn small", onclick: () => openLogs(s.name) }, "Logs") : el("span"));

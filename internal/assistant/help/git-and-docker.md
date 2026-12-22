@@ -9,13 +9,14 @@ With several folders, each folder has its own segment, labeled with the folder's
   an amber "N files changed" (uncommitted), and the remote: "↑1 to push", "↓2 on origin", "nothing on remote" (no upstream yet).
 - "Docker <profile> ● 2 ● 1": the active profile, the running services (green) and the stopped ones (red). Instead of the numbers:
   "Docker not running", "Docker not installed", "Docker Compose v2 needed" or "Compose error".
-- It refreshes every 20 s, when the window gets focus and after every action.
+- It refreshes every 20 s, when the window gets focus and after every action; on entering a project it shows the last known state at once.
 
 ## Git panel
 - The branch "from <base>" and the worktree; LOCAL BRANCHES: each with ↑ / ↓ against the base (or its upstream), who committed last and
   when, and the task (T-N) of the agent's latest run on that branch.
 - The buttons at the bottom: Fetch, Pull (fast-forward only), Push (sets the upstream on origin the first time), **Changed files**
-  (the uncommitted files with +/- lines; a click opens the file in the code explorer) and **Switch branch** (a local branch;
+  (the uncommitted files with +/- lines; a click opens a window with only what changed in each file, the files on the left, ↑ / ↓ to
+  move, **Open file** for the whole file in the code explorer) and **Switch branch** (a local branch;
   refused while files are changed: "Commit or stash the N changed file(s) first.").
 - HobStack fetches by itself in the background when the last fetch is over 10 minutes old.
 

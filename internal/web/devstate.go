@@ -541,3 +541,30 @@ func (s *Server) devChanged(projectID, folderID int64) {
 		}
 	}
 }
+
+// GET /api/projects/{id}/git/{folder}/diff?path=: the uncommitted diff of one changed file (path as the Git panel
+// lists it, relative to the repo). Only a path that is among the changed files is read.
+func (s *Server) getGitDiff(w http.ResponseWriter, r *http.Request) {
+	_, f, err := s.devFolder(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	ctx := r.Context()
+	path := r.URL.Query().Get("path")
+	files, _, err := devstate.Changes(ctx, f.Path)
+	if err != nil {
+		writeErr(w, http.StatusConflict, err.Error())
+		return
+	}
+	if path == "" || !slices.ContainsFunc(files, func(c devstate.FileChange) bool { return c.Path == path }) {
+		fail(w, badRequest("not a changed file"))
+		return
+	}
+	d, err := devstate.FileDiff(ctx, f.Path, path)
+	if err != nil {
+		writeErr(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, d)
+}

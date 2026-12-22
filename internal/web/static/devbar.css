@@ -145,3 +145,18 @@ body:has(.devbar-panel, .devbar-modal) .hs-assistant-button { visibility: hidden
 .devbar-agents input { accent-color: var(--purple); }
 .devbar-name { width: 180px; height: 30px; }
 @media (max-width: 760px) { .devbar-picker-body { grid-template-columns: 1fr; } .devbar-picker-col + .devbar-picker-col { border-left: 0; } }
+
+/* the diff window of Changed files (js/devbar-diff.js) */
+.devbar-diff { width: min(1280px, 100%); height: calc(100vh - 48px); }
+.devbar-diff-cols { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); flex: 1; min-height: 0; }
+.devbar-diff-list { overflow: auto; border-right: 1px solid var(--line); padding: 6px; display: grid; align-content: start; gap: 2px; }
+.devbar-diff-item { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 6px 8px;
+  border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.devbar-diff-item:hover { background: var(--card); }
+.devbar-diff-item.on { background: color-mix(in srgb, var(--purple) 16%, transparent); }
+.devbar-diff-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
+.devbar-diff-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.devbar-diff-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.devbar-diff-body { overflow: auto; flex: 1; min-height: 0; }
+.devbar-diff-body .diff { margin: 0; border: 0; border-radius: 0; }
+@media (max-width: 760px) { .devbar-diff-cols { grid-template-columns: 1fr; grid-template-rows: 30% 1fr; } .devbar-diff-list { border-right: 0; border-bottom: 1px solid var(--line); } }
