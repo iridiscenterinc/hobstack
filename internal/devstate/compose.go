@@ -1,0 +1,593 @@
+package devstate
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+)
+
+// Timeouts of the docker calls.
+const (
+	InfoTimeout   = 2 * time.Second
+	ReadTimeout   = time.Minute // config, ps, logs, stop, restart
+	UpTimeout     = 2 * time.Minute
+	stackMaxDepth = 3
+)
+
+// ComposeFile is a compose file found in the folder. Kind: base (compose.y(a)ml / docker-compose.y(a)ml at the
+// root), override (compose.<x>.yml / compose-<x>.yml / docker-compose.<x>.yml / docker-compose-<x>.yml at the root)
+// or stack (a base name in a subfolder: a separate stack, started on its own).
+type ComposeFile struct {
+	Path string `json:"path"` // relative, with "/"
+	Kind string `json:"kind"`
+	Desc string `json:"desc"` // the file's first "# " comment line, if it starts with one
+}
+
+// Selection is what starts: compose files in order, compose's own profiles, the services (empty = all).
+type Selection struct {
+	Files    []string `json:"files"`
+	Profiles []string `json:"composeProfiles"`
+	Services []string `json:"services"`
+}
+
+// Service is a compose service, from config (defined) and ps (its container).
+type Service struct {
+	Name      string    `json:"name"`
+	File      string    `json:"file"` // the selection's file that defines it
+	Container string    `json:"container"`
+	State     string    `json:"state"` // running | exited | restarting | created | paused | dead | "" (no container)
+	Status    string    `json:"status"`
+	ExitCode  int       `json:"exitCode"`
+	Ports     string    `json:"ports"` // published host ports, "8001, 5432"
+	Image     string    `json:"image"`
+	Profiles  []string  `json:"profiles"`
+	Since     time.Time `json:"since"` // started (running) or finished (stopped); zero = unknown
+}
+
+// DockerState is the daemon's state: running | down | missing | compose_v1 (no compose v2).
+type DockerState struct {
+	State   string `json:"state"`
+	Version string `json:"version"`
+}
+
+var (
+	baseNames  = map[string]bool{"compose.yaml": true, "compose.yml": true, "docker-compose.yaml": true, "docker-compose.yml": true}
+	overrideRe = regexp.MustCompile(`^(docker-)?compose[.-][^/\\]+\.ya?ml$`)
+	skipDirs   = map[string]bool{"node_modules": true, "vendor": true, "dist": true, "build": true, "target": true,
+		"__pycache__": true, "bower_components": true, "coverage": true}
+)
+
+// FindComposeFiles lists the folder's compose files: base first, then overrides, then separate stacks (each group
+// by path).
+func FindComposeFiles(dir string) []ComposeFile {
+	var out []ComposeFile
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		n := e.Name()
+		if e.IsDir() || !e.Type().IsRegular() && e.Type()&os.ModeSymlink == 0 {
+			continue
+		}
+		switch {
+		case baseNames[n]:
+			out = append(out, ComposeFile{Path: n, Kind: "base"})
+		case overrideRe.MatchString(n):
+			out = append(out, ComposeFile{Path: n, Kind: "override"})
+		}
+	}
+	var walk func(abs, rel string, depth int)
+	walk = func(abs, rel string, depth int) {
+		if depth > stackMaxDepth {
+			return
+		}
+		es, _ := os.ReadDir(abs)
+		for _, e := range es {
+			n := e.Name()
+			r := n
+			if rel != "" {
+				r = rel + "/" + n
+			}
+			if e.IsDir() {
+				if !strings.HasPrefix(n, ".") && !skipDirs[n] {
+					walk(filepath.Join(abs, n), r, depth+1)
+				}
+			} else if depth > 0 && baseNames[n] {
+				out = append(out, ComposeFile{Path: r, Kind: "stack"})
+			}
+		}
+	}
+	walk(dir, "", 0)
+	rank := map[string]int{"base": 0, "override": 1, "stack": 2}
+	sort.SliceStable(out, func(i, j int) bool {
+		if rank[out[i].Kind] != rank[out[j].Kind] {
+			return rank[out[i].Kind] < rank[out[j].Kind]
+		}
+		return out[i].Path < out[j].Path
+	})
+	for i := range out {
+		out[i].Desc = topComment(filepath.Join(dir, filepath.FromSlash(out[i].Path)))
+	}
+	return out
+}
+
+// topComment: the text of the file's first line when it is a "# " comment, max 80 characters.
+func topComment(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	if !sc.Scan() {
+		return ""
+	}
+	line := strings.TrimSpace(sc.Text())
+	if !strings.HasPrefix(line, "#") {
+		return ""
+	}
+	line = strings.TrimSpace(strings.TrimLeft(line, "#"))
+	if r := []rune(line); len(r) > 80 {
+		line = string(r[:80])
+	}
+	return line
+}
+
+// DefaultSelection is the unsaved proposal: the files of the compose project running from this folder; else the
+// folder's .env COMPOSE_FILE / COMPOSE_PROFILES; else what `docker compose up` loads by itself (the base file and
+// its *.override.y(a)ml); with no base file, one override (a dev / local one first).
+func DefaultSelection(dir string, files []ComposeFile, running []string) Selection {
+	sel := Selection{Files: []string{}, Profiles: []string{}, Services: []string{}}
+	if len(running) > 0 {
+		sel.Files = append(sel.Files, running...)
+		return sel
+	}
+	env := readDotEnv(filepath.Join(dir, ".env"))
+	if v := env["COMPOSE_FILE"]; v != "" {
+		sep := env["COMPOSE_PATH_SEPARATOR"]
+		if sep == "" {
+			sep = string(os.PathListSeparator)
+		}
+		for _, f := range strings.Split(v, sep) {
+			if f = strings.TrimSpace(f); f != "" {
+				sel.Files = append(sel.Files, filepath.ToSlash(strings.TrimPrefix(f, "./")))
+			}
+		}
+	}
+	for _, p := range strings.Split(env["COMPOSE_PROFILES"], ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			sel.Profiles = append(sel.Profiles, p)
+		}
+	}
+	if len(sel.Files) > 0 {
+		return sel
+	}
+	var base string
+	for _, f := range files {
+		if f.Kind == "base" && base == "" {
+			base = f.Path
+			sel.Files = append(sel.Files, f.Path)
+		}
+	}
+	if base != "" {
+		stem := strings.TrimSuffix(strings.TrimSuffix(base, ".yaml"), ".yml")
+		for _, f := range files {
+			if f.Kind == "override" && (f.Path == stem+".override.yaml" || f.Path == stem+".override.yml") {
+				sel.Files = append(sel.Files, f.Path)
+			}
+		}
+		return sel
+	}
+	var pick string
+	for _, f := range files {
+		if f.Kind != "override" {
+			continue
+		}
+		if pick == "" {
+			pick = f.Path
+		}
+		if l := strings.ToLower(f.Path); strings.Contains(l, "dev") || strings.Contains(l, "local") {
+			pick = f.Path
+			break
+		}
+	}
+	if pick != "" {
+		sel.Files = append(sel.Files, pick)
+	}
+	return sel
+}
+
+// readDotEnv reads KEY=value lines (quotes trimmed, comments skipped).
+func readDotEnv(path string) map[string]string {
+	m := map[string]string{}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return m
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "export "))
+		k, v, ok := strings.Cut(line, "=")
+		if !ok || strings.HasPrefix(k, "#") {
+			continue
+		}
+		m[strings.TrimSpace(k)] = strings.Trim(strings.TrimSpace(v), `"'`)
+	}
+	return m
+}
+
+// BaseArgs: `compose -f a -f b --profile p`.
+func BaseArgs(sel Selection) []string {
+	args := []string{"compose"}
+	for _, f := range sel.Files {
+		args = append(args, "-f", f)
+	}
+	for _, p := range sel.Profiles {
+		args = append(args, "--profile", p)
+	}
+	return args
+}
+
+// UpArgs: `compose ... up -d [services]`.
+func UpArgs(sel Selection) []string {
+	return append(append(BaseArgs(sel), "up", "-d"), sel.Services...)
+}
+
+// StopArgs: `compose ... stop [services]` (none = all).
+func StopArgs(sel Selection, services []string) []string {
+	return append(append(BaseArgs(sel), "stop"), services...)
+}
+
+// RestartArgs: `compose ... restart [services]` (none = all).
+func RestartArgs(sel Selection, services []string) []string {
+	return append(append(BaseArgs(sel), "restart"), services...)
+}
+
+// LogsArgs: the last tail lines of a service, without colors or the container prefix.
+func LogsArgs(sel Selection, service string, tail int) []string {
+	return append(BaseArgs(sel), "logs", "--no-color", "--no-log-prefix", "--tail", strconv.Itoa(tail), service)
+}
+
+// CommandLine shows the docker command as the user would type it (arguments with spaces quoted).
+func CommandLine(args []string) string {
+	parts := []string{"docker"}
+	for _, a := range args {
+		if a == "" || strings.ContainsAny(a, " \t\"'") {
+			a = strconv.Quote(a)
+		}
+		parts = append(parts, a)
+	}
+	return strings.Join(parts, " ")
+}
+
+// ValidName: a name used as a command argument (service, branch, profile): not empty, no leading "-" (never a
+// flag), no control characters, max 255.
+func ValidName(s string) bool {
+	if s == "" || len(s) > 255 || strings.HasPrefix(s, "-") {
+		return false
+	}
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+
+// Docker runs docker in dir. COMPOSE_FILE / COMPOSE_PROFILES are removed, so the -f / --profile given are all that
+// counts. The error is compose's own error line (its warnings skipped).
+func Docker(ctx context.Context, dir string, timeout time.Duration, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	cmd.Dir = dir
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "COMPOSE_FILE=") && !strings.HasPrefix(kv, "COMPOSE_PROFILES=") {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	err := cmd.Run()
+	if err == nil {
+		return out.String(), nil
+	}
+	if ctx.Err() != nil {
+		return out.String(), errors.New("docker took too long")
+	}
+	if msg := composeError(errb.String()); msg != "" {
+		return out.String(), errors.New(msg)
+	}
+	return out.String(), err
+}
+
+// DockerOutput runs a docker action and returns stdout and stderr together (compose writes its progress to stderr).
+func DockerOutput(ctx context.Context, dir string, timeout time.Duration, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	cmd.Dir = dir
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "COMPOSE_FILE=") && !strings.HasPrefix(kv, "COMPOSE_PROFILES=") {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	out, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		return string(out), errors.New("docker took too long")
+	}
+	return string(out), err
+}
+
+var msgRe = regexp.MustCompile(`level=(\w+) msg="((?:[^"\\]|\\.)*)"`)
+
+// composeError: the last line of stderr that is not a warning; compose's `level=error msg="..."` gives its msg.
+func composeError(stderr string) string {
+	lines := strings.Split(strings.TrimSpace(stderr), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		l := strings.TrimSpace(lines[i])
+		if l == "" {
+			continue
+		}
+		if m := msgRe.FindStringSubmatch(l); m != nil {
+			if m[1] == "warning" || m[1] == "info" || m[1] == "debug" {
+				continue
+			}
+			if s, err := strconv.Unquote(`"` + m[2] + `"`); err == nil {
+				return s
+			}
+			return m[2]
+		}
+		return l
+	}
+	return ""
+}
+
+// ReadDaemon: is docker there, is its daemon up, is compose v2 there.
+func ReadDaemon(ctx context.Context) DockerState {
+	if _, err := exec.LookPath("docker"); err != nil {
+		return DockerState{State: "missing"}
+	}
+	ver, err := Docker(ctx, "", InfoTimeout, "info", "--format", "{{.ServerVersion}}")
+	if err != nil || strings.TrimSpace(ver) == "" {
+		return DockerState{State: "down"}
+	}
+	if _, err := Docker(ctx, "", InfoTimeout, "compose", "version", "--short"); err != nil {
+		return DockerState{State: "compose_v1", Version: strings.TrimSpace(ver)}
+	}
+	return DockerState{State: "running", Version: strings.TrimSpace(ver)}
+}
+
+// ComposeConfig reads the selection's project name, services (with the selection's profiles) and every compose
+// profile name its files define.
+func ComposeConfig(ctx context.Context, dir string, sel Selection) (project string, services []Service, profiles []string, err error) {
+	out, err := Docker(ctx, dir, ReadTimeout, append(BaseArgs(Selection{Files: sel.Files, Profiles: sel.Profiles}), "config", "--format", "json")...)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	project, services, err = ParseConfig([]byte(out))
+	if err != nil {
+		return "", nil, nil, err
+	}
+	files := ServiceFiles(dir, sel.Files)
+	for i := range services {
+		services[i].File = files[services[i].Name]
+	}
+	profiles = []string{}
+	if out, err := Docker(ctx, dir, ReadTimeout, append(BaseArgs(Selection{Files: sel.Files}), "config", "--profiles")...); err == nil {
+		for _, l := range strings.Split(out, "\n") {
+			if l = strings.TrimSpace(l); l != "" {
+				profiles = append(profiles, l)
+			}
+		}
+	}
+	return project, services, profiles, nil
+}
+
+// ParseConfig reads `docker compose config --format json`: the project name and the services by name.
+func ParseConfig(out []byte) (string, []Service, error) {
+	var cfg struct {
+		Name     string `json:"name"`
+		Services map[string]struct {
+			Image    string   `json:"image"`
+			Profiles []string `json:"profiles"`
+			Ports    []struct {
+				Published json.RawMessage `json:"published"`
+			} `json:"ports"`
+		} `json:"services"`
+	}
+	if err := json.Unmarshal(out, &cfg); err != nil {
+		return "", nil, errors.New("could not read docker compose config: " + err.Error())
+	}
+	var svcs []Service
+	for name, s := range cfg.Services {
+		var ports []string
+		for _, p := range s.Ports {
+			if v := strings.Trim(string(p.Published), `"`); v != "" && v != "null" && v != "0" {
+				ports = append(ports, v)
+			}
+		}
+		prof := s.Profiles
+		if prof == nil {
+			prof = []string{}
+		}
+		svcs = append(svcs, Service{Name: name, Image: s.Image, Ports: strings.Join(ports, ", "), Profiles: prof})
+	}
+	sort.Slice(svcs, func(i, j int) bool { return svcs[i].Name < svcs[j].Name })
+	return cfg.Name, svcs, nil
+}
+
+// ServiceFiles: service -> the first of the files that defines it, from a line scan of the top-level services: key.
+func ServiceFiles(dir string, files []string) map[string]string {
+	m := map[string]string{}
+	for _, f := range files {
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(f)))
+		if err != nil {
+			continue
+		}
+		in, indent := false, ""
+		for _, line := range strings.Split(string(data), "\n") {
+			line = strings.TrimRight(line, "\r")
+			if strings.TrimSpace(line) == "" || strings.HasPrefix(strings.TrimSpace(line), "#") {
+				continue
+			}
+			if line[0] != ' ' && line[0] != '\t' { // a top-level key
+				in, indent = strings.HasPrefix(line, "services:"), ""
+				continue
+			}
+			if !in {
+				continue
+			}
+			lead := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
+			if indent == "" {
+				indent = lead
+			}
+			if lead != indent {
+				continue // deeper: a service's own keys
+			}
+			key, _, ok := strings.Cut(strings.TrimSpace(line), ":")
+			if key = strings.Trim(key, `"'`); ok && key != "" {
+				if _, seen := m[key]; !seen {
+					m[key] = f
+				}
+			}
+		}
+	}
+	return m
+}
+
+// ComposePS reads the containers of the compose project (stopped ones included) and when each started / stopped.
+func ComposePS(ctx context.Context, dir, project string) ([]Service, error) {
+	out, err := Docker(ctx, dir, ReadTimeout, "compose", "-p", project, "ps", "-a", "--format", "json")
+	if err != nil {
+		return nil, err
+	}
+	svcs, err := ParsePS([]byte(out))
+	if err != nil || len(svcs) == 0 {
+		return svcs, err
+	}
+	args := []string{"inspect", "--format", "{{.Name}}|{{.State.StartedAt}}|{{.State.FinishedAt}}"}
+	for _, s := range svcs {
+		args = append(args, s.Container)
+	}
+	if out, err := Docker(ctx, dir, ReadTimeout, args...); err == nil {
+		applyTimes(svcs, out)
+	}
+	return svcs, nil
+}
+
+// ParsePS reads `docker compose ps --format json`: one JSON array (older compose) or one object per line.
+func ParsePS(out []byte) ([]Service, error) {
+	type pub struct {
+		PublishedPort int
+	}
+	type row struct {
+		Name, Service, State, Status, Image string
+		ExitCode                            int
+		Publishers                          []pub
+	}
+	var rows []row
+	trimmed := bytes.TrimSpace(out)
+	if len(trimmed) == 0 {
+		return []Service{}, nil
+	}
+	if trimmed[0] == '[' {
+		if err := json.Unmarshal(trimmed, &rows); err != nil {
+			return nil, errors.New("could not read docker compose ps: " + err.Error())
+		}
+	} else {
+		for _, l := range bytes.Split(trimmed, []byte("\n")) {
+			if l = bytes.TrimSpace(l); len(l) == 0 {
+				continue
+			}
+			var r row
+			if err := json.Unmarshal(l, &r); err != nil {
+				return nil, errors.New("could not read docker compose ps: " + err.Error())
+			}
+			rows = append(rows, r)
+		}
+	}
+	svcs := []Service{}
+	for _, r := range rows {
+		var ports []string
+		seen := map[int]bool{}
+		for _, p := range r.Publishers {
+			if p.PublishedPort > 0 && !seen[p.PublishedPort] {
+				seen[p.PublishedPort] = true
+				ports = append(ports, strconv.Itoa(p.PublishedPort))
+			}
+		}
+		svcs = append(svcs, Service{Name: r.Service, Container: r.Name, State: r.State, Status: r.Status, ExitCode: r.ExitCode,
+			Image: r.Image, Ports: strings.Join(ports, ", "), Profiles: []string{}})
+	}
+	return svcs, nil
+}
+
+// applyTimes reads `docker inspect` lines "/name|startedAt|finishedAt": a running service's Since is its start,
+// a stopped one's its finish.
+func applyTimes(svcs []Service, out string) {
+	for _, l := range strings.Split(out, "\n") {
+		f := strings.Split(strings.TrimSpace(l), "|")
+		if len(f) != 3 {
+			continue
+		}
+		name := strings.TrimPrefix(f[0], "/")
+		for i := range svcs {
+			if svcs[i].Container != name {
+				continue
+			}
+			v := f[2]
+			if svcs[i].State == "running" || svcs[i].State == "restarting" {
+				v = f[1]
+			}
+			if t, err := time.Parse(time.RFC3339Nano, v); err == nil && t.Year() > 1 {
+				svcs[i].Since = t
+			}
+		}
+	}
+}
+
+// RunningFiles: the compose files (relative to dir) of a compose project whose files are all in dir; nil = none.
+func RunningFiles(ctx context.Context, dir string) []string {
+	out, err := Docker(ctx, dir, ReadTimeout, "compose", "ls", "-a", "--format", "json")
+	if err != nil {
+		return nil
+	}
+	return runningFiles(dir, []byte(out))
+}
+
+func runningFiles(dir string, out []byte) []string {
+	var projects []struct {
+		Name, Status, ConfigFiles string
+	}
+	if json.Unmarshal(out, &projects) != nil {
+		return nil
+	}
+	dir = filepath.Clean(dir)
+	for _, p := range projects {
+		var rels []string
+		for _, f := range strings.Split(p.ConfigFiles, ",") {
+			rel, err := filepath.Rel(dir, filepath.Clean(filepath.FromSlash(strings.TrimSpace(f))))
+			if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+				rels = nil
+				break
+			}
+			rels = append(rels, filepath.ToSlash(rel))
+		}
+		if len(rels) > 0 {
+			return rels
+		}
+	}
+	return nil
+}
+
+// LastLine is the last non-empty line of a log.
+func LastLine(logs string) string { return lastLine(logs) }
