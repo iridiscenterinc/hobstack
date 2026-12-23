@@ -17,8 +17,8 @@ test("a long title is cut with an ellipsis", () => {
 });
 
 test("the URL is GitHub's new issue page, prefilled", () => {
-  const u = new URL(feedbackURL("vladutt/hobstack", "Needs a calendar & reminders\nfor tasks", "1.4.0", "darwin"));
-  assert.equal(u.origin + u.pathname, "https://github.com/vladutt/hobstack/issues/new");
+  const u = new URL(feedbackURL("HobStack/hobstack", "Needs a calendar & reminders\nfor tasks", "1.4.0", "darwin"));
+  assert.equal(u.origin + u.pathname, "https://github.com/HobStack/hobstack/issues/new");
   assert.equal(u.searchParams.get("title"), "Needs a calendar & reminders");
   assert.equal(u.searchParams.get("template"), "feedback.md");
   assert.equal(u.searchParams.get("labels"), null);

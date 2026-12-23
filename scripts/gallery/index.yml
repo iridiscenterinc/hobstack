@@ -22,7 +22,7 @@ jobs:
       - name: Check out HobStack (the index builder)
         uses: actions/checkout@v4
         with:
-          repository: vladutt/hobstack
+          repository: HobStack/hobstack
           path: hobstack
 
       - uses: actions/setup-go@v5

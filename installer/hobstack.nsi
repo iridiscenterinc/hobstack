@@ -93,7 +93,7 @@ Section "HobStack" SecMain
   WriteRegStr HKCU "${UNINST}" "DisplayIcon" "$INSTDIR\hobstack.exe"
   WriteRegStr HKCU "${UNINST}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINST}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
-  WriteRegStr HKCU "${UNINST}" "URLInfoAbout" "https://github.com/vladutt/hobstack"
+  WriteRegStr HKCU "${UNINST}" "URLInfoAbout" "https://github.com/HobStack/hobstack"
   WriteRegDWORD HKCU "${UNINST}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINST}" "NoRepair" 1
 SectionEnd

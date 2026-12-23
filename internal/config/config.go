@@ -29,10 +29,10 @@ var Brainstorm = true
 var Version = "dev"
 
 // UpdateRepo is the GitHub repo with the releases (in-app update).
-const UpdateRepo = "vladutt/hobstack"
+const UpdateRepo = "HobStack/hobstack"
 
 // DefaultGalleryURL is the community gallery's index of mods (a JSON file in a GitHub repo).
-const DefaultGalleryURL = "https://raw.githubusercontent.com/vladutt/hobstack-gallery/main/index.json"
+const DefaultGalleryURL = "https://raw.githubusercontent.com/HobStack/hobstack-gallery/main/index.json"
 
 // GalleryURL returns the gallery index URL: HOBSTACK_GALLERY_URL if it is a valid http/https URL
 // (anything else, e.g. file://, is ignored), otherwise the default.
