@@ -203,6 +203,9 @@ function told(r, okText) {
 }
 
 // ---------- the Git panel ----------
+// gitCache: the last GET /git/{folder} answer per "<project>/<folder>", for this page load.
+const gitCache = new Map();
+
 function gitPanel(ctx) {
   const { projectId, folderId, node } = ctx;
   const base = `/api/projects/${projectId}/git/${folderId}`;
@@ -210,8 +213,13 @@ function gitPanel(ctx) {
   let tab = "local";   // the branches shown: local | remote
   let working = false; // an action is running from this panel
 
+  const cacheKey = `${projectId}/${folderId}`;
   async function load() {
-    try { data = await api(base); } catch (err) { node.replaceChildren(el("div", { class: "devbar-panel-empty" }, err.message)); return; }
+    try { data = await api(base); } catch (err) {
+      if (!data) node.replaceChildren(el("div", { class: "devbar-panel-empty" }, err.message));
+      return;
+    }
+    gitCache.set(cacheKey, data);
     draw();
   }
 
@@ -264,9 +272,8 @@ function gitPanel(ctx) {
     // delete a local branch: git branch -d after a confirm; one with unmerged commits asks again before -D
     const deleteBranch = async (b) => {
       if (working) return;
-      const lost = b.ahead && !b.vsUpstream ? ` It has ${b.ahead} commit${b.ahead === 1 ? "" : "s"} not in ${st.base}.` : "";
       const baseNote = b.name === st.base ? ` It is the base branch the others are compared to.` : "";
-      if (!(await confirmDialog(`Delete the branch ${b.name}?${lost}${baseNote} The remote branch, if any, stays.`, { ok: "Delete", danger: true }))) return;
+      if (!(await confirmDialog(`Delete the branch ${b.name}?${baseNote} The remote branch, if any, stays.`, { ok: "Delete", danger: true }))) return;
       working = true;
       draw();
       let r = await runDelete(b.name, false);
@@ -290,8 +297,6 @@ function gitPanel(ctx) {
       onclick: b.current ? null : (e) => { if (e.target.closest("a")) return; switchTo(b.name, { branch: b.name }, `Switched to ${b.name}`,
         `Switch to ${b.name}? The folder's files change to that branch.`, "Switch"); } },
       el("span", { class: "devbar-mono devbar-bname", title: b.name }, b.name),
-      el("span", { class: "devbar-counts" }, arrows(b.ahead, b.behind), " ",
-        el("span", { class: "devbar-muted" }, b.vsUpstream ? b.upstream : (b.current || b.name !== st.base ? st.base || "" : ""))),
       el("span", { class: "devbar-who" }, b.agent ? `${b.agent}, ${ago(b.last)}` : ""),
       b.taskId ? el("a", { class: "devbar-task", href: `#/p/${pid}/tasks/${b.taskId}` }, b.taskRef) : el("span")),
       b.current ? el("span", { class: "devbar-del-spacer" })
@@ -310,7 +315,6 @@ function gitPanel(ctx) {
       return el(here ? "div" : "button", { type: here ? null : "button", class: "devbar-branch-row devbar-remote-row" + (here ? " current" : " pick"),
         disabled: !here && off ? true : null, title: here ? `${b.name}: the current branch's remote` : tip(b.local ? `Switch to ${b.local}` : `Check out ${b.name}`), onclick },
         el("span", { class: "devbar-mono devbar-bname", title: b.name }, b.name),
-        el("span", { class: "devbar-counts" }, arrows(b.ahead, b.behind), " ", el("span", { class: "devbar-muted" }, st.base || "")),
         el("span", { class: "devbar-who" }, b.author ? `${b.author}, ${ago(b.when)}` : ""),
         el("span", { class: "devbar-local" + (b.local ? "" : " none") }, what));
     });
@@ -352,7 +356,10 @@ function gitPanel(ctx) {
     ctx.place();
   }
 
-  node.append(el("div", { class: "devbar-panel-empty" }, "Loading…"));
+  // the last answer is drawn at once (no "Loading…" on every open), then read again and redrawn
+  data = gitCache.get(cacheKey) || null;
+  if (data) draw();
+  else node.append(el("div", { class: "devbar-panel-empty" }, "Loading…"));
   load();
   return load;
 }

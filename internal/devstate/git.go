@@ -48,15 +48,12 @@ type GitState struct {
 
 // Branch is a local branch in the Git panel.
 type Branch struct {
-	Name       string    `json:"name"`
-	Current    bool      `json:"current"`
-	Ahead      int       `json:"ahead"`
-	Behind     int       `json:"behind"`
-	VsUpstream bool      `json:"vsUpstream"` // the base branch compares to its upstream, the others to the base
-	Upstream   string    `json:"upstream"`
-	Author     string    `json:"author"`
-	When       time.Time `json:"when"`
-	Local      string    `json:"local,omitempty"` // a remote branch: the local branch that tracks it or has its name
+	Name     string    `json:"name"`
+	Current  bool      `json:"current"`
+	Upstream string    `json:"upstream"`
+	Author   string    `json:"author"`
+	When     time.Time `json:"when"`
+	Local    string    `json:"local,omitempty"` // a remote branch: the local branch that tracks it or has its name
 }
 
 // FileChange is a changed file of the working tree.
@@ -191,9 +188,9 @@ func worktreeLabel(ctx context.Context, dir string) string {
 	return "worktree of " + filepath.Dir(filepath.Clean(common))
 }
 
-// Branches lists the local branches (the current one first, then the most recent commit first; max 30) with ahead
-// / behind: the base branch against its upstream, the others against the base.
-func Branches(ctx context.Context, dir, base string) ([]Branch, error) {
+// Branches lists the local branches: the current one first, then the most recent commit first; max 30. No ahead /
+// behind per branch: one rev-list each made the Git panel take seconds on repos with many branches.
+func Branches(ctx context.Context, dir string) ([]Branch, error) {
 	out, err := git(ctx, dir, "for-each-ref", "--sort=-committerdate", "--count="+strconv.Itoa(MaxBranches),
 		"--format=%(refname:short)%00%(HEAD)%00%(upstream:short)%00%(authorname)%00%(committerdate:iso-strict)", "refs/heads")
 	if err != nil {
@@ -207,13 +204,6 @@ func Branches(ctx context.Context, dir, base string) ([]Branch, error) {
 		}
 		b := Branch{Name: f[0], Current: f[1] == "*", Upstream: f[2], Author: f[3]}
 		b.When, _ = time.Parse(time.RFC3339, f[4])
-		switch {
-		case b.Name == base && b.Upstream != "":
-			b.VsUpstream = true
-			b.Ahead, b.Behind, _ = counts(ctx, dir, b.Name, b.Upstream)
-		case base != "" && b.Name != base:
-			b.Ahead, b.Behind, _ = counts(ctx, dir, b.Name, base)
-		}
 		bs = append(bs, b)
 	}
 	sort.SliceStable(bs, func(i, j int) bool { return bs[i].Current && !bs[j].Current })
@@ -224,8 +214,8 @@ func Branches(ctx context.Context, dir, base string) ([]Branch, error) {
 const MaxRemoteBranches = 50
 
 // RemoteBranches lists the remote-tracking branches (origin/x, as of the last fetch), the most recent first, each with
-// ↑ / ↓ against the base and the local branch that tracks it (or has its name). <remote>/HEAD is left out.
-func RemoteBranches(ctx context.Context, dir, base string) ([]Branch, error) {
+// the local branch that tracks it (or has its name). <remote>/HEAD is left out.
+func RemoteBranches(ctx context.Context, dir string) ([]Branch, error) {
 	locals := map[string]string{} // upstream or own name -> local branch
 	if out, err := git(ctx, dir, "for-each-ref", "--format=%(refname:short)%00%(upstream:short)", "refs/heads"); err == nil {
 		for _, line := range strings.Split(out, "\n") {
@@ -259,9 +249,6 @@ func RemoteBranches(ctx context.Context, dir, base string) ([]Branch, error) {
 			b.Local = l
 		} else if l, ok := locals["\x00"+short]; ok {
 			b.Local = l
-		}
-		if base != "" {
-			b.Ahead, b.Behind, _ = counts(ctx, dir, b.Name, base)
 		}
 		bs = append(bs, b)
 		if len(bs) == MaxRemoteBranches {

@@ -117,7 +117,7 @@ func (s *Server) gitAction(w http.ResponseWriter, r *http.Request) {
 		if body.Remote {
 			list = devstate.RemoteBranches
 		}
-		bs, err := list(ctx, f.Path, st.Base)
+		bs, err := list(ctx, f.Path)
 		if err != nil {
 			fail(w, err)
 			return
@@ -523,7 +523,7 @@ func (s *Server) deleteBranch(w http.ResponseWriter, r *http.Request, ctx contex
 		fail(w, err)
 		return
 	}
-	bs, err := devstate.Branches(ctx, f.Path, st.Base)
+	bs, err := devstate.Branches(ctx, f.Path)
 	if err != nil {
 		fail(w, err)
 		return

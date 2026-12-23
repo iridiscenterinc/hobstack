@@ -178,21 +178,21 @@ func TestStateNotRepo(t *testing.T) {
 	}
 }
 
-func TestBranchesOrderAndCounts(t *testing.T) {
+func TestBranchesOrder(t *testing.T) {
 	dir, _ := newRepo(t)
 	run(t, dir, "switch", "-q", "-c", "feat/a")
 	commit(t, dir, "a", "1\n", "a1")
 	commit(t, dir, "a", "2\n", "a2")
 	run(t, dir, "switch", "-q", "main")
 	commit(t, dir, "m", "1\n", "m1")
-	bs, err := Branches(ctx, dir, "main")
+	bs, err := Branches(ctx, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(bs) != 2 || bs[0].Name != "main" || !bs[0].Current || !bs[0].VsUpstream || bs[0].Ahead != 1 {
+	if len(bs) != 2 || bs[0].Name != "main" || !bs[0].Current {
 		t.Fatalf("branches = %+v", bs)
 	}
-	if bs[1].Name != "feat/a" || bs[1].Ahead != 2 || bs[1].Behind != 1 || bs[1].Author != "Ana" || bs[1].When.IsZero() {
+	if bs[1].Name != "feat/a" || bs[1].Current || bs[1].Author != "Ana" || bs[1].When.IsZero() {
 		t.Fatalf("feat/a = %+v", bs[1])
 	}
 }
@@ -281,7 +281,7 @@ func TestRemoteBranches(t *testing.T) {
 	run(t, other, "push", "-q", "origin", "fix/both")
 	run(t, dir, "fetch", "-q")
 	run(t, dir, "branch", "-q", "--track", "fix/both", "origin/fix/both")
-	rs, err := RemoteBranches(ctx, dir, "main")
+	rs, err := RemoteBranches(ctx, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +292,7 @@ func TestRemoteBranches(t *testing.T) {
 	if _, ok := by["origin/HEAD"]; ok {
 		t.Fatalf("origin/HEAD listed: %+v", rs)
 	}
-	if b := by["origin/feat/remote"]; b.Local != "" || b.Ahead != 1 || b.Behind != 0 || b.Author != "Ana" {
+	if b := by["origin/feat/remote"]; b.Local != "" || b.Author != "Ana" {
 		t.Fatalf("feat/remote = %+v", b)
 	}
 	if b := by["origin/fix/both"]; b.Local != "fix/both" {

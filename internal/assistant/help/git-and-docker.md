@@ -12,9 +12,9 @@ With several folders, each folder has its own segment, labeled with the folder's
 - It refreshes every 20 s, when the window gets focus and after every action; on entering a project it shows the last known state at once.
 
 ## Git panel
-- The branch "from <base>" and the worktree. Two tabs: **Local** (each local branch with ↑ / ↓ against the base, or its upstream, who
-  committed last and when, and the task (T-N) of the agent's latest run on it) and **Remote** (the remote's branches as of the last
-  fetch, with ↑ / ↓ against the base, who and when, and "local: <branch>" or "not local").
+- The branch "from <base>" and the worktree. Two tabs: **Local** (each local branch, who committed last and when, and the task
+  (T-N) of the agent's latest run on it) and **Remote** (the remote's branches as of the last fetch, who and when, and
+  "local: <branch>" or "not local"). The panel opens at once with what it showed last, then refreshes.
 - Click a branch to switch to it, after a confirm. A remote branch that is "not local" is checked out as a new local branch tracking it.
   Refused while files are changed: "Commit or stash the N changed file(s) first.".
 - The bin at the end of a local branch's row (on hover) deletes it, after a confirm (not the current branch; the remote branch

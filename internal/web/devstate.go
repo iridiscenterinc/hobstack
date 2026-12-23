@@ -252,7 +252,20 @@ func (s *Server) getGitDetail(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
-	bs, err := devstate.Branches(ctx, f.Path, st.Base)
+	// the branches, the changed files and the remote branches are independent reads: in parallel (each is a few
+	// git commands of 10-20 ms, which added up to half a second one after another)
+	var (
+		wg      sync.WaitGroup
+		files   []devstate.FileChange
+		total   int
+		remotes []devstate.Branch
+		remErr  error
+		chErr   error
+	)
+	wg.Add(2)
+	go func() { defer wg.Done(); files, total, chErr = devstate.Changes(ctx, f.Path) }()
+	go func() { defer wg.Done(); remotes, remErr = devstate.RemoteBranches(ctx, f.Path) }()
+	bs, err := devstate.Branches(ctx, f.Path)
 	if err != nil {
 		log.Printf("devstate: branches of %s: %v", f.Path, err)
 	}
@@ -261,6 +274,7 @@ func (s *Server) getGitDetail(w http.ResponseWriter, r *http.Request) {
 		names[i] = b.Name
 	}
 	runs, err := s.st.LatestRunsOnBranches(f.Path, names)
+	wg.Wait()
 	if err != nil {
 		fail(w, err)
 		return
@@ -276,16 +290,13 @@ func (s *Server) getGitDetail(w http.ResponseWriter, r *http.Request) {
 		}
 		views[i] = v
 	}
-	files, total, err := devstate.Changes(ctx, f.Path)
-	if err != nil {
+	if chErr != nil {
 		files = []devstate.FileChange{}
 	}
 	out["branches"], out["changes"] = views, map[string]any{"files": files, "total": total}
 	// the remote branches, as of the last fetch (the Remote tab)
-	if remotes, err := devstate.RemoteBranches(ctx, f.Path, st.Base); err == nil {
+	if remErr == nil {
 		out["remotes"] = remotes
-	} else {
-		out["remotes"] = []devstate.Branch{}
 	}
 	key := devstate.Toplevel(f.Path)
 	c := s.devc()

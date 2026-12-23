@@ -36,7 +36,7 @@
 .devbar-amber { color: var(--amber); }
 .devbar-label { padding: 12px 14px 4px; font-size: 11px; letter-spacing: .08em; font-weight: 600; color: var(--muted); }
 .devbar-branches { display: grid; padding: 0 6px 8px; }
-.devbar-branch-row { display: grid; grid-template-columns: minmax(0, 1.1fr) 150px minmax(0, 1fr) 44px; gap: 12px; align-items: center;
+.devbar-branch-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 44px; gap: 12px; align-items: center;
   padding: 9px 8px; border-radius: 6px; }
 .devbar-branch-row:hover { background: var(--card); }
 .devbar-branch-row.current .devbar-bname { color: var(--purple); }
@@ -173,7 +173,7 @@ button.devbar-branch-row:disabled { cursor: not-allowed; opacity: .6; }
 .devbar-branch-line:hover .devbar-del, .devbar-del:focus-visible { opacity: 1; }
 .devbar-del:hover:not(:disabled) { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
 .devbar-del:disabled { cursor: not-allowed; }
-.devbar-remote-row { grid-template-columns: minmax(0, 1.6fr) 110px minmax(0, 1fr) auto; }
+.devbar-remote-row { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto; }
 .devbar-local { font-size: 11.5px; color: var(--soft); white-space: nowrap; }
 .devbar-local.none { color: var(--muted); font-style: italic; }
 
