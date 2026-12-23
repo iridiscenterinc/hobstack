@@ -41,6 +41,8 @@
 .devbar-branch-row:hover { background: var(--card); }
 .devbar-branch-row.current .devbar-bname { color: var(--purple); }
 .devbar-bname, .devbar-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.devbar-bcell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.devbar-bcell .devbar-counts { flex: none; }
 .devbar-counts { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; }
 .devbar-who { color: var(--soft); }
 .devbar-task { color: var(--soft); text-align: right; font-family: var(--mono); font-size: 12px; }

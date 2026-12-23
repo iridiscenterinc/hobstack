@@ -291,12 +291,20 @@ function gitPanel(ctx) {
       await load();
       ctx.refreshBar();
     };
+    // only the current branch shows ↑ / ↓ (from the panel's state, no extra git call): against its upstream when it is
+    // the base branch, else against the base
+    const vsUp = st.branch === st.base;
+    const currentName = (b) => el("span", { class: "devbar-bcell" },
+      el("span", { class: "devbar-mono devbar-bname", title: b.name }, b.name),
+      vsUp && !st.hasUpstream ? null : el("span", { class: "devbar-counts" },
+        arrows(vsUp ? st.ahead || 0 : st.baseAhead || 0, vsUp ? st.behind || 0 : st.baseBehind || 0),
+        " ", el("span", { class: "devbar-muted" }, vsUp ? st.upstream : st.base || "")));
     const rows = (data.branches || []).map((b) => el("div", { class: "devbar-branch-line" }, el(b.current ? "div" : "button", {
       type: b.current ? null : "button", class: "devbar-branch-row" + (b.current ? " current" : " pick"), disabled: !b.current && off ? true : null,
       title: b.current ? `${b.name}: the current branch` : tip(`Switch to ${b.name}`),
       onclick: b.current ? null : (e) => { if (e.target.closest("a")) return; switchTo(b.name, { branch: b.name }, `Switched to ${b.name}`,
         `Switch to ${b.name}? The folder's files change to that branch.`, "Switch"); } },
-      el("span", { class: "devbar-mono devbar-bname", title: b.name }, b.name),
+      b.current ? currentName(b) : el("span", { class: "devbar-mono devbar-bname", title: b.name }, b.name),
       el("span", { class: "devbar-who" }, b.agent ? `${b.agent}, ${ago(b.last)}` : ""),
       b.taskId ? el("a", { class: "devbar-task", href: `#/p/${pid}/tasks/${b.taskId}` }, b.taskRef) : el("span")),
       b.current ? el("span", { class: "devbar-del-spacer" })
