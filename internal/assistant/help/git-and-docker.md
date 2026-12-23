@@ -31,7 +31,7 @@ With several folders, each folder has its own segment, labeled with the folder's
 - The daemon state, **Profile: <name>** (opens the picker), the services with port, status, since and **Logs** (the last 200 lines,
   Refresh, Copy).
 - A stopped service shows its last log line; the buttons: **Start <service>**, **Restart all**, **Ask <agent> to fix it** (puts the
-  service's state and its last log lines in that agent's chat, ready to send) and **Stop all** (asks first).
+  service's state and its last log lines in that agent's chat, ready to send) and **Stop all** (asks first; shown only while a service of the folder is running).
 
 The Docker panel opens the same way: at once with what it found last, while HobStack looks again in the background; a compose file found elsewhere or a service that started shows up in place, with no "Loading…".
 

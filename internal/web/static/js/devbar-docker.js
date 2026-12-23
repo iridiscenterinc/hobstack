@@ -165,7 +165,9 @@ export function dockerPanel(ctx) {
         el("span", { class: "grow" }),
         busy ? el("span", { class: "devbar-busy", title: busy }, "agent working") : null,
         working ? el("span", { class: "devbar-muted" }, "working…") : null,
-        el("button", { type: "button", class: "btn small danger devbar-stop-all", disabled: off, title: t("Stop every service"),
+        // Stop all only while something runs: nothing to stop otherwise
+        !services.some((s) => s.state === "running" || s.state === "restarting") ? null
+          : el("button", { type: "button", class: "btn small danger devbar-stop-all", disabled: off, title: t("Stop every service"),
           onclick: async () => {
             if (!(await confirmDialog(`Stop all services of ${ctx.folderName() || "this folder"}?`, { ok: "Stop all", danger: true }))) return;
             act("stop", {}, "Stopped");
