@@ -14,7 +14,7 @@ With several folders, each folder has its own segment, labeled with the folder's
 ## Git panel
 - The branch "from <base>" and the worktree. Two tabs: **Local** (each local branch; the current one with ↑ / ↓ against the base, or its upstream when it is the base; who committed last and when, and the task
   (T-N) of the agent's latest run on it) and **Remote** (the remote's branches as of the last fetch, who and when, and
-  "local: <branch>" or "not local"). The panel opens at once with what it showed last, then refreshes.
+  "local: <branch>" or "not local"). The panel opens at once with what it showed last (also after a reload), then refreshes in the background and redraws only when something changed.
 - Click a branch to switch to it, after a confirm. A remote branch that is "not local" is checked out as a new local branch tracking it.
   Refused while files are changed: "Commit or stash the N changed file(s) first.".
 - The bin at the end of a local branch's row (on hover) deletes it, after a confirm (not the current branch; the remote branch
@@ -32,6 +32,8 @@ With several folders, each folder has its own segment, labeled with the folder's
   Refresh, Copy).
 - A stopped service shows its last log line; the buttons: **Start <service>**, **Restart all**, **Ask <agent> to fix it** (puts the
   service's state and its last log lines in that agent's chat, ready to send) and **Stop all** (asks first).
+
+The Docker panel opens the same way: at once with what it found last, while HobStack looks again in the background; a compose file found elsewhere or a service that started shows up in place, with no "Loading…".
 
 ## What starts (the profile picker)
 - PROFILE: your saved profiles and Default (HobStack's proposal: the compose project already running, else the base file with its own

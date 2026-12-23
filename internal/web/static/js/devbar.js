@@ -202,10 +202,30 @@ function told(r, okText) {
   return r;
 }
 
-// ---------- the Git panel ----------
-// gitCache: the last GET /git/{folder} answer per "<project>/<folder>", for this page load.
-const gitCache = new Map();
+// panelCache: the last answer of a panel (git / docker) per project and folder, in memory and in localStorage
+// ("hobstack-devbar-panel-<kind>-<pid>-<folder>"), so a panel opens at once with what it showed last, also after a
+// reload, and is read again in the background. set returns false when the answer did not change (no redraw).
+const panelMem = new Map();
+export const panelCache = {
+  key: (kind, pid, folder) => `hobstack-devbar-panel-${kind}-${pid}-${folder}`,
+  get(key) {
+    if (panelMem.has(key)) return JSON.parse(panelMem.get(key));
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) { panelMem.set(key, raw); return JSON.parse(raw); }
+    } catch { /* unreadable: read it again */ }
+    return null;
+  },
+  set(key, data) {
+    const raw = JSON.stringify(data);
+    if (panelMem.get(key) === raw) return false;
+    panelMem.set(key, raw);
+    try { localStorage.setItem(key, raw); } catch { /* storage full: memory only */ }
+    return true;
+  },
+};
 
+// ---------- the Git panel ----------
 function gitPanel(ctx) {
   const { projectId, folderId, node } = ctx;
   const base = `/api/projects/${projectId}/git/${folderId}`;
@@ -213,14 +233,17 @@ function gitPanel(ctx) {
   let tab = "local";   // the branches shown: local | remote
   let working = false; // an action is running from this panel
 
-  const cacheKey = `${projectId}/${folderId}`;
-  async function load() {
-    try { data = await api(base); } catch (err) {
+  const cacheKey = panelCache.key("git", projectId, folderId);
+  // always: redraw even when the answer is the same (after an action, to drop "working…")
+  async function load(always = false) {
+    let fresh;
+    try { fresh = await api(base); } catch (err) {
       if (!data) node.replaceChildren(el("div", { class: "devbar-panel-empty" }, err.message));
       return;
     }
-    gitCache.set(cacheKey, data);
-    draw();
+    const changed = panelCache.set(cacheKey, fresh);
+    if (changed || !data || always) { data = fresh; draw(); }
+    else data = fresh;
   }
 
   async function act(action, body, okText) {
@@ -229,7 +252,7 @@ function gitPanel(ctx) {
     draw();
     await runAction(`${base}/${action}`, body, okText);
     working = false;
-    await load();
+    await load(true);
     ctx.refreshBar();
   }
 
@@ -288,7 +311,7 @@ function gitPanel(ctx) {
         }
       }
       working = false;
-      await load();
+      await load(true);
       ctx.refreshBar();
     };
     // only the current branch shows ↑ / ↓ (from the panel's state, no extra git call): against its upstream when it is
@@ -365,7 +388,7 @@ function gitPanel(ctx) {
   }
 
   // the last answer is drawn at once (no "Loading…" on every open), then read again and redrawn
-  data = gitCache.get(cacheKey) || null;
+  data = panelCache.get(cacheKey);
   if (data) draw();
   else node.append(el("div", { class: "devbar-panel-empty" }, "Loading…"));
   load();

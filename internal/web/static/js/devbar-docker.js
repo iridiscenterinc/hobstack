@@ -4,7 +4,7 @@
 import { api } from "./api.js";
 import { el, toast } from "./ui.js";
 import { confirmDialog } from "./dialog.js";
-import { devIcon, runAction } from "./devbar.js";
+import { devIcon, runAction, panelCache } from "./devbar.js";
 import { ago, duration, askText, firstStopped, serviceStatus } from "./devbar-logic.js";
 
 const DAEMON = {
@@ -42,9 +42,19 @@ export function dockerPanel(ctx) {
   let data = null;
   let working = false;
 
-  async function load() {
-    try { data = await api(base); } catch (err) { node.replaceChildren(el("div", { class: "devbar-panel-empty" }, err.message)); return; }
-    draw();
+  // the last answer is drawn at once; the read in the background redraws only when something changed (a compose
+  // file found elsewhere, a service started...), never with "Loading…" again
+  const cacheKey = panelCache.key("docker", projectId, folderId);
+  // always: redraw even when the answer is the same (after an action, to drop "working…")
+  async function load(always = false) {
+    let fresh;
+    try { fresh = await api(base); } catch (err) {
+      if (!data) node.replaceChildren(el("div", { class: "devbar-panel-empty" }, err.message));
+      return;
+    }
+    const changed = panelCache.set(cacheKey, fresh);
+    if (changed || !data || always) { data = fresh; draw(); }
+    else data = fresh;
   }
 
   async function act(action, body, okText) {
@@ -53,7 +63,7 @@ export function dockerPanel(ctx) {
     draw();
     await runAction(`${base}/${action}`, body, okText);
     working = false;
-    await load();
+    await load(true);
     ctx.refreshBar();
   }
 
@@ -189,11 +199,13 @@ export function dockerPanel(ctx) {
   }
 
   function openPicker() {
-    import("./devbar-picker.js").then((m) => m.openPicker({ ...ctx, docker: data, onDone: async () => { await load(); ctx.refreshBar(); } }))
+    import("./devbar-picker.js").then((m) => m.openPicker({ ...ctx, docker: data, onDone: async () => { await load(true); ctx.refreshBar(); } }))
       .catch((err) => toast(err.message));
   }
 
-  node.append(el("div", { class: "devbar-panel-empty" }, "Loading…"));
+  data = panelCache.get(cacheKey);
+  if (data) draw();
+  else node.append(el("div", { class: "devbar-panel-empty" }, "Loading…"));
   load();
   return load;
 }
