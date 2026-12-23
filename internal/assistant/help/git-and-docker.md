@@ -17,6 +17,8 @@ With several folders, each folder has its own segment, labeled with the folder's
   fetch, with ↑ / ↓ against the base, who and when, and "local: <branch>" or "not local").
 - Click a branch to switch to it, after a confirm. A remote branch that is "not local" is checked out as a new local branch tracking it.
   Refused while files are changed: "Commit or stash the N changed file(s) first.".
+- The bin at the end of a local branch's row (on hover) deletes it, after a confirm (not the current branch; the remote branch
+  stays). A branch with commits that are not merged asks a second time (**Delete anyway**) before it is deleted.
 - The buttons at the bottom: Fetch, Pull (fast-forward only), Push (sets the upstream on origin the first time), **Changed files**
   with the number of uncommitted files and their +/- lines; a click opens a window with only what changed in each file, the files on the left, ↑ / ↓ to
   move, **Open file** for the whole file in the code explorer.

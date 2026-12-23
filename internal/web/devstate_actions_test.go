@@ -420,3 +420,43 @@ func TestSwitchRemoteBranch(t *testing.T) {
 		t.Fatalf("unknown remote: %d", code)
 	}
 }
+
+func TestDeleteBranch(t *testing.T) {
+	e := setup(t)
+	dir := gitRepo(t)
+	gitIn(t, dir, "branch", "feat/merged")
+	gitIn(t, dir, "switch", "-q", "-c", "feat/open")
+	os.WriteFile(filepath.Join(dir, "new.txt"), []byte("x\n"), 0o644)
+	gitIn(t, dir, "add", "new.txt")
+	gitIn(t, dir, "commit", "-q", "-m", "open work")
+	gitIn(t, dir, "switch", "-q", "-")
+	cur := gitIn(t, dir, "symbolic-ref", "--short", "HEAD")
+	p := e.createProject(t, dir)
+
+	// the current branch, unknown names and flags are refused
+	for _, b := range []string{cur, "-D", "nope", ""} {
+		if code, r := e.action(t, gitPath(p, "delete-branch"), map[string]string{"branch": b}); code != http.StatusBadRequest {
+			t.Errorf("branch %q: %d %+v", b, code, r)
+		}
+	}
+	// a merged branch goes with -d
+	if code, r := e.action(t, gitPath(p, "delete-branch"), map[string]string{"branch": "feat/merged"}); code != http.StatusOK || !r.OK {
+		t.Fatalf("merged: %d %+v", code, r)
+	}
+	// an unmerged one says so and stays, until force
+	code, raw := e.do(t, "POST", gitPath(p, "delete-branch"), map[string]string{"branch": "feat/open"})
+	var nm struct {
+		OK        bool `json:"ok"`
+		NotMerged bool `json:"notMerged"`
+	}
+	json.Unmarshal(raw, &nm)
+	if code != http.StatusOK || nm.OK || !nm.NotMerged {
+		t.Fatalf("unmerged: %d %s", code, raw)
+	}
+	if code, r := e.action(t, gitPath(p, "delete-branch"), map[string]any{"branch": "feat/open", "force": true}); code != http.StatusOK || !r.OK {
+		t.Fatalf("force: %d %+v", code, r)
+	}
+	if out := gitIn(t, dir, "branch", "--list", "feat/*"); out != "" {
+		t.Fatalf("left: %q", out)
+	}
+}

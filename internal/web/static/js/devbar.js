@@ -17,6 +17,7 @@ const ICONS = {
   pull: ["M8 2.5v8.5", "M4.5 7.5L8 11l3.5-3.5", "M3 13.5h10"],
   push: ["M8 13.5V5", "M4.5 8.5L8 5l3.5 3.5", "M3 2.5h10"],
   chevron: ["M4.5 6.5L8 10l3.5-3.5"],
+  trash: ["M3 4.5h10", "M6.5 4.5V3h3v1.5", "M4.5 4.5l.6 8.5h5.8l.6-8.5", "M7 7v3.8", "M9 7v3.8"],
 };
 export function devIcon(kind, cls = "devbar-icon") {
   return svg("svg", { class: cls, width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor",
@@ -183,18 +184,21 @@ function writeCache(pid, dev) {
 // runAction posts an action; a refusal (409) or a failed command is told in a toast. Returns the answer or null.
 export async function runAction(path, body, okText) {
   try {
-    const r = await api(path, { method: "POST", body });
-    if (r && r.ok === false) {
-      const line = String(r.output || "").trim().split("\n").filter(Boolean).pop() || "the command failed";
-      toast(line);
-      return r;
-    }
-    if (okText) toast(okText, "ok");
-    return r;
+    return told(await api(path, { method: "POST", body }), okText);
   } catch (err) {
     toast(err.message);
     return null;
   }
+}
+
+// told: a failed command's last output line, else okText, in a toast; returns the answer.
+function told(r, okText) {
+  if (r && r.ok === false) {
+    toast(String(r.output || "").trim().split("\n").filter(Boolean).pop() || "the command failed");
+    return r;
+  }
+  if (okText) toast(okText, "ok");
+  return r;
 }
 
 // ---------- the Git panel ----------
@@ -218,6 +222,18 @@ function gitPanel(ctx) {
     working = false;
     await load();
     ctx.refreshBar();
+  }
+
+  // the delete call: a not-merged answer comes back quietly (the panel then asks about force), the rest is told like
+  // any action
+  async function runDelete(name, force) {
+    try {
+      const r = await api(`${base}/delete-branch`, { method: "POST", body: { branch: name, force } });
+      return r && r.notMerged ? r : told(r, `Deleted ${name}`);
+    } catch (err) {
+      toast(err.message);
+      return null;
+    }
   }
 
   function draw() {
@@ -244,7 +260,30 @@ function gitPanel(ctx) {
       act("switch", body, okText);
     };
     const tip = (text) => (busy ? `${text} — ${busy}` : text);
-    const rows = (data.branches || []).map((b) => el(b.current ? "div" : "button", {
+    // delete a local branch: git branch -d after a confirm; one with unmerged commits asks again before -D
+    const deleteBranch = async (b) => {
+      if (working) return;
+      const lost = b.ahead && !b.vsUpstream ? ` It has ${b.ahead} commit${b.ahead === 1 ? "" : "s"} not in ${st.base}.` : "";
+      const baseNote = b.name === st.base ? ` It is the base branch the others are compared to.` : "";
+      if (!(await confirmDialog(`Delete the branch ${b.name}?${lost}${baseNote} The remote branch, if any, stays.`, { ok: "Delete", danger: true }))) return;
+      working = true;
+      draw();
+      let r = await runDelete(b.name, false);
+      if (r && r.notMerged) {
+        working = false;
+        draw();
+        if (await confirmDialog(`Delete ${b.name} anyway? Its commits are not merged into ${st.base || "the current branch"} or its upstream; they are lost unless another branch has them.`,
+          { title: `${b.name} is not merged`, ok: "Delete anyway", danger: true })) {
+          working = true;
+          draw();
+          r = await runDelete(b.name, true);
+        }
+      }
+      working = false;
+      await load();
+      ctx.refreshBar();
+    };
+    const rows = (data.branches || []).map((b) => el("div", { class: "devbar-branch-line" }, el(b.current ? "div" : "button", {
       type: b.current ? null : "button", class: "devbar-branch-row" + (b.current ? " current" : " pick"), disabled: !b.current && off ? true : null,
       title: b.current ? `${b.name}: the current branch` : tip(`Switch to ${b.name}`),
       onclick: b.current ? null : (e) => { if (e.target.closest("a")) return; switchTo(b.name, { branch: b.name }, `Switched to ${b.name}`,
@@ -253,7 +292,10 @@ function gitPanel(ctx) {
       el("span", { class: "devbar-counts" }, arrows(b.ahead, b.behind), " ",
         el("span", { class: "devbar-muted" }, b.vsUpstream ? b.upstream : (b.current || b.name !== st.base ? st.base || "" : ""))),
       el("span", { class: "devbar-who" }, b.agent ? `${b.agent}, ${ago(b.last)}` : ""),
-      b.taskId ? el("a", { class: "devbar-task", href: `#/p/${pid}/tasks/${b.taskId}` }, b.taskRef) : el("span")));
+      b.taskId ? el("a", { class: "devbar-task", href: `#/p/${pid}/tasks/${b.taskId}` }, b.taskRef) : el("span")),
+      b.current ? el("span", { class: "devbar-del-spacer" })
+        : el("button", { type: "button", class: "devbar-del", disabled: working ? true : null, title: `Delete ${b.name}`,
+          "aria-label": `Delete ${b.name}`, onclick: () => deleteBranch(b) }, devIcon("trash"))));
 
     // the remote branches (as of the last fetch): one with no local copy is checked out as a new local branch
     const remotes = data.remotes || [];

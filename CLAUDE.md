@@ -1075,7 +1075,8 @@ folder), /git/{folder} (branches with agent / task, changes, a background fetch 
 selection, command, services, lastLine), /docker/{folder}/logs, /git/{folder}/diff?path= (devstate.FileDiff: one changed file against HEAD, untracked = all
 added, only paths among the changed files; Changed files opens devbar-diff.js with it); POST /git/{folder}/fetch|pull|push|switch (pull --ff-only; push -u origin the
 first time; switch refused with changed files; {remote: true} checks out a remote branch from devstate.RemoteBranches as a local branch
-tracking it); the Git panel has Local / Remote tabs (GET /git/{folder} carries remotes) and a click on a branch switches after a confirm, POST /docker/{folder}/up|stop|restart|stop-unchecked (services only = Start <one service>, the
+tracking it; POST /git/{folder}/delete-branch {branch, force} deletes a listed local branch other than the current one with git branch -d, answers
+{ok: false, notMerged: true} when git refuses an unmerged one and the panel asks again before force (-D); no hold, only a ref changes); the Git panel has Local / Remote tabs (GET /git/{folder} carries remotes) and a click on a branch switches after a confirm, POST /docker/{folder}/up|stop|restart|stop-unchecked (services only = Start <one service>, the
 active profile kept), PUT /docker/{folder}/active, /api/projects/{id}/compose-profiles, /api/compose-profiles/{id}; each action logs the command and
 publishes SSE devstate to every project on the checkout. The guard: an action is refused (409 "An agent is working in <folder>: wait until it
 finishes (or Stop it).") while a run or a B hook works in the same checkout (team.WorkingIn, hooks RunningDirs), and team.HoldFolder holds new runs

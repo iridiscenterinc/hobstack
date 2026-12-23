@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"hobstack/internal/devstate"
@@ -88,6 +89,9 @@ func (s *Server) gitAction(w http.ResponseWriter, r *http.Request) {
 		c.fetched[devstate.Toplevel(f.Path)] = time.Now()
 		c.mu.Unlock()
 		s.actionDone(w, p, f, "git", args, out, err)
+		return
+	case "delete-branch":
+		s.deleteBranch(w, r, ctx, p, f, st)
 		return
 	case "pull":
 		args = []string{"pull", "--ff-only"}
@@ -504,4 +508,45 @@ func (s *Server) setActiveComposeProfile(w http.ResponseWriter, r *http.Request)
 	}
 	s.devChanged(p.ID, f.ID)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// deleteBranch: POST .../git/{folder}/delete-branch {branch, force}. Only a local branch git listed and not the
+// current one. git branch -d refuses a branch with commits not merged: the answer then has notMerged, and the page
+// asks again before sending force (-D). Only a ref changes, never the folder's files, so no hold (like fetch);
+// git itself refuses a branch checked out in another worktree.
+func (s *Server) deleteBranch(w http.ResponseWriter, r *http.Request, ctx context.Context, p store.Project, f store.Folder, st devstate.GitState) {
+	var body struct {
+		Branch string `json:"branch"`
+		Force  bool   `json:"force"`
+	}
+	if err := decode(r, &body); err != nil {
+		fail(w, err)
+		return
+	}
+	bs, err := devstate.Branches(ctx, f.Path, st.Base)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	i := slices.IndexFunc(bs, func(b devstate.Branch) bool { return b.Name == body.Branch })
+	if !devstate.ValidName(body.Branch) || i < 0 {
+		fail(w, badRequest("unknown branch"))
+		return
+	}
+	if bs[i].Current {
+		fail(w, badRequest("you are on "+body.Branch+": switch to another branch first"))
+		return
+	}
+	flag := "-d"
+	if body.Force {
+		flag = "-D"
+	}
+	args := []string{"branch", flag, body.Branch}
+	out, err := devstate.GitOutput(ctx, f.Path, gitActionTimeout, args...)
+	if err != nil && !body.Force && strings.Contains(out, "not fully merged") {
+		log.Printf("devstate: project %d folder %s: %s not merged, not deleted", p.ID, f.Name, body.Branch)
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "notMerged": true, "output": tail4K(out)})
+		return
+	}
+	s.actionDone(w, p, f, "git", args, out, err)
 }
