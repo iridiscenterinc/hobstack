@@ -249,7 +249,7 @@ function gitPanel(ctx) {
     const pid = projectId;
 
     const head = el("div", { class: "devbar-panel-head" },
-      devIcon("branch"), el("strong", { class: "devbar-mono" }, st.branch),
+      devIcon("branch"), el("strong", { class: "devbar-mono", title: st.branch }, st.branch),
       st.base && st.base !== st.branch ? el("span", { class: "devbar-muted" }, `from ${st.base}`) : null,
       el("span", { class: "grow" }),
       el("span", { class: "devbar-muted" }, st.worktree || ""));
@@ -289,7 +289,7 @@ function gitPanel(ctx) {
       title: b.current ? `${b.name}: the current branch` : tip(`Switch to ${b.name}`),
       onclick: b.current ? null : (e) => { if (e.target.closest("a")) return; switchTo(b.name, { branch: b.name }, `Switched to ${b.name}`,
         `Switch to ${b.name}? The folder's files change to that branch.`, "Switch"); } },
-      el("span", { class: "devbar-mono devbar-bname" }, b.name),
+      el("span", { class: "devbar-mono devbar-bname", title: b.name }, b.name),
       el("span", { class: "devbar-counts" }, arrows(b.ahead, b.behind), " ",
         el("span", { class: "devbar-muted" }, b.vsUpstream ? b.upstream : (b.current || b.name !== st.base ? st.base || "" : ""))),
       el("span", { class: "devbar-who" }, b.agent ? `${b.agent}, ${ago(b.last)}` : ""),
@@ -309,7 +309,7 @@ function gitPanel(ctx) {
           `Check out ${b.name}? It becomes a local branch tracking the remote one, and the folder's files change to it.`, "Check out"));
       return el(here ? "div" : "button", { type: here ? null : "button", class: "devbar-branch-row devbar-remote-row" + (here ? " current" : " pick"),
         disabled: !here && off ? true : null, title: here ? `${b.name}: the current branch's remote` : tip(b.local ? `Switch to ${b.local}` : `Check out ${b.name}`), onclick },
-        el("span", { class: "devbar-mono devbar-bname" }, b.name),
+        el("span", { class: "devbar-mono devbar-bname", title: b.name }, b.name),
         el("span", { class: "devbar-counts" }, arrows(b.ahead, b.behind), " ", el("span", { class: "devbar-muted" }, st.base || "")),
         el("span", { class: "devbar-who" }, b.author ? `${b.author}, ${ago(b.when)}` : ""),
         el("span", { class: "devbar-local" + (b.local ? "" : " none") }, what));
