@@ -17,7 +17,7 @@ func TestFindComposeFiles(t *testing.T) {
 	write(t, dir, "tools/mail/compose.yml", "# Mail catcher\nservices:\n  mail:\n    image: m\n")
 	write(t, dir, "node_modules/x/compose.yml", "services: {}\n")
 	write(t, dir, ".hidden/compose.yml", "services: {}\n")
-	write(t, dir, "a/b/c/d/compose.yml", "services: {}\n") // depth 4
+	write(t, dir, "a/b/c/d/e/f/compose.yml", "services: {}\n") // 6 folders down: past stackMaxDepth
 	write(t, dir, "notes.yml", "x: 1\n")
 	got := FindComposeFiles(dir)
 	want := []ComposeFile{
@@ -33,6 +33,42 @@ func TestFindComposeFiles(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("[%d] = %+v, want %+v", i, got[i], want[i])
 		}
+	}
+}
+
+// No compose file in the folder itself: the nearest subfolder with one is the main project (its base and overrides,
+// paths from the folder), chosen by default; the other subfolders' files stay separate stacks.
+func TestFindComposeFilesInSubfolder(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "README.md", "x\n")
+	write(t, dir, "platform/docker-compose.yml", "services:\n  app:\n    image: x\n")
+	write(t, dir, "platform/docker-compose.override.yml", "services: {}\n")
+	write(t, dir, "platform/docker-compose-prod.yml", "services: {}\n")
+	write(t, dir, "tools/mail/compose.yml", "services: {}\n")
+	write(t, dir, "deep/a/b/c/compose.yml", "services: {}\n") // depth 5: still found
+	got := FindComposeFiles(dir)
+	want := []ComposeFile{
+		{Path: "platform/docker-compose.yml", Kind: "base"},
+		{Path: "platform/docker-compose-prod.yml", Kind: "override"},
+		{Path: "platform/docker-compose.override.yml", Kind: "override"},
+		{Path: "deep/a/b/c/compose.yml", Kind: "stack"},
+		{Path: "tools/mail/compose.yml", Kind: "stack"},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %+v", got)
+	}
+	if s := DefaultSelection(dir, got, nil); strings.Join(s.Files, ",") != "platform/docker-compose.yml,platform/docker-compose.override.yml" {
+		t.Fatalf("default = %+v", s)
+	}
+	if parts := Parts(dir, Selection{Files: []string{"platform/docker-compose.yml", "tools/mail/compose.yml"}}); len(parts) != 2 ||
+		strings.Join(parts[0].Files, ",") != "platform/docker-compose.yml" {
+		t.Fatalf("parts = %+v", parts)
+	}
+	// only a deeper folder has one: that is the main project
+	dir2 := t.TempDir()
+	write(t, dir2, "apps/web/docker/compose.yaml", "services: {}\n")
+	if got := FindComposeFiles(dir2); len(got) != 1 || got[0] != (ComposeFile{Path: "apps/web/docker/compose.yaml", Kind: "base"}) {
+		t.Fatalf("deep = %+v", got)
 	}
 }
 

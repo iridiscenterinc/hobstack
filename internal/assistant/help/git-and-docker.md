@@ -36,7 +36,8 @@ With several folders, each folder has its own segment, labeled with the folder's
 ## What starts (the profile picker)
 - PROFILE: your saved profiles and Default (HobStack's proposal: the compose project already running, else the base file with its own
   override). FILES: the folder's compose files, marked base, override or separate stack (a separate stack starts as its own compose
-  project). COMPOSE PROFILES (when the files define any). SERVICES: the services of the ticked files, each with the files that define it.
+  project). When the folder itself has no compose file, the nearest subfolder that has one (e.g. `docker/` or `platform/`) holds
+  the base and overrides; subfolders are searched up to 5 levels down (not node_modules, vendor or hidden folders). COMPOSE PROFILES (when the files define any). SERVICES: the services of the ticked files, each with the files that define it.
 - COMMAND THAT RUNS shows the exact `docker compose` command. **Save as profile** (a name; it becomes active), **Stop unchecked**,
   **Start N services**. "modified, unsaved" when the ticks differ from the saved profile; `Save "<name>"` updates it.
 - **Agents start this same profile**: agents get the profile's start / stop commands in their turn while it is active.

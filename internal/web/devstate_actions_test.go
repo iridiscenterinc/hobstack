@@ -385,15 +385,20 @@ func TestStackKeptApart(t *testing.T) {
 
 // Start with nothing to start (the folder has only a separate stack, which Default does not pick) is refused, not
 // reported as done.
+// A folder with no compose file has nothing to start; one whose compose setup sits in a subfolder starts that.
 func TestDockerUpNothingToStart(t *testing.T) {
 	e := setup(t)
 	fakeDocker(t, fakeConfig, fakePS)
+	p := e.createProject(t, t.TempDir())
+	if code, _ := e.action(t, dockerPath(p, "up"), map[string]any{}); code != http.StatusBadRequest {
+		t.Fatalf("up with nothing: %d", code)
+	}
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "infra"), 0o755)
 	os.WriteFile(filepath.Join(dir, "infra", "compose.yml"), []byte("services:\n  jaeger:\n    image: j\n"), 0o644)
-	p := e.createProject(t, dir)
-	if code, _ := e.action(t, dockerPath(p, "up"), map[string]any{}); code != http.StatusBadRequest {
-		t.Fatalf("up with nothing: %d", code)
+	p2 := e.createProject(t, dir)
+	if code, r := e.action(t, dockerPath(p2, "up"), map[string]any{}); code != http.StatusOK || !r.OK {
+		t.Fatalf("up with infra/compose.yml: %d %+v", code, r)
 	}
 }
 

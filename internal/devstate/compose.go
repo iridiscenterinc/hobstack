@@ -23,7 +23,7 @@ const (
 	InfoTimeout   = 2 * time.Second
 	ReadTimeout   = time.Minute // config, ps, logs, stop, restart
 	UpTimeout     = 2 * time.Minute
-	stackMaxDepth = 3
+	stackMaxDepth = 5
 )
 
 // ComposeFile is a compose file found in the folder. Kind: base (compose.y(a)ml / docker-compose.y(a)ml at the
@@ -109,44 +109,72 @@ var (
 )
 
 // FindComposeFiles lists the folder's compose files: base first, then overrides, then separate stacks (each group
-// by path).
+// by path). The base and overrides are the folder's own; when it has none, the nearest subfolder that has some
+// (fewest levels down, then by path) holds them, as "platform/docker-compose.yml": the compose setup often lives in
+// a subfolder of the project. Compose files in the other subfolders are separate stacks.
 func FindComposeFiles(dir string) []ComposeFile {
 	var out []ComposeFile
-	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
-		n := e.Name()
-		if e.IsDir() || !e.Type().IsRegular() && e.Type()&os.ModeSymlink == 0 {
-			continue
+	// home: the folder of the main compose project, relative to dir ("" = dir itself)
+	home, found := "", false
+	// the home: breadth first, so the shallowest folder with a base or an override wins (ReadDir sorts by name)
+	queue := []string{""}
+	for len(queue) > 0 && !found {
+		next := []string{}
+		for _, rel := range queue {
+			es, _ := os.ReadDir(filepath.Join(dir, filepath.FromSlash(rel)))
+			if !found {
+				for _, e := range es {
+					if isComposeFile(e) && (baseNames[e.Name()] || overrideRe.MatchString(e.Name())) {
+						home, found = rel, true
+						break
+					}
+				}
+			}
+			if rel != "" && strings.Count(rel, "/")+1 >= stackMaxDepth { // a folder stackMaxDepth levels down: no deeper
+				continue
+			}
+			for _, e := range es {
+				if n := e.Name(); e.IsDir() && !strings.HasPrefix(n, ".") && !skipDirs[n] {
+					next = append(next, joinRel(rel, n))
+				}
+			}
 		}
-		switch {
-		case baseNames[n]:
-			out = append(out, ComposeFile{Path: n, Kind: "base"})
-		case overrideRe.MatchString(n):
-			out = append(out, ComposeFile{Path: n, Kind: "override"})
+		queue = next
+	}
+	if found {
+		es, _ := os.ReadDir(filepath.Join(dir, filepath.FromSlash(home)))
+		for _, e := range es {
+			if !isComposeFile(e) {
+				continue
+			}
+			switch n := e.Name(); {
+			case baseNames[n]:
+				out = append(out, ComposeFile{Path: joinRel(home, n), Kind: "base"})
+			case overrideRe.MatchString(n):
+				out = append(out, ComposeFile{Path: joinRel(home, n), Kind: "override"})
+			}
 		}
 	}
-	var walk func(abs, rel string, depth int)
-	walk = func(abs, rel string, depth int) {
+	// the separate stacks: a base file in any subfolder other than the home, at most stackMaxDepth levels down
+	var stacks func(abs, rel string, depth int)
+	stacks = func(abs, rel string, depth int) {
 		if depth > stackMaxDepth {
 			return
 		}
 		es, _ := os.ReadDir(abs)
 		for _, e := range es {
 			n := e.Name()
-			r := n
-			if rel != "" {
-				r = rel + "/" + n
-			}
+			r := joinRel(rel, n)
 			if e.IsDir() {
 				if !strings.HasPrefix(n, ".") && !skipDirs[n] {
-					walk(filepath.Join(abs, n), r, depth+1)
+					stacks(filepath.Join(abs, n), r, depth+1)
 				}
-			} else if depth > 0 && baseNames[n] {
+			} else if depth > 0 && baseNames[n] && !(found && rel == home) {
 				out = append(out, ComposeFile{Path: r, Kind: "stack"})
 			}
 		}
 	}
-	walk(dir, "", 0)
+	stacks(dir, "", 0)
 	rank := map[string]int{"base": 0, "override": 1, "stack": 2}
 	sort.SliceStable(out, func(i, j int) bool {
 		if rank[out[i].Kind] != rank[out[j].Kind] {
@@ -158,6 +186,19 @@ func FindComposeFiles(dir string) []ComposeFile {
 		out[i].Desc = topComment(filepath.Join(dir, filepath.FromSlash(out[i].Path)))
 	}
 	return out
+}
+
+// isComposeFile: a regular file or a link (not a folder).
+func isComposeFile(e os.DirEntry) bool {
+	return !e.IsDir() && (e.Type().IsRegular() || e.Type()&os.ModeSymlink != 0)
+}
+
+// joinRel joins a slash path relative to the folder and a name.
+func joinRel(rel, name string) string {
+	if rel == "" {
+		return name
+	}
+	return rel + "/" + name
 }
 
 // topComment: the text of the file's first line when it is a "# " comment, max 80 characters.
