@@ -25,6 +25,9 @@ With several folders, each folder has its own segment, labeled with the folder's
 - HobStack fetches by itself in the background when the last fetch is over 10 minutes old.
 
 ## Docker panel
+- **OPEN IN BROWSER** at the top lists the running web services with their address (e.g. "web localhost:8080"): a click opens the
+  page in the browser. A service counts as web when its image is a web server (nginx, Caddy, Apache / httpd, Traefik, FrankenPHP...),
+  or when its container port is 80, 443, 8080 or 8443 (443 / 8443 open as https). Those ports in the PORT column are links too.
 - The daemon state, **Profile: <name>** (opens the picker), the services with port, status, since and **Logs** (the last 200 lines,
   Refresh, Copy).
 - A stopped service shows its last log line; the buttons: **Start <service>**, **Restart all**, **Ask <agent> to fix it** (puts the

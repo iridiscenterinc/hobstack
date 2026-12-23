@@ -27,6 +27,15 @@ export function askAgents(project, folderId) {
   return out.length ? out : agents.slice(0, 1);
 }
 
+// portCells: the published ports; a running web service's are links to its page.
+function portCells(s, up) {
+  const ports = s.ports ? s.ports.split(", ") : [];
+  const web = new Map(up ? (s.web || []).map((w) => [String(w.port), w.url]) : []);
+  return ports.flatMap((p, i) => [i ? " " : null, web.has(p)
+    ? el("a", { class: "devbar-port-link", href: web.get(p), target: "_blank", rel: "noopener", title: `Open ${web.get(p)}` }, p)
+    : p]).filter((x) => x !== null);
+}
+
 export function dockerPanel(ctx) {
   const { projectId, folderId, node } = ctx;
   const base = `/api/projects/${projectId}/docker/${folderId}`;
@@ -93,11 +102,19 @@ export function dockerPanel(ctx) {
       const stopped = s.state === "exited" || s.state === "dead";
       return el("div", { class: "devbar-svc-row" },
         el("span", { class: "devbar-svc-name devbar-mono" }, el("span", { class: "devbar-dot " + (up ? "ok" : stopped ? "bad" : "idle") }), s.name),
-        el("span", { class: "devbar-mono devbar-muted" }, s.ports ? s.ports.split(", ").join(" ") : ""),
+        el("span", { class: "devbar-mono devbar-muted devbar-ports" }, portCells(s, up)),
         el("span", { class: up ? "devbar-ok" : stopped ? "devbar-bad" : "devbar-muted" }, serviceStatus(s)),
         el("span", { class: "devbar-muted" }, up ? duration(s.since) : ago(s.since)),
         s.state ? el("button", { type: "button", class: "btn small", onclick: () => openLogs(s.name) }, "Logs") : el("span"));
     });
+
+    // the running web services' pages, one click to the browser
+    const links = services.filter((s) => s.state === "running").flatMap((s) => (s.web || []).map((w) => ({ service: s.name, ...w })));
+    const webBox = links.length ? el("div", { class: "devbar-web" },
+      el("span", { class: "devbar-label devbar-web-label" }, "OPEN IN BROWSER"),
+      links.map((w) => el("a", { class: "devbar-web-link", href: w.url, target: "_blank", rel: "noopener", title: `Open ${w.url}` },
+        el("span", { class: "devbar-dot ok" }), el("span", {}, w.service), el("span", { class: "devbar-mono" }, w.url.replace(/^https?:\/\//, "")),
+        devIcon("external")))) : null;
 
     const last = data.lastLine;
     const stoppedBox = last ? el("div", { class: "devbar-stopped" },
@@ -119,6 +136,7 @@ export function dockerPanel(ctx) {
 
     node.replaceChildren(...[
       head,
+      webBox,
       data.error ? el("div", { class: "devbar-stopped" }, el("div", { class: "devbar-stopped-title" }, "docker compose says"),
         el("div", { class: "devbar-mono" }, data.error)) : null,
       services.length ? el("div", { class: "devbar-svc" },

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -51,8 +52,47 @@ type Service struct {
 	ExitCode  int       `json:"exitCode"`
 	Ports     string    `json:"ports"` // published host ports, "8001, 5432"
 	Image     string    `json:"image"`
+	Web       []WebLink `json:"web,omitempty"` // the published ports that serve a web page (from ps), to open in the browser
 	Profiles  []string  `json:"profiles"`
 	Since     time.Time `json:"since"` // started (running) or finished (stopped); zero = unknown
+}
+
+// WebLink is a published port of a web service: URL = http(s)://<host>:<port>.
+type WebLink struct {
+	Port  int    `json:"port"`
+	HTTPS bool   `json:"https"`
+	URL   string `json:"url"`
+}
+
+// webImages: images that are web servers (matched anywhere in the image name, so php:8.3-apache counts too): every
+// published tcp port of theirs is a page. Other images count only on the container ports in webTargets.
+var webImages = []string{"nginx", "caddy", "httpd", "apache", "traefik", "openresty", "lighttpd", "haproxy", "frankenphp"}
+
+var webTargets = map[int]bool{80: true, 443: true, 8080: true, 8443: true}
+
+// webLink: the page behind a published port, or false. The host is localhost unless the port is bound to one
+// address; container port 443 / 8443 is https.
+func webLink(image, bind, proto string, target, published int) (WebLink, bool) {
+	if published <= 0 || (proto != "" && proto != "tcp") {
+		return WebLink{}, false
+	}
+	img := strings.ToLower(image)
+	if !webTargets[target] && !slices.ContainsFunc(webImages, func(w string) bool { return strings.Contains(img, w) }) {
+		return WebLink{}, false
+	}
+	host := "localhost"
+	if bind != "" && bind != "0.0.0.0" && bind != "::" {
+		host = bind
+		if strings.Contains(host, ":") {
+			host = "[" + host + "]"
+		}
+	}
+	https := target == 443 || target == 8443
+	scheme := "http"
+	if https {
+		scheme = "https"
+	}
+	return WebLink{Port: published, HTTPS: https, URL: scheme + "://" + host + ":" + strconv.Itoa(published)}, true
 }
 
 // DockerState is the daemon's state: running | down | missing | compose_v1 (no compose v2).
@@ -481,7 +521,10 @@ func ComposePS(ctx context.Context, dir, project string) ([]Service, error) {
 // ParsePS reads `docker compose ps --format json`: one JSON array (older compose) or one object per line.
 func ParsePS(out []byte) ([]Service, error) {
 	type pub struct {
+		URL           string
+		TargetPort    int
 		PublishedPort int
+		Protocol      string
 	}
 	type row struct {
 		Name, Service, State, Status, Image string
@@ -512,15 +555,20 @@ func ParsePS(out []byte) ([]Service, error) {
 	svcs := []Service{}
 	for _, r := range rows {
 		var ports []string
-		seen := map[int]bool{}
+		var web []WebLink
+		seen, seenWeb := map[int]bool{}, map[int]bool{}
 		for _, p := range r.Publishers {
 			if p.PublishedPort > 0 && !seen[p.PublishedPort] {
 				seen[p.PublishedPort] = true
 				ports = append(ports, strconv.Itoa(p.PublishedPort))
 			}
+			if w, ok := webLink(r.Image, p.URL, p.Protocol, p.TargetPort, p.PublishedPort); ok && !seenWeb[w.Port] {
+				seenWeb[w.Port] = true // 0.0.0.0 and :: publish the same port twice
+				web = append(web, w)
+			}
 		}
 		svcs = append(svcs, Service{Name: r.Service, Container: r.Name, State: r.State, Status: r.Status, ExitCode: r.ExitCode,
-			Image: r.Image, Ports: strings.Join(ports, ", "), Profiles: []string{}})
+			Image: r.Image, Ports: strings.Join(ports, ", "), Web: web, Profiles: []string{}})
 	}
 	return svcs, nil
 }

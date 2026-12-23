@@ -3,6 +3,7 @@ package devstate
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -203,5 +204,37 @@ func TestRunningFiles(t *testing.T) {
 	got := runningFiles(dir, []byte(out))
 	if strings.Join(got, ",") != "docker-compose-dev.yml" {
 		t.Fatalf("got %v", got)
+	}
+}
+
+func TestParsePSWebLinks(t *testing.T) {
+	out := `{"Image":"nginx:1.27-alpine","Name":"x-web-1","Publishers":[{"URL":"0.0.0.0","TargetPort":80,"PublishedPort":8080,"Protocol":"tcp"},{"URL":"::","TargetPort":80,"PublishedPort":8080,"Protocol":"tcp"},{"URL":"0.0.0.0","TargetPort":443,"PublishedPort":8443,"Protocol":"tcp"}],"Service":"web","State":"running"}
+{"Image":"reports-container","Name":"x-app-1","Publishers":[{"URL":"127.0.0.1","TargetPort":80,"PublishedPort":8001,"Protocol":"tcp"}],"Service":"app","State":"running"}
+{"Image":"postgres:16","Name":"x-db-1","Publishers":[{"URL":"0.0.0.0","TargetPort":5432,"PublishedPort":5432,"Protocol":"tcp"}],"Service":"db","State":"running"}
+{"Image":"dunglas/frankenphp","Name":"x-php-1","Publishers":[{"URL":"0.0.0.0","TargetPort":9000,"PublishedPort":9000,"Protocol":"tcp"},{"URL":"0.0.0.0","TargetPort":53,"PublishedPort":5353,"Protocol":"udp"}],"Service":"php","State":"running"}
+{"Image":"caddy","Name":"x-proxy-1","Publishers":[{"URL":"","TargetPort":80,"PublishedPort":0,"Protocol":"tcp"}],"Service":"proxy","State":"running"}
+`
+	got, err := ParsePS([]byte(out))
+	if err != nil || len(got) != 5 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	urls := func(s Service) []string {
+		var u []string
+		for _, w := range s.Web {
+			u = append(u, w.URL)
+		}
+		return u
+	}
+	want := map[string][]string{
+		"web":   {"http://localhost:8080", "https://localhost:8443"}, // a web server image: every tcp port, 443 = https
+		"app":   {"http://127.0.0.1:8001"},                           // any image serving on container port 80
+		"db":    nil,                                                 // not web
+		"php":   {"http://localhost:9000"},                           // frankenphp is a web server; udp skipped
+		"proxy": nil,                                                 // nothing published
+	}
+	for _, s := range got {
+		if g := urls(s); !slices.Equal(g, want[s.Name]) {
+			t.Errorf("%s: %v, want %v", s.Name, g, want[s.Name])
+		}
 	}
 }

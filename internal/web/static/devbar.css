@@ -176,3 +176,14 @@ button.devbar-branch-row:disabled { cursor: not-allowed; opacity: .6; }
 .devbar-remote-row { grid-template-columns: minmax(0, 1.6fr) 110px minmax(0, 1fr) auto; }
 .devbar-local { font-size: 11.5px; color: var(--soft); white-space: nowrap; }
 .devbar-local.none { color: var(--muted); font-style: italic; }
+
+/* the running web services' pages (Docker panel): one click opens the browser */
+.devbar-web { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.devbar-web-label { padding: 0 4px 0 0; }
+.devbar-web-link { display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px;
+  color: var(--text); background: var(--card); font-size: 12.5px; text-decoration: none; }
+.devbar-web-link:hover { border-color: color-mix(in srgb, var(--green) 55%, transparent); }
+.devbar-web-link .devbar-mono { color: var(--soft); }
+.devbar-web-link .devbar-icon { width: 12px; height: 12px; color: var(--muted); }
+.devbar-port-link { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+.devbar-port-link:hover { color: var(--green); }

@@ -17,6 +17,7 @@ const ICONS = {
   pull: ["M8 2.5v8.5", "M4.5 7.5L8 11l3.5-3.5", "M3 13.5h10"],
   push: ["M8 13.5V5", "M4.5 8.5L8 5l3.5 3.5", "M3 2.5h10"],
   chevron: ["M4.5 6.5L8 10l3.5-3.5"],
+  external: ["M9 3h4v4", "M13 3L7.5 8.5", "M11.5 9.5V13h-8.5V4.5H6.5"],
   trash: ["M3 4.5h10", "M6.5 4.5V3h3v1.5", "M4.5 4.5l.6 8.5h5.8l.6-8.5", "M7 7v3.8", "M9 7v3.8"],
 };
 export function devIcon(kind, cls = "devbar-icon") {
