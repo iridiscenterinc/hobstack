@@ -712,6 +712,9 @@ HOME=.demo/home on port 7788, a fake claude in fakebin/ that streams stream-json
 127.0.0.1:9, so there's no network. seed/ fills an empty DB through internal/store (`run.sh reset|stop|status`). promo-kit/ has brand.md
 (palette, fonts, taglines, do-not list), flows.md (exact labels with file:line), 23 screenshots at 2x, 7 MP4s and the logos. Nothing
 changed in internal/ or cmd/; the only repo change is the /.demo/ line in .gitignore.
+Done (linked-projects demo shots, W-191 from Hobstack Landing): .demo/linked/ is a second isolated demo (own HOME, port 7789, built from tag
+v1.7.1): Storefront linked with Mobile App, Payments API and Marketing Site. Its README has the steps to recreate the three PNGs in
+screenshots/linked-projects/. The task window names the linked project and W-N; the linked T-N shows only in the board tag.
 Done (commands Claude Code cannot verify): with Bash allowed, claude still refuses (dontAsk = denied) a command it cannot
 check, e.g. `rm` in the same command as `bash -c` / `$(...)` (verified with claude 2.1.332; each part alone passes, and with no deny
 rules too). For an agent with Shell, a Bash denial that no command rule and no fixed deny explains (team.recordDenials) no longer
@@ -854,6 +857,11 @@ Done (agent names in bold): on a project's pages every name of one of its agents
 in the modal, and the Needs you texts (questions, agent / MCP / project requests, fill-ins). md.js setAgentNames (set by workspace.js
 renderAll, cleared by app.js off project pages) + agentText (<strong class="agent-mention">); the matching is in agent-mention-logic.js
 (tested: exact case, whole words with Unicode letters, longest name first, "You" skipped). Not inside `code` or code blocks.
+Project names link to the project: in markdown (md.js plain) and the user's messages (userText), not in agentText's other callers
+(titles on draggable cards, Needs you lines), the name of another project (exact case, whole words, 3+ characters; agent-mention-logic.js
+projectMentions, tested) becomes <a class="project-mention" href="#/p/<id>">, on any page (Kai's panel too); the list is
+project-cache.js cachedProjects (kept loaded by the project tabs), the project on screen is skipped, the regex is rebuilt only when the
+list or the current project changes (md.js projectRe).
 Done (mods, spec in docs/superpowers/specs/2026-12-09-hobstack-mods-design.md, contract in docs/mods.md): a mod is a folder of trusted JS (mod.json
 schema 1 + main.js exporting activate(hs), optional style.css / README / preview) that adds features to the web UI. Package internal/mods
 (manifest.go: Parse is the only validator, permissions exec / network / data / notify / clipboard as a disclosure and not a sandbox, places

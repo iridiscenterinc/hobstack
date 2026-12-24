@@ -27,3 +27,16 @@ export function splitMentions(text, re) {
   if (last < text.length) out.push(text.slice(last));
   return out;
 }
+
+// projectMentions: the regex and the name -> id map for the projects named in texts (the chats link them to the project).
+// Exact case and whole words like the agents; names under 3 characters are left out (too easy to hit by chance);
+// exceptId (the project on screen) is not linked. null when no project can be named.
+export function projectMentions(projects, exceptId) {
+  const byName = new Map();
+  for (const p of projects || []) {
+    const name = String(p?.name || "").trim();
+    if (name.length >= 3 && p.id !== exceptId && !byName.has(name)) byName.set(name, p.id);
+  }
+  const re = mentionRegex([...byName.keys()]);
+  return re ? { re, byName } : null;
+}

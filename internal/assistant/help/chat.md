@@ -25,6 +25,8 @@ dropdown to switch to another agent. Pressing Enter on ⌘K with no match sends 
 - Paths in messages become links when the file exists; code files open in the code explorer. A file an agent attached
   (the project's files, a task's files: named by its name, e.g. handoff.md) opens with its app (Markdown in your editor);
   ⌘-click shows it in Finder.
+- The name of another HobStack project in a message (written exactly, e.g. Billing Service) is a link: click it to open
+  that project. The project you are in is not linked. This also works in reports, descriptions and Kai's answers.
 - Questions an agent asks you are in Needs you, not in the chat.
 
 ## Common problems
