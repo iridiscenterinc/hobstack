@@ -328,6 +328,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/questions/{id}/dismiss", s.dismissQuestion)
 	mux.HandleFunc("POST /api/access/{id}/dismiss", s.dismissAccess)
 	mux.HandleFunc("POST /api/access/{id}/enable-packages", s.enablePackages)
+	mux.HandleFunc("POST /api/access/{id}/enable-web", s.enableWeb)
+	mux.HandleFunc("POST /api/access/{id}/allow-web-task", s.allowWebTask)
 	mux.HandleFunc("POST /api/access/{id}/install-skill", s.installSkillAccess)
 	mux.HandleFunc("GET /api/settings/commands", s.getGlobalCommands)
 	mux.HandleFunc("PUT /api/settings/commands", s.putGlobalCommands)

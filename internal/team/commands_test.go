@@ -518,3 +518,63 @@ func TestEnableWriteWakesAgent(t *testing.T) {
 		t.Fatal("Rook was not woken")
 	}
 }
+
+// Allow web on T-N: WebFetch / WebSearch only in the task's runs; the agent's tools stay as they were
+func TestAllowWebForTask(t *testing.T) {
+	f := setup(t)
+	f.rook.Tools = []string{"git"}
+	f.st.UpdateAgent(f.rook)
+	task := f.task(t, "Docs", f.rook, store.StatusInProgress)
+	f.st.RecordAccessDenial(f.p.ID, f.rook.ID, &task.ID, "WebFetch", "https://x.dev", "")
+	f.st.RecordAccessDenial(f.p.ID, f.rook.ID, &task.ID, "WebSearch", "go 1.26", "")
+	f.st.RecordAccessDenial(f.p.ID, f.rook.ID, nil, "WebFetch", "https://y.dev", "")
+	f.st.RecordCommandRequest(f.p.ID, f.rook.ID, &task.ID, "make build", "make build")
+	reqs, _ := f.st.ListOpenAccessRequests(f.p.ID)
+	byTool := map[string]store.AccessRequest{}
+	for _, r := range reqs {
+		key := r.Tool
+		if r.TaskID == nil {
+			key += "-chat"
+		}
+		byTool[key] = r
+	}
+	if err := f.tm.AllowWebForTask(byTool["Bash"].ID); !errors.Is(err, ErrNotToolRequest) {
+		t.Fatalf("a command: %v", err)
+	}
+	if err := f.tm.AllowWebForTask(byTool["WebFetch"].ID); err != nil {
+		t.Fatal(err)
+	}
+	open, _ := f.st.ListOpenAccessRequests(f.p.ID)
+	if len(open) != 2 {
+		t.Fatalf("the chat WebFetch and the command stay: %+v", open)
+	}
+	got, _ := f.st.GetAgent(f.rook.ID)
+	if slices.Contains(got.Tools, "web") {
+		t.Fatalf("web ticked on the agent: %v", got.Tools)
+	}
+	if g, _ := f.st.ToolGrants(f.rook.ID, task.ID); !slices.Equal(g, []string{"web"}) {
+		t.Fatalf("tool grants = %v", g)
+	}
+	if g, _ := f.st.CommandGrants(f.rook.ID, task.ID); len(g) != 0 {
+		t.Fatalf("command grants = %v", g)
+	}
+	if !f.hasMessage(f.rook.ID, "You may now use WebFetch and WebSearch on T-") {
+		t.Fatal("Rook was not woken")
+	}
+	f.wantStatus(t, task.Number, store.StatusQueued)
+	if err := f.tm.Reconcile(f.p.ID); err != nil {
+		t.Fatal(err)
+	}
+	settings := argAfter(f.fs.last(t, f.rook).Args, "--settings")
+	if !strings.Contains(settings, `"WebFetch"`) || strings.Contains(settings, "tool:web") {
+		t.Fatalf("settings = %s", settings)
+	}
+	// for the agent: ticked for good, its other web cards close
+	if err := f.tm.EnableTool(byTool["WebFetch-chat"].ID, "web"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = f.st.GetAgent(f.rook.ID)
+	if !slices.Contains(got.Tools, "web") {
+		t.Fatalf("%v", got.Tools)
+	}
+}

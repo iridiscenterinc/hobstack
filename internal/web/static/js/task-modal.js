@@ -308,8 +308,9 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
         onDone: () => load(),
       })] : []));
     }
-    const needs = t.status === "archived" ? [] : (project.access || []).filter((r) => r.taskId === t.id && r.kind === "blocked");
-    const needKey = JSON.stringify(needs.map((r) => [r.id, r.updatedAt, r.reason]));
+    const needs = t.status === "archived" ? [] : (project.access || []).filter((r) => r.taskId === t.id);
+    // every access request of the task (web, commands, blocked, skills...) is decided right here, as in Needs you
+    const needKey = JSON.stringify(needs.map((r) => [r.id, r.updatedAt, r.reason, r.count]));
     if (needKey !== blockedKey) {
       blockedKey = needKey;
       blockedSlot.replaceChildren(...needs.map((r) => accessBox(r, {

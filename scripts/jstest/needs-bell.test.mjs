@@ -33,6 +33,14 @@ test("package denial offers Allow package installs", () => {
   assert.deepEqual(paths(r), ["/api/access/5/enable-packages", "/api/access/5/dismiss"]);
 });
 
+test("web denial offers Allow web on the task and for the agent", () => {
+  const [r] = needRows(proj(2, "Shop", { access: [{ id: 6, agentName: "Atlas", tool: "WebFetch", taskId: 9, ref: "T-9", canAllowWeb: true }] }));
+  assert.deepEqual(paths(r), ["/api/access/6/allow-web-task", "/api/access/6/enable-web", "/api/access/6/dismiss"]);
+  assert.equal(r.actions[0].label, "Allow web on T-9");
+  const [c] = needRows(proj(2, "Shop", { access: [{ id: 7, agentName: "Atlas", tool: "WebFetch", canAllowWeb: true }] }));
+  assert.equal(c.actions[0].label, "Allow web in chat");
+});
+
 test("MCP with secrets has no Install", () => {
   const [a] = needRows(proj(2, "Shop", { mcpRequests: [{ id: 3, agentName: "Atlas", name: "linear", secrets: [], command: "npx" }] }));
   assert.deepEqual(paths(a), ["/api/mcp-requests/3/install", "/api/mcp-requests/3/decline"]);

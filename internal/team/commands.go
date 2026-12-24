@@ -205,9 +205,63 @@ var writeTools = []string{"Edit", "Write", "MultiEdit", "NotebookEdit"}
 // IsWriteTool says whether a denied tool is one of the file-writing tools.
 func IsWriteTool(tool string) bool { return slices.Contains(writeTools, tool) }
 
-// EnableTool adds the tool ("shell", "packages" or "write") to the request's agent, closes the request and wakes it.
+// webTools: the tools that the agent's "web" tool allows.
+var webTools = []string{"WebFetch", "WebSearch"}
+
+// IsWebTool says whether a denied tool is WebFetch or WebSearch.
+func IsWebTool(tool string) bool { return slices.Contains(webTools, tool) }
+
+// AllowWebForTask gives the request's agent WebFetch / WebSearch only for its runs on the request's task
+// (no task: in this chat, until New chat), closes the agent's web requests there and wakes it.
+func (t *Team) AllowWebForTask(accessID int64) error {
+	t.work.Lock()
+	r, err := t.st.GetAccessRequest(accessID)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = store.ErrNotFound
+	}
+	if err != nil {
+		t.work.Unlock()
+		return err
+	}
+	if r.Dismissed {
+		t.work.Unlock()
+		return ErrRequestClosed
+	}
+	if !IsWebTool(r.Tool) || r.Kind != store.AccessTool {
+		t.work.Unlock()
+		return ErrNotToolRequest
+	}
+	where := "in this chat"
+	if r.TaskID != nil {
+		task, err := t.st.GetTask(*r.TaskID)
+		if err != nil {
+			t.work.Unlock()
+			return err
+		}
+		where = "on " + task.Ref()
+	}
+	if err := t.st.AddToolGrant(r.ProjectID, r.AgentID, r.TaskID, "web"); err != nil {
+		t.work.Unlock()
+		return err
+	}
+	if err := t.st.DismissToolRequestsOn(r.AgentID, r.TaskID, webTools); err != nil {
+		t.work.Unlock()
+		return err
+	}
+	msg := fmt.Sprintf("You may now use WebFetch and WebSearch %s (allowed by the user). Fetch the page again if you still need it.", where)
+	if err := t.wakeAgent(r, msg); err != nil {
+		t.work.Unlock()
+		return err
+	}
+	t.emit(r.ProjectID, "access", map[string]int64{"agentId": r.AgentID})
+	t.work.Unlock()
+	t.Kick(r.ProjectID)
+	return nil
+}
+
+// EnableTool adds the tool ("shell", "packages", "write" or "web") to the request's agent, closes the request and wakes it.
 // Shell: for a Bash tool request or a computed command; packages: only for a Bash tool request;
-// write: only for an Edit / Write / MultiEdit / NotebookEdit tool request.
+// write: only for an Edit / Write / MultiEdit / NotebookEdit tool request; web: only for a WebFetch / WebSearch one.
 func (t *Team) EnableTool(accessID int64, tool string) error {
 	t.work.Lock()
 	r, err := t.st.GetAccessRequest(accessID)
@@ -223,8 +277,11 @@ func (t *Team) EnableTool(accessID int64, tool string) error {
 		return ErrRequestClosed
 	}
 	wrongTool := r.Tool != "Bash" || r.Kind == store.AccessAsk || (tool == "packages" && r.Kind != store.AccessTool)
-	if tool == "write" {
+	switch tool {
+	case "write":
 		wrongTool = !IsWriteTool(r.Tool) || r.Kind != store.AccessTool
+	case "web":
+		wrongTool = !IsWebTool(r.Tool) || r.Kind != store.AccessTool
 	}
 	if wrongTool {
 		t.work.Unlock()
@@ -251,6 +308,8 @@ func (t *Team) EnableTool(accessID int64, tool string) error {
 	case "write":
 		// likewise the agent's other Write / Edit requests
 		dismiss = t.st.DismissToolRequests(r.AgentID, writeTools)
+	case "web":
+		dismiss = t.st.DismissToolRequests(r.AgentID, webTools)
 	}
 	if err := dismiss; err != nil {
 		t.work.Unlock()
@@ -262,6 +321,8 @@ func (t *Team) EnableTool(accessID int64, tool string) error {
 		msg = "You may now install packages (enabled by the user). Run your command again if you still need it."
 	case "write":
 		msg = "You may now create and edit files (enabled by the user). Do the change again if you still need it."
+	case "web":
+		msg = "You may now use WebFetch and WebSearch (enabled by the user). Fetch the page again if you still need it."
 	}
 	if err := t.wakeAgent(r, msg); err != nil {
 		t.work.Unlock()

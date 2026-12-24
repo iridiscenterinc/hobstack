@@ -301,6 +301,12 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 
 	runAgent := a // the run's permissions; the system prompt above comes from the full tools
 	runAgent.Tools = runTools
+	// tools granted from Needs you only for this task (or this chat): "Allow web on T-N"
+	if extra, err := t.st.ToolGrants(a.ID, taskID); err != nil {
+		log.Printf("agent %d: tool grants: %v", a.ID, err)
+	} else {
+		runAgent.Tools = plusTools(runTools, extra)
+	}
 	runAgent.SessionID = sessionID // args puts --resume with it (in brainstorming, the topic's session)
 	spec := runner.Spec{
 		ID:      runID,
@@ -999,4 +1005,15 @@ func firstLine(s string, max int) string {
 		}
 	}
 	return "(no error text)"
+}
+
+// plusTools returns tools plus the extra ones it lacks, as a new slice (tools is not changed).
+func plusTools(tools, extra []string) []string {
+	out := slices.Clone(tools)
+	for _, x := range extra {
+		if !slices.Contains(out, x) {
+			out = append(out, x)
+		}
+	}
+	return out
 }

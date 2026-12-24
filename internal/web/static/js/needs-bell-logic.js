@@ -31,6 +31,10 @@ function accessActions(r) {
     return out;
   }
   if (r.canEnablePackages) return [post("Allow package installs", `${base}/enable-packages`, true), post("Dismiss", `${base}/dismiss`)];
+  if (r.canAllowWeb) {
+    return [post(`Allow web ${r.taskId ? `on ${r.ref || "this task"}` : "in chat"}`, `${base}/allow-web-task`, true),
+      post("Allow for agent", `${base}/enable-web`), post("Dismiss", `${base}/dismiss`)];
+  }
   return [];
 }
 

@@ -105,7 +105,11 @@ out of the fixed deny (the command rules remain valid); their denials appear in 
 A package install inside a long chained command: the card's detail is the install itself (prompt.PackageCommand), not the
 command's first 120 characters, so the button appears. A Write / Edit / MultiEdit / NotebookEdit denial (inside the agent's folder)
 of an agent without "write" has "Allow writing files for <agent>" (POST /api/access/{id}/enable-write, team.EnableTool "write":
-closes the agent's other write cards and wakes it).
+closes the agent's other write cards and wakes it). A WebFetch / WebSearch denial of an agent without "web" (accessView.canAllowWeb) has
+"Allow web on T-N" (in chat: "in this chat"; POST /api/access/{id}/allow-web-task, team.AllowWebForTask: a tool grant, the command_grants
+row with prefix "tool:web" (store.AddToolGrant / ToolGrants; CommandGrants skips "tool:" rows), added to the run's tools only for that task
+or chat, the agent's web cards there closed) and "Allow web for <agent>" (POST .../enable-web, team.EnableTool "web"); both wake the agent. The task window (task-modal.js) shows every open access
+request of the task under the summary (not only need_command cards), decided there with the same buttons.
 Done (UI redesign after the mockups in ../screenshots): cool slate theme + Figtree font (static/fonts); top bar (ui.topbar)
 instead of the sidebar; Projects as a table; on a project the board is full width with "Needs you" as the first column, Done with "Show N more";
 the chat and the agent's details in a side panel that closes (state in localStorage "hobstack-drawer"); the task modal in

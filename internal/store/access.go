@@ -173,6 +173,17 @@ func (s *Store) DismissToolRequests(agentID int64, tools []string) error {
 	return nil
 }
 
+// DismissToolRequestsOn closes the agent's open tool requests for the tools on one task (taskID nil = chat).
+func (s *Store) DismissToolRequestsOn(agentID int64, taskID *int64, tools []string) error {
+	for _, tool := range tools {
+		if _, err := s.db.Exec(`UPDATE access_requests SET dismissed = 1 WHERE agent_id = ? AND task_id IS ? AND tool = ? AND kind = ? AND dismissed = 0`,
+			agentID, nullPtr(taskID), tool, AccessTool); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Store) DismissShellRequests(agentID int64) error {
 	_, err := s.db.Exec(`UPDATE access_requests SET dismissed = 1 WHERE agent_id = ? AND tool = 'Bash' AND kind IN (?, ?) AND dismissed = 0`,
 		agentID, AccessTool, AccessCommand)

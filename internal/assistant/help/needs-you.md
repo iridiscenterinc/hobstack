@@ -29,6 +29,11 @@ first, and the request's card is in Needs you.
   blocked", the task window shows the same card under the summary). Allow "<prefix>" on T-N lifts the block for that task
   only; Allow "<prefix>" in this project changes the rule; Keep blocked tells the agent to finish without it.
 - **Package installs**: Allow package installs for <agent>, Open <agent>, Dismiss.
+- **Web access** ("<agent> was denied WebFetch" or WebSearch, for an agent without the web tool): Allow web on T-N gives
+  WebFetch and WebSearch only for that task (in chat: Allow web in this chat, until New chat); Allow web for <agent> ticks
+  the web tool on the agent for good. Either one wakes the agent; Open <agent>, Dismiss.
+- Every approval tied to a task (web, commands, blocked commands, skills) also shows in that task's window, under the
+  summary, with the same buttons.
 - **A skill** the agent wanted: Add "<skill>" to this project.
 - **An MCP server** an agent asked for: the exact command or URL, optional keys, Install / Install without test / Decline.
   These always need you, even with Full autonomy.

@@ -4,7 +4,8 @@ import { stuckAge } from "./stuck.js";
 import { signInButton } from "./mcp-signin.js";
 
 // accessBox: a tool refused to an agent ("Beacon was denied Bash" + the command); a refused skill has "Add <skill> to this project".
-// Buttons: Allow package installs (only if r.canEnablePackages), Open <agent>, Dismiss.
+// Buttons: Allow package installs (only if r.canEnablePackages), Allow web on T-N / for <agent> (only if r.canAllowWeb),
+// Open <agent>, Dismiss.
 // A need_command card (r.kind "blocked"): the task cannot go on without a command on Block: Allow on T-N (lifts the
 // Block only there), Allow in this project, Keep blocked (the agent goes on without it).
 // With a prefix (r.kind "ask" or "command"): Allow "<prefix>" on T-N (or in this chat), Allow in this
@@ -99,6 +100,9 @@ export function accessBox(r, { agent, projectId, onDone, onOpen }) {
       el("span", { class: "stuck-age", "data-since": r.updatedAt }, stuckAge(r.updatedAt)), " ago"),
     el("div", { class: "actions" },
       r.canEnablePackages ? act(`Allow package installs for ${name}`, "btn small primary", `/api/access/${r.id}/enable-packages`) : null,
+      // web: on this task only (or this chat), or ticked on the agent for good
+      r.canAllowWeb ? act(`Allow web ${r.taskId ? `on ${r.ref || "this task"}` : "in this chat"}`, "btn small primary", `/api/access/${r.id}/allow-web-task`) : null,
+      r.canAllowWeb ? act(`Allow web for ${name}`, "btn small", `/api/access/${r.id}/enable-web`) : null,
       el("a", { class: "btn small", href, onclick: (e) => onOpen?.(href, e) }, `Open ${name}`),
       act("Dismiss", "btn small", `/api/access/${r.id}/dismiss`)));
 }
