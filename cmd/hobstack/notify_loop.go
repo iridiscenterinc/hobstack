@@ -33,6 +33,7 @@ func notifyLoop(ctx context.Context, src *web.Server, base string, open func(url
 			failed = true
 		case err == nil:
 			failed = false
+			setMenuState(buildMenu(snaps, base, time.Now()), open)
 			for _, n := range w.Observe(time.Now(), snaps, src.NotifySettings(), src.Viewing) {
 				u := notifyURL(base, n.ProjectID)
 				log.Printf("notification: %s · %s", n.Title, n.Body)

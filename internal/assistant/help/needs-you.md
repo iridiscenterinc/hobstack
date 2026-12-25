@@ -47,3 +47,6 @@ first, and the request's card is in Needs you.
 - Full autonomy (project Settings → Team) makes agents stop asking questions; access, MCP, hook and mod requests
   still come to you.
 - System notifications for new items: Settings → Notifications ("When something needs me").
+- On macOS the H in the menu bar shows ⚡N (agents working now) and !N (items waiting on you, every project). Its menu
+  lists RUNNING (project, T-N, title, how long) and WAITING ON YOU (newest first, red = blocked, stuck or a usage
+  limit); a click opens that task or project, "+N more" opens HobStack.

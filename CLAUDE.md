@@ -555,6 +555,13 @@ cmd/hobstack/notify_loop.go every 5 s (each notification in the log); macOS: UNU
 the project), otherwise osascript with no click; Windows: the icon's balloon (NIF_INFO, click NIN_BALLOONUSERCLICK); Linux: notify-send
 (--action --wait, not on old versions). Click = openUI on url#/p/<id>; an already open window moves to the hash (windowHash).
 UNUserNotificationCenter and the Windows balloon not yet tested (verified on macOS only the osascript path).
+Done (menu bar status, short design in docs/superpowers/specs/2026-12-25-hobstack-menubar-status-design.md): on macOS the status item shows the H
+plus ⚡N (active runs) and !N (the Needs you items of every project, as the notifications count them; zero counts hidden), and its menu lists RUNNING
+(one row per active run: "<project>  T-N  <title>" or "<agent> · chat / brainstorm", the run's age) and WAITING ON YOU (the notification lines,
+newest first, no time last; red = Item.Urgent: stuck, blocked command, failed account, usage limit), 8 rows each then "+N more" (opens HobStack),
+then Open / Quit. A row opens #/p/<pid>/tasks/<id> or #/p/<pid>. The notification loop builds it every 5 s from the same snapshots:
+notify.Item has TaskID / At / Urgent, notify.Snapshot has Running (team.ActiveRuns, activeRun.started); cmd/hobstack/menubar_logic.go
+buildMenu (tested) -> setMenuState (JSON to Objective-C only when changed; the menu is rebuilt in menuNeedsUpdate:; no-op off macOS).
 Done (project tabs, spec in docs/superpowers/specs/2026-11-19-hobstack-project-tabs-design.md): project-tabs.js,
 on the top bar's first row (ui.topbar -> tabStrip) on all pages; with the tabs off only the current project's tab shows, and the tab's
 tooltip carries the project's state (status, category, need you). The open project enters

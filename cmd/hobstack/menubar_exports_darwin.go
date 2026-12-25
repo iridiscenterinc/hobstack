@@ -32,3 +32,14 @@ func goMenuQuit() {
 	}
 	go quit()
 }
+
+//export goMenuOpenURL
+func goMenuOpenURL(u *C.char) {
+	url := C.GoString(u) // copied before the call returns
+	menuHooks.Lock()
+	open := menuHooks.openURL
+	menuHooks.Unlock()
+	if open != nil && url != "" {
+		go open(url)
+	}
+}
