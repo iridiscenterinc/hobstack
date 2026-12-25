@@ -29,12 +29,12 @@ type accessView struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	// CanEnablePackages: the denied command installs packages (npm install...) and
 	// the agent does not have "packages" yet
-	CanEnablePackages bool   `json:"canEnablePackages"`
+	CanEnablePackages bool `json:"canEnablePackages"`
 	// CanAllowWeb: a WebFetch / WebSearch denial of an agent without "web": Allow web on T-N (or in this chat) / for the agent
-	CanAllowWeb bool `json:"canAllowWeb"`
-	Kind              string `json:"kind"`             // "" (tool) / "ask" / "command" / "blocked" (need_command)
-	Reason            string `json:"reason,omitempty"` // blocked: why the task needs the command
-	HasShell          bool   `json:"hasShell"`         // without Shell, "Allow in this project" has no effect
+	CanAllowWeb bool   `json:"canAllowWeb"`
+	Kind        string `json:"kind"`             // "" (tool) / "ask" / "command" / "blocked" (need_command)
+	Reason      string `json:"reason,omitempty"` // blocked: why the task needs the command
+	HasShell    bool   `json:"hasShell"`         // without Shell, "Allow in this project" has no effect
 	// Skill: the name of the denied skill (without the plugin prefix), if it can be solved by installing;
 	// empty for skills from the Library (hobstack-library:x denied = skill with allowed-tools, installing does not help)
 	Skill string `json:"skill,omitempty"`

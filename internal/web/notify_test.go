@@ -67,6 +67,9 @@ func TestNotifySnapshots(t *testing.T) {
 	if !strings.HasPrefix(s.Needs[1].Key, "a:") || s.Needs[1].Line != `Atlas wanted the skill "claude-api"` {
 		t.Fatalf("access: %+v", s.Needs[1])
 	}
+	if s.Needs[0].At.IsZero() || s.Needs[0].Urgent || s.Needs[0].TaskID != 0 || len(s.Running) != 0 {
+		t.Fatalf("details: %+v", s)
+	}
 
 	// a queued task keeps the project "busy"; on pause it does not
 	task := store.Task{ProjectID: p.ID, Title: "Fix", AssigneeID: w.ID}
@@ -75,6 +78,27 @@ func TestNotifySnapshots(t *testing.T) {
 	}
 	if snaps, _ = e.srv.NotifySnapshots(); !snaps[0].Busy {
 		t.Fatal("queued task: busy")
+	}
+	// a question on a task links to it; a blocked command is urgent
+	tq := store.Question{ProjectID: p.ID, AgentID: w.ID, TaskID: &task.ID, Text: "Which one?"}
+	if err := e.st.AddQuestion(&tq); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.RecordBlockedNeed(p.ID, w.ID, task.ID, "git push origin main", "git push", "ship it"); err != nil {
+		t.Fatal(err)
+	}
+	snaps, _ = e.srv.NotifySnapshots()
+	var gotQ, gotB bool
+	for _, it := range snaps[0].Needs {
+		if it.Key == "q:"+itoa(tq.ID) && it.TaskID == task.ID && !it.Urgent {
+			gotQ = true
+		}
+		if strings.Contains(it.Line, "(blocked)") && it.Urgent && it.TaskID == task.ID {
+			gotB = true
+		}
+	}
+	if !gotQ || !gotB {
+		t.Fatalf("task question / blocked: %+v", snaps[0].Needs)
 	}
 	e.st.SetPaused(p.ID, true)
 	e.st.SetNotify(p.ID, false)

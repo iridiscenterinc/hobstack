@@ -15,7 +15,21 @@ const Quiet = 60 * time.Second
 const Gather = 10 * time.Second
 
 // Item is an element of Needs you: a stable Key ("q:12", "a:5"...), Line = the card's short line.
-type Item struct{ Key, Line string }
+type Item struct {
+	Key, Line string
+	TaskID    int64     // the task the item is about; 0 = none (the menu bar opens the project)
+	At        time.Time // when it appeared; zero = unknown
+	Urgent    bool      // blocked / stuck / an account problem (a red dot in the menu bar)
+}
+
+// Run is an agent working now (the menu bar's RUNNING section).
+type Run struct {
+	Agent      string
+	TaskID     int64
+	Ref, Title string
+	Kind       string // "task", "chat" or "brainstorm"
+	Since      time.Time
+}
 
 // Snapshot is a project's state at an observation.
 type Snapshot struct {
@@ -25,7 +39,8 @@ type Snapshot struct {
 	TaskWork  bool // a run on a task is active now
 	Done      int  // tasks Done now
 	Needs     []Item
-	Enabled   bool // the project's switch
+	Running   []Run // the active runs, oldest first
+	Enabled   bool  // the project's switch
 }
 
 // Note is a notification to send.

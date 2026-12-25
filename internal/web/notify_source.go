@@ -120,9 +120,9 @@ func (s *Server) notifySnapshot(p store.Project) (notify.Snapshot, error) {
 		}
 		return "An agent"
 	}
-	refs := map[int64]string{}
+	refs, titles := map[int64]string{}, map[int64]string{}
 	for _, t := range tasks {
-		refs[t.ID] = t.Ref()
+		refs[t.ID], titles[t.ID] = t.Ref(), t.Title
 		if t.Status == store.StatusDone {
 			snap.Done++
 		}
@@ -139,21 +139,47 @@ func (s *Server) notifySnapshot(p store.Project) (notify.Snapshot, error) {
 			}
 		}
 	}
-	add := func(key, line string) { snap.Needs = append(snap.Needs, notify.Item{Key: key, Line: line}) }
+	for _, r := range s.team.ActiveRuns(p.ID) {
+		run := notify.Run{Agent: name(r.AgentID), TaskID: r.TaskID, Kind: "chat", Since: r.Since}
+		switch {
+		case r.CardID != 0:
+			run.Kind = "brainstorm"
+		case r.TaskID != 0:
+			run.Kind, run.Ref, run.Title = "task", refs[r.TaskID], titles[r.TaskID]
+		}
+		snap.Running = append(snap.Running, run)
+	}
+	// add records an item; detail sets the menu bar's task / time / urgency on it
+	type detail struct {
+		task   *int64
+		at     time.Time
+		urgent bool
+	}
+	add := func(key, line string, d ...detail) {
+		it := notify.Item{Key: key, Line: line}
+		if len(d) > 0 {
+			if d[0].task != nil {
+				it.TaskID = *d[0].task
+			}
+			it.At, it.Urgent = d[0].at, d[0].urgent
+		}
+		snap.Needs = append(snap.Needs, it)
+	}
+	id := func(v int64) *int64 { return &v }
 
 	questions, err := s.st.ListOpenQuestions(p.ID)
 	if err != nil {
 		return snap, err
 	}
 	for _, q := range questions {
-		add(fmt.Sprintf("q:%d", q.ID), name(q.AgentID)+" asks: "+clip(q.Text, 100))
+		add(fmt.Sprintf("q:%d", q.ID), name(q.AgentID)+" asks: "+clip(q.Text, 100), detail{task: q.TaskID, at: q.CreatedAt})
 	}
 	stuck, err := s.team.StuckTasks(p.ID, s.team.Now())
 	if err != nil {
 		return snap, err
 	}
 	for _, t := range stuck {
-		add(fmt.Sprintf("s:%d", t.TaskID), t.Ref+" is stuck")
+		add(fmt.Sprintf("s:%d", t.TaskID), t.Ref+" is stuck", detail{task: id(t.TaskID), at: t.Since, urgent: true})
 	}
 	access, err := s.st.ListOpenAccessRequests(p.ID)
 	if err != nil {
@@ -171,14 +197,14 @@ func (s *Server) notifySnapshot(p store.Project) (notify.Snapshot, error) {
 		case r.Prefix != "":
 			line = name(r.AgentID) + " wants to run " + clip(r.Prefix, 60)
 		}
-		add(fmt.Sprintf("a:%d", r.ID), line)
+		add(fmt.Sprintf("a:%d", r.ID), line, detail{task: r.TaskID, at: r.UpdatedAt, urgent: r.Kind == store.AccessBlocked})
 	}
 	agentReqs, err := s.st.ListOpenAgentRequests(p.ID)
 	if err != nil {
 		return snap, err
 	}
 	for _, r := range agentReqs {
-		add(fmt.Sprintf("r:%d", r.ID), name(r.LeadID)+" wants to add "+r.Spec.Name)
+		add(fmt.Sprintf("r:%d", r.ID), name(r.LeadID)+" wants to add "+r.Spec.Name, detail{at: r.CreatedAt})
 	}
 	work, err := s.st.ListPendingWork(p.ID)
 	if err != nil {
@@ -189,28 +215,28 @@ func (s *Server) notifySnapshot(p store.Project) (notify.Snapshot, error) {
 		if fp, err := s.st.GetProject(r.FromProject); err == nil {
 			from = fp.Name
 		}
-		add(fmt.Sprintf("w:%d", r.ID), from+" asks for work")
+		add(fmt.Sprintf("w:%d", r.ID), from+" asks for work", detail{at: r.CreatedAt})
 	}
 	mcps, err := s.st.ListOpenMCPRequests(p.ID)
 	if err != nil {
 		return snap, err
 	}
 	for _, r := range mcps {
-		add(fmt.Sprintf("m:%d", r.ID), name(r.AgentID)+" wants the MCP server "+r.Name)
+		add(fmt.Sprintf("m:%d", r.ID), name(r.AgentID)+" wants the MCP server "+r.Name, detail{at: r.CreatedAt})
 	}
 	hookReqs, err := s.st.ListOpenHookRequests(p.ID)
 	if err != nil {
 		return snap, err
 	}
 	for _, r := range hookReqs {
-		add(fmt.Sprintf("hk:%d", r.ID), name(r.AgentID)+" wants a hook: "+clip(r.Hook.Name, 60))
+		add(fmt.Sprintf("hk:%d", r.ID), name(r.AgentID)+" wants a hook: "+clip(r.Hook.Name, 60), detail{at: r.CreatedAt})
 	}
 	modReqs, err := s.st.OpenModRequests(p.ID)
 	if err != nil {
 		return snap, err
 	}
 	for _, r := range modReqs {
-		add(fmt.Sprintf("mod:%d", r.ID), name(r.AgentID)+" proposed the mod "+r.Name)
+		add(fmt.Sprintf("mod:%d", r.ID), name(r.AgentID)+" proposed the mod "+r.Name, detail{at: r.CreatedAt})
 	}
 	proposals, err := s.st.ListOpenProposals(p.ID)
 	if err != nil {
@@ -221,7 +247,7 @@ func (s *Server) notifySnapshot(p store.Project) (notify.Snapshot, error) {
 		if by == "" {
 			by = "An agent"
 		}
-		add(fmt.Sprintf("l:%d", it.ID), by+" proposed "+it.Name+" for the Library")
+		add(fmt.Sprintf("l:%d", it.ID), by+" proposed "+it.Name+" for the Library", detail{at: it.CreatedAt})
 	}
 	// with Full autonomy the steps left to the user do not enter "need you" (as in the card)
 	fills, err := s.st.ListFillIns(p.ID, !p.Autonomy)
@@ -233,21 +259,21 @@ func (s *Server) notifySnapshot(p store.Project) (notify.Snapshot, error) {
 		if ref == "" {
 			ref = fmt.Sprintf("T-%d", f.Number)
 		}
-		add(fmt.Sprintf("f:%d", f.TaskID), ref+" has steps for you")
+		add(fmt.Sprintf("f:%d", f.TaskID), ref+" has steps for you", detail{task: id(f.TaskID)})
 	}
 	acct, err := s.st.ProjectAccount(p.ID)
 	if err != nil {
 		return snap, err
 	}
 	if acct != nil && acct.LastError != "" {
-		add(fmt.Sprintf("c:%d", acct.ID), "Claude account "+acct.Name+" failed")
+		add(fmt.Sprintf("c:%d", acct.ID), "Claude account "+acct.Name+" failed", detail{urgent: true})
 	}
 	if p.Paused && p.LimitWait {
 		name := store.DefaultAccountName
 		if acct != nil {
 			name = acct.Name
 		}
-		add(fmt.Sprintf("u:%d", p.ID), "Claude usage limit on "+name)
+		add(fmt.Sprintf("u:%d", p.ID), "Claude usage limit on "+name, detail{urgent: true})
 	}
 	return snap, nil
 }

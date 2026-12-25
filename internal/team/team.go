@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"sort"
 	"sync"
 	"time"
 
@@ -106,6 +107,7 @@ type activeRun struct {
 	handover    bool              // handover run: at the end the agent's session is cleared (handoverDone)
 	dir         string            // the agent's folder (the git / Docker actions' guard, folder_hold.go)
 	agentName   string
+	started     time.Time // when the run started (the menu bar's age)
 }
 
 // setRequest keeps the user message that started the agent's active run.
@@ -282,6 +284,31 @@ func (t *Team) activeTaskID(agentID int64) int64 {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.active[agentID].taskID
+}
+
+// RunInfo: an active run as the menu bar shows it.
+type RunInfo struct {
+	AgentID, TaskID, CardID int64
+	Since                   time.Time
+}
+
+// ActiveRuns: the project's active runs, the oldest first (then by agent id).
+func (t *Team) ActiveRuns(projectID int64) []RunInfo {
+	t.mu.Lock()
+	var out []RunInfo
+	for id, ar := range t.active {
+		if ar.projectID == projectID {
+			out = append(out, RunInfo{AgentID: id, TaskID: ar.taskID, CardID: ar.cardID, Since: ar.started})
+		}
+	}
+	t.mu.Unlock()
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].Since.Equal(out[j].Since) {
+			return out[i].Since.Before(out[j].Since)
+		}
+		return out[i].AgentID < out[j].AgentID
+	})
+	return out
 }
 
 // ActiveTaskID: the task the agent is working on now (0 = none); for the board.
